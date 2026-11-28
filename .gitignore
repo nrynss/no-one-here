@@ -6,3 +6,5 @@ dist/
 coverage/
 solver-report.json
 .cache/
+test-results/
+playwright-report/
