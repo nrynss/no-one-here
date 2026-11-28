@@ -1,0 +1,7 @@
+{
+  "name": "protocol-on-card-edit",
+  "version": "1.0.0",
+  "description": "Run the protocol, filter and mock-engine tests when a card or prompt template is saved",
+  "when": { "type": "fileEdited", "patterns": ["scripts/eval-gate.ts","cast/generate.ts","core/case/seeds/**/cards/*"] },
+  "then": { "type": "runCommand", "command": "pnpm test cast/cast.test.ts cast/mock.test.ts cast/d1.test.ts core/filter" }
+}

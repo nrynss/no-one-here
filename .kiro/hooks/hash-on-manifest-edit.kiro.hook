@@ -1,0 +1,7 @@
+{
+  "name": "hash-on-manifest-edit",
+  "version": "1.0.0",
+  "description": "Check model file hashes when public/manifest.json is saved",
+  "when": { "type": "fileEdited", "patterns": ["public/manifest.json"] },
+  "then": { "type": "runCommand", "command": "pnpm check-hashes" }
+}

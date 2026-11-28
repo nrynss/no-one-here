@@ -1,0 +1,7 @@
+{
+  "name": "solve-on-core-edit",
+  "version": "1.0.0",
+  "description": "Run the solver bot when core/ or scripts/solve.ts is saved",
+  "when": { "type": "fileEdited", "patterns": ["core/**/*.ts","scripts/solve.ts"] },
+  "then": { "type": "runCommand", "command": "pnpm solve" }
+}

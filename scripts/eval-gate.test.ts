@@ -3,7 +3,7 @@ import { mkdtempSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { downloadFile } from './eval-gate.js';
+import { CARDS, downloadFile } from './eval-gate.js';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -27,5 +27,17 @@ describe('eval-gate downloadFile', () => {
     await expect(downloadFile('http://x/f', dest)).rejects.toThrow('connection lost');
     expect(existsSync(dest)).toBe(false);
     expect(existsSync(`${dest}.part`)).toBe(false);
+  });
+});
+
+describe('character cards', () => {
+  it('avoid assistant words, which the small model copies', () => {
+    for (const [handle, card] of Object.entries(CARDS)) {
+      expect(card, handle).not.toMatch(/\b(ai|assistant|chatbot|bot|model|program|help\w*|assist\w*|support)\b/i);
+    }
+  });
+  it('stay within the 120-token budget (chars as a proxy; measured with the LFM tokenizer)', () => {
+    // shortcut: the real count needs the tokenizer weights, which CI lacks; recount when a card nears this size.
+    for (const [handle, card] of Object.entries(CARDS)) expect(card.length, handle).toBeLessThan(430);
   });
 });
