@@ -1,0 +1,19 @@
+{
+  "models": [
+    {
+      "id": "lfm2.5-350m-q4f16",
+      "path": "models/lfm2.5-350m-q4f16.onnx_data",
+      "sha256": "TBD",
+      "sizeBytes": 267386880,
+      "variant": "q4f16",
+      "condition": "shader-f16"
+    },
+    {
+      "id": "lfm2.5-350m-q4",
+      "path": "models/lfm2.5-350m-q4.onnx_data",
+      "sha256": "TBD",
+      "sizeBytes": 308281344,
+      "variant": "q4"
+    }
+  ]
+}
