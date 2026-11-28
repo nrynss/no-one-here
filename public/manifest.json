@@ -1,0 +1,40 @@
+{
+  "models": [
+    {
+      "id": "lfm2.5-350m-q4f16-graph",
+      "path": "models/lfm2.5-350m-q4f16.onnx",
+      "sha256": "TBD",
+      "sizeBytes": 0,
+      "variant": "q4f16",
+      "kind": "graph",
+      "condition": "shader-f16"
+    },
+    {
+      "id": "lfm2.5-350m-q4f16-data",
+      "path": "models/lfm2.5-350m-q4f16.onnx_data",
+      "sha256": "TBD",
+      "sizeBytes": 267386880,
+      "variant": "q4f16",
+      "kind": "data",
+      "externalName": "model_q4f16.onnx_data",
+      "condition": "shader-f16"
+    },
+    {
+      "id": "lfm2.5-350m-q4-graph",
+      "path": "models/lfm2.5-350m-q4.onnx",
+      "sha256": "TBD",
+      "sizeBytes": 0,
+      "variant": "q4",
+      "kind": "graph"
+    },
+    {
+      "id": "lfm2.5-350m-q4-data",
+      "path": "models/lfm2.5-350m-q4.onnx_data",
+      "sha256": "TBD",
+      "sizeBytes": 308281344,
+      "variant": "q4",
+      "kind": "data",
+      "externalName": "model_q4.onnx_data"
+    }
+  ]
+}

@@ -1,3 +1,5 @@
 allowBuilds:
   esbuild: true
   workerd: true
+  onnxruntime-node: false
+  protobufjs: false
