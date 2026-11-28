@@ -46,4 +46,11 @@ describe('solver', () => {
     g.gates[2]!.requiredFacts = ['never'];
     expect(() => solve(g)).toThrow(UnsolvableCaseError);
   });
+
+  it('fails when a fragment is behind no gate, instead of reading it while locked', () => {
+    const g = generate(0);
+    const gate = g.gates.find((x) => x.unlocksFragment === 'F3')!;
+    g.gates = g.gates.filter((x) => x !== gate);
+    expect(() => solve(g)).toThrow(UnsolvableCaseError);
+  });
 });

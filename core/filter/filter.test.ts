@@ -114,7 +114,8 @@ describe('property: filtered streams are clean', () => {
   const handle = fc.stringMatching(/^[a-z0-9_]{3,10}$/).map((s) => `@${s}`);
   const name = fc.constantFrom('Jane Doe', 'jane doe', 'ACME CORP', 'Jane\u200BDoe', 'Zoe\u0308 Mu\u0308ller', 'zoë müller');
   const word = fc.constantFrom('hey', 'u there', 'lol', 'ok', '...', 'back', 'to', 'front');
-  const entity = fc.oneof(word, phone, email, url, handle, name);
+  const wrapped = fc.tuple(fc.constantFrom("'", '*', '`', '"', '{', '~', '$', '+', '=', '!', '-', '('), handle).map(([w, h]) => `${w}${h}`);
+  const entity = fc.oneof(word, phone, email, url, handle, wrapped, name);
   const stream = fc.array(entity, { minLength: 1, maxLength: 30 }).map((xs) => xs.join(' '));
   const split = stream.chain((text) =>
     fc.uniqueArray(fc.integer({ min: 1, max: Math.max(1, text.length - 1) }), { maxLength: 20 })
@@ -142,5 +143,29 @@ describe('property: filtered streams are clean', () => {
       }),
       { numRuns: 500 },
     );
+  });
+});
+
+describe('CodeRabbit follow-ups (PR #4)', () => {
+  it('rewrites an email whose local part has !, keeping the local part', () => {
+    expect(filterToken('alice!@a.io', [])).toBe('alice!@thehum.invalid');
+  });
+  it('rewrites a URL whose userinfo looks like our host but whose hostname is external', () => {
+    expect(filterToken('http://archive.thehum.invalid:@a.io/', [])).toBe('http://archive.thehum.invalid/');
+    expect(filterToken('http://archive.thehum.invalid@a.io/x', [])).not.toContain('a.io');
+  });
+  it('keeps URLs whose hostname is already ours, and a sentence period after a bare host', () => {
+    expect(rewriteUrls('http://archive.thehum.invalid:80/x')).toBe('http://archive.thehum.invalid:80/x');
+    expect(rewriteUrls('See www.foo.org.')).toBe('See http://archive.thehum.invalid.');
+  });
+  it('redacts a denylist entry that contains a symbol separator', () => {
+    expect(replaceDenylist('meet A+B today', ['A+B'])).toBe('meet [REDACTED] today');
+  });
+  it.each(["'@jsmith'", '*@jsmith*', '`@jsmith`', 'hi!@jsmith', 'a=@jsmith', 'x-@jsmith', '{@jsmith}', '~@jsmith', '$@jsmith', '+@jsmith'])(
+    'still rewrites the handle in %s',
+    (t) => expect(filterToken(t, [])).not.toContain('jsmith'),
+  );
+  it('keeps the email fix after the handle rule', () => {
+    expect(filterToken('alice!@a.io', [])).toBe('alice!@thehum.invalid');
   });
 });

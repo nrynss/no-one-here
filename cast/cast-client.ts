@@ -18,6 +18,8 @@ export class CastClient implements CastEngine {
   private readonly streams = new Map<string, Stream>();
   private readonly classifies = new Map<string, { resolve(r: ClassifyResult): void; reject(e: Error): void }>();
   private readonly readyPromise: Promise<void>;
+  private rejectReady!: (e: Error) => void;
+  private disposed = false;
   private nextId = 0;
 
   constructor(
@@ -30,6 +32,7 @@ export class CastClient implements CastEngine {
       resolve = res;
       reject = rej;
     });
+    this.rejectReady = reject;
     this.readyPromise.catch(() => {}); // surfaced to callers of ready()/generate()
     worker.onmessage = (e) => {
       const m = e.data;
@@ -49,8 +52,13 @@ export class CastClient implements CastEngine {
     return this.readyPromise;
   }
 
-  async *generate(opts: GenerateOpts): AsyncGenerator<string> {
+  private async whenReady(): Promise<void> {
     await this.readyPromise;
+    if (this.disposed) throw new Error('cast engine disposed');
+  }
+
+  async *generate(opts: GenerateOpts): AsyncGenerator<string> {
+    await this.whenReady();
     const id = String(this.nextId++);
     const queue: ({ token: string } | { done: true } | { error: string })[] = [];
     let wake: (() => void) | null = null;
@@ -84,7 +92,7 @@ export class CastClient implements CastEngine {
 
   // d1 soft-parser rung. The first call loads d1 in the worker, so it is slow.
   async classify(utterance: string, factKey: FactKey, contract: Contract): Promise<ClassifyResult> {
-    await this.readyPromise;
+    await this.whenReady();
     const id = `c${this.nextId++}`;
     try {
       return await new Promise<ClassifyResult>((resolve, reject) => {
@@ -97,6 +105,8 @@ export class CastClient implements CastEngine {
   }
 
   dispose(): void {
+    this.disposed = true;
+    this.rejectReady(new Error('cast engine disposed')); // wakes calls still waiting for ready; no-op once ready
     for (const c of this.classifies.values()) c.reject(new Error('cast engine disposed'));
     for (const stream of this.streams.values()) stream.push({ error: 'cast engine disposed' });
     this.worker.postMessage({ type: 'dispose' });
