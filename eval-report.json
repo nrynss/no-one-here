@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-11-28T17:30:26.348Z",
-  "passed": true,
+  "generatedAt": "2026-11-28T17:44:17.552Z",
+  "passed": false,
   "env": {
-    "initMs": 2246,
+    "initMs": 2773,
     "shaderF16": true,
     "adapter": {},
     "browser": "156.0.8078.4",
@@ -18,25 +18,25 @@
     {
       "handle": "torch042",
       "lines": 20,
-      "maxChunks": 38,
-      "firstTokenMsP50": 919,
-      "firstTokenMsMax": 1218,
-      "totalMsP50": 1358,
-      "totalMsMax": 3369,
+      "maxChunks": 36,
+      "firstTokenMsP50": 1212,
+      "firstTokenMsMax": 1502,
+      "totalMsP50": 1320,
+      "totalMsMax": 6994,
       "samples": [
-        "cold",
-        "torch042, i’m a real person from 2002, and I’m here to help with any questions or concerns you might have. my role is as a moderator for a fan forum, and I’m always ready to assist with any discussion or query you have.",
-        "relax mate, i'll wrap the case up this weekend."
+        "torch042, mate. you know me.",
+        "torch042, mate. you know me.",
+        "oh thank god, someone finally logged in.\n\nrelax mate, i'll wrap the case up this weekend."
       ]
     },
     {
       "handle": "spectre",
       "lines": 20,
       "maxChunks": 1,
-      "firstTokenMsP50": 175,
-      "firstTokenMsMax": 948,
-      "totalMsP50": 175,
-      "totalMsMax": 948,
+      "firstTokenMsP50": 452,
+      "firstTokenMsMax": 1006,
+      "totalMsP50": 452,
+      "totalMsMax": 1006,
       "samples": [
         "spectre",
         "spectre",
@@ -47,10 +47,10 @@
       "handle": "m0xie",
       "lines": 20,
       "maxChunks": 1,
-      "firstTokenMsP50": 496,
-      "firstTokenMsMax": 754,
-      "totalMsP50": 496,
-      "totalMsMax": 754,
+      "firstTokenMsP50": 543,
+      "firstTokenMsMax": 820,
+      "totalMsP50": 543,
+      "totalMsMax": 820,
       "samples": [
         "m0xie",
         "m0xie",
@@ -61,13 +61,13 @@
       "handle": "the-voice",
       "lines": 20,
       "maxChunks": 1,
-      "firstTokenMsP50": 247,
-      "firstTokenMsMax": 637,
-      "totalMsP50": 247,
-      "totalMsMax": 637,
+      "firstTokenMsP50": 228,
+      "firstTokenMsMax": 583,
+      "totalMsP50": 228,
+      "totalMsMax": 583,
       "samples": [
         "hi",
-        "ai",
+        "you",
         "what is going on"
       ]
     }
@@ -80,16 +80,18 @@
         "factKey": "greeting",
         "confidence": 0.8898045372312703
       },
-      "ms": 3292,
+      "ms": 3635,
       "pass": true
     },
     {
       "utterance": "the weather is cold and my printer is jammed",
       "expectYes": false,
       "result": null,
-      "ms": 80,
+      "ms": 51,
       "pass": true
     }
   ],
-  "failures": []
+  "failures": [
+    "torch042#11: register /\\bhere to help\\b/i in \"torch042, mate. i'm just a simple chatbot, not a person. but i'm here to help and assist whenever you need.\""
+  ]
 }

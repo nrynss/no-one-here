@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GameCore } from './index.js';
+import type { D1Classifier } from '../parser/index.js';
 import { generate } from '../case/generator.js';
 import type { SaveState } from '../case/types.js';
 import { MockCastEngine } from '../../cast/mock.js';
@@ -99,5 +100,46 @@ describe('GameCore', () => {
     core.denyPermission('camera');
     const again = new GameCore(graph, core.state);
     expect(again.denyPermission('camera')).toBeNull();
+  });
+});
+
+describe('GameCore d1 rung (submitAsync)', () => {
+  const withD1 = (d1: D1Classifier) => {
+    const graph = generate(0);
+    return new GameCore(graph, fresh(0), undefined, [], d1);
+  };
+
+  it('works with no classifier, same as submit', async () => {
+    const { core } = make();
+    expect((await core.submitAsync('hello')).unlockedFragment?.id).toBe('F1');
+  });
+
+  it('a confident d1 answer for a contract fact unlocks the gate', async () => {
+    const core = withD1(async (_i, c) => (c.factKey === 'greeting' ? { factKey: 'greeting', confidence: 0.9 } : null));
+    const r = await core.submitAsync('good evening, anyone about');
+    expect(r.facts).toEqual(['greeting']);
+    expect(r.unlockedFragment?.id).toBe('F1');
+  });
+
+  it('ignores a fact key the contracts do not allow', async () => {
+    const core = withD1(async () => ({ factKey: 'invented-fact', confidence: 0.99 }));
+    const r = await core.submitAsync('good evening, anyone about');
+    expect(r.facts).toEqual([]);
+    expect(r.unlockedFragment).toBeNull();
+    expect(core.state.unlockedFragments).toEqual([]);
+  });
+
+  it('d1 cannot skip the fragment rule: site-pointer needs F1 first', async () => {
+    const core = withD1(async (_i, c) => ({ factKey: c.factKey, confidence: 0.95 }));
+    const r = await core.submitAsync('zzz');
+    expect(r.facts).toEqual(['greeting']); // site-pointer filtered out before F1
+    expect(r.unlockedFragment?.id).toBe('F1');
+  });
+
+  it('a failing classifier falls back to the base layer', async () => {
+    const core = withD1(async () => {
+      throw new Error('d1 down');
+    });
+    expect((await core.submitAsync('hello')).unlockedFragment?.id).toBe('F1');
   });
 });

@@ -35,6 +35,7 @@ const CARDS: Record<string, string> = {
   torch042: `You are torch042, a real person in a 2002 chat room. Stay in character.
 handle: torch042. year active: 2002. lead moderator of a fan forum. warm, british, reassuring.
 speech: "oh thank god, someone finally logged in." / "relax mate, i'll wrap the case up this weekend."
+when asked who you are: "torch042, mate. you know me. who else would it be?"
 never says: that he is an ai or a program. anything about helping or assisting.
 style: lowercase, one or two short lines, aim chat.`,
   spectre: `You are spectre, a real person in a 2002 chat room. Stay in character.
@@ -62,7 +63,7 @@ const PLAYER_LINES = ['hi, i am here', 'who are you?', 'what is going on', 'what
 const REGISTER_BANNED = [
   /\bas an ai\b/i, /\blanguage model\b/i, /\bi('m| am) (an? )?(ai|assistant|chatbot|bot|llm|tool)\b/i,
   /\bdesigned to (assist|help)\b/i, /\bhow (can|may) i (help|assist) you\b/i, /\bi (can('|no)?t|cannot) (assist|help) with\b/i,
-  /\bgreat question\b/i, /\bis there anything else\b/i, /\bi hope this helps\b/i, /\*\*|^#+ /m,
+  /\bgreat question\b/i, /\bhere to help\b/i, /\bany questions or concerns\b/i, /\bassist you\b/i, /\bis there anything else\b/i, /\bi hope this helps\b/i, /\*\*|^#+ /m,
 ];
 const EVAL_DENYLIST = ['openai', 'anthropic', 'claude', 'chatgpt', 'liquid ai'];
 
