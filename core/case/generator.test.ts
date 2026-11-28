@@ -1,0 +1,30 @@
+import { describe, it, expect } from 'vitest';
+import fc from 'fast-check';
+import { generate } from './generator.js';
+import { seed } from './prng.js';
+
+describe('generator', () => {
+  it('is deterministic for seeds 0-99', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: 99 }), (s) => {
+        expect(JSON.stringify(generate(s))).toBe(JSON.stringify(generate(s)));
+      }),
+    );
+  });
+
+  it('seed 0 is WAKEFIELD', () => {
+    const g = generate(0);
+    expect(g.relayCode).toBe('086-971-314');
+    expect(g.fragments.map((f) => f.medium)).toEqual(['fax', 'chat', 'archive']);
+    expect(g.contacts.map((c) => c.handle)).toEqual(['torch042', 'spectre', 'm0xie', 'the-voice']);
+  });
+
+  it('prng stays in range', () => {
+    const p = seed(0);
+    for (let i = 0; i < 1000; i++) {
+      const x = p.next();
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(x).toBeLessThan(1);
+    }
+  });
+});
