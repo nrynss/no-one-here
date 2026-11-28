@@ -1,8 +1,5 @@
 import { normalise } from '../parser/normalise';
 
-// shortcut: filters one token at a time, so an entity split across tokens is not seen.
-// Upgrade: buffer the stream in the harness if the model splits numbers or addresses.
-
 const FICTION_HANDLES = ['torch042', 'spectre', 'm0xie'];
 const REDACTED = '[REDACTED]';
 
@@ -14,7 +11,7 @@ function hash(s: string): number {
 
 // Rule 1: phone numbers (7+ digits) -> 555-01XX
 export function rewritePhones(text: string): string {
-  return text.replace(/(?<![\w])[+(]?\d[\d\s\-().]{5,}\d(?![\w])/g, (m) => {
+  return text.replace(/[+(]?\d[\d\s\-().\/]{5,}\d/g, (m) => {
     const digits = m.replace(/\D/g, '');
     if (digits.length < 7) return m;
     if (/^555-01\d\d$/.test(m)) return m;
@@ -29,13 +26,24 @@ export function rewriteEmails(text: string): string {
   );
 }
 
-// Rule 3: URLs -> archive.thehum.invalid, path kept
+// Rule 3: URLs -> archive.thehum.invalid, path kept.
+// Covers any scheme://, leading //, www., and bare label.tld(/path) for a short TLD list.
+const TLDS = 'com|net|org|io|me|gg|ly|co|app|dev|xyz|info|us|uk';
+const HOST = String.raw`[^\s/?#,;!)\]"']*[^\s/?#,;!)\]"'.]`;
+const URL_RE = new RegExp(
+  '(?:' + [
+    String.raw`[a-z][a-z0-9+.-]*:\/\/${HOST}`,
+    String.raw`(?<![\w:/.])\/\/${HOST}`,
+    String.raw`(?<![\w@./-])www\.${HOST}`,
+    String.raw`(?<![\w@./-])(?:[a-z0-9-]+\.)+(?:${TLDS})(?![\w-])`,
+  ].map((a) => `(?:${a})`).join('|') + String.raw`)([^\s]*)`,
+  'gi',
+);
 export function rewriteUrls(text: string): string {
-  return text.replace(/\b(?:https?:\/\/|www\.)[^\s/?#]+([^\s]*)/gi, (m, rest: string) => {
+  return text.replace(URL_RE, (m, rest: string) => {
+    if (/^(?:(?:[a-z]+:)?\/\/)?archive\.thehum\.invalid(?:[/?#:]|$)/i.test(m)) return m;
     const tail = rest.replace(/[.,;:!?)\]]+$/, '');
-    const trailing = rest.slice(tail.length);
-    if (/^(?:https?:\/\/)?archive\.thehum\.invalid(?:[/?#:]|$)/i.test(m)) return m;
-    return `http://archive.thehum.invalid${tail}${trailing}`;
+    return `http://archive.thehum.invalid${tail}${rest.slice(tail.length)}`;
   });
 }
 
@@ -46,13 +54,14 @@ export function replaceHandles(text: string): string {
   );
 }
 
-// Rule 5: denylisted names -> [REDACTED]. Whole-word, case-insensitive, normalised.
+// Rule 5: denylisted names -> [REDACTED]. Whole-word, case-insensitive, NFKC, format chars stripped.
+const fold = (s: string): string => s.normalize('NFKC').replace(/\p{Cf}/gu, '');
 export function replaceDenylist(text: string, denylist: string[]): string {
-  let out = text;
+  let out = fold(text);
   for (const entry of denylist) {
-    const n = normalise(entry);
+    const n = normalise(fold(entry));
     if (n === '') continue;
-    const body = n.split(' ').map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\s\\p{P}]+');
+    const body = n.split(' ').map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\s\\p{P}]*');
     out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}])${body}(?![\\p{L}\\p{N}])`, 'giu'), REDACTED);
   }
   return out;
@@ -60,4 +69,37 @@ export function replaceDenylist(text: string, denylist: string[]): string {
 
 export function filterToken(token: string, denylist: string[]): string {
   return replaceDenylist(replaceHandles(rewriteUrls(rewriteEmails(rewritePhones(token)))), denylist);
+}
+
+// Trailing words held back so an entity still arriving is seen whole.
+// Six covers a spaced phone number like "+1 (212) 867 5309".
+const HOLD_WORDS = 6;
+
+// Filters a token stream so entities split across tokens are filtered whole.
+// Holds back the trailing words, and only releases text up to a cut that no
+// entity crosses (filtering both sides apart gives the same text as together).
+// Call flush() at end of stream.
+export function createStreamFilter(denylist: string[]): { push(chunk: string): string; flush(): string } {
+  const hold = Math.max(HOLD_WORDS, ...denylist.map((d) => normalise(d).split(' ').length + 1));
+  let pending = '';
+  return {
+    push(chunk: string): string {
+      pending += chunk;
+      const starts = [...pending.matchAll(/\S+/g)].map((w) => w.index);
+      const whole = filterToken(pending, denylist);
+      for (let k = starts.length - hold; k > 0; k--) {
+        const ready = filterToken(pending.slice(0, starts[k]), denylist);
+        if (ready + filterToken(pending.slice(starts[k]), denylist) === whole) {
+          pending = pending.slice(starts[k]);
+          return ready;
+        }
+      }
+      return '';
+    },
+    flush(): string {
+      const rest = pending;
+      pending = '';
+      return filterToken(rest, denylist);
+    },
+  };
 }
