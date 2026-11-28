@@ -1,0 +1,70 @@
+// Headed smoke run for task 8.5: real Chrome, real tts.worker (Kokoro on WASM), real TelephoneFilter.
+//   pnpm tsx scripts/tts-smoke.ts [--weights <dir>] [--chrome <path>] [--no-line]
+// It speaks one line per contact with tokens arriving slowly, then prints when the first sound came
+// compared with when the last token came, and the peak level at the speakers. It cannot judge the
+// voices; listen and tick the steps in scripts/eval-gate.ts. Exit 0 when audio played, 1 when silent, 2 when it cannot run.
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve, sep } from 'node:path';
+import { Readable } from 'node:stream';
+import { chromium } from 'playwright-core';
+import { createServer } from 'vite';
+import { generate } from '../core/case/generator.js';
+
+const args = process.argv.slice(2);
+const opt = (n: string, d: string) => (args.indexOf(n) >= 0 ? (args[args.indexOf(n) + 1] ?? d) : d);
+const WEIGHTS = resolve(opt('--weights', '.cache/weights'));
+const chrome = opt('--chrome', process.env.EVAL_CHROME ?? chromium.executablePath());
+if (!existsSync(chrome)) {
+  console.error('no Chrome found (pass --chrome <path>)');
+  process.exit(2);
+}
+const LINES: Record<string, string> = {
+  ally: "oh thank god, someone finally logged in. relax mate, i'll wrap the case up this weekend. try nine seven one, then call me.",
+  watcher: "don't trust the ledger. who am i? spectre. who are you? the group is 971.",
+  gone: 'i was here. you know me. you read my posts.',
+};
+const graph = generate(0);
+const server = await createServer({
+  root: resolve('scripts/eval'),
+  configFile: false,
+  logLevel: 'warn',
+  server: { port: 0, host: '127.0.0.1', fs: { allow: [resolve('.')] } },
+  optimizeDeps: { exclude: ['onnxruntime-web', '@huggingface/transformers'] },
+  worker: { format: 'es' },
+  plugins: [
+    {
+      name: 'weights',
+      configureServer(s) {
+        s.middlewares.use((req, res, next) => {
+          // Cross-origin isolation, as the shipped site will have: it lets ORT run WASM on several threads.
+          res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+          res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
+          const url = decodeURIComponent((req.url ?? '').split('?')[0]!);
+          const file = url === '/manifest.json' ? resolve('public/manifest.json') : resolve(WEIGHTS, '.' + url);
+          if (!file.startsWith(WEIGHTS + sep) && url !== '/manifest.json') return next();
+          if (!existsSync(file) || !/\.(json|onnx|bin)$/.test(file)) return next();
+          res.setHeader('Content-Type', file.endsWith('.json') ? 'application/json' : 'application/octet-stream');
+          Readable.from(readFileSync(file)).pipe(res);
+        });
+      },
+    },
+  ],
+});
+await server.listen();
+const port = (server.httpServer!.address() as { port: number }).port;
+const browser = await chromium.launch({ executablePath: chrome, headless: false, args: ['--autoplay-policy=no-user-gesture-required'] });
+try {
+  const page = await browser.newPage();
+  page.on('response', (r) => (r.status() >= 400 || process.env.EVAL_TRACE ? console.error(`page: ${r.status()} ${r.url()}`) : undefined));
+  page.on('pageerror', (e) => console.error('page error:', e.message));
+  page.on('console', (m) => (m.type() === 'error' || process.env.EVAL_TRACE ? console.error('page:', m.text()) : undefined));
+  await page.goto(`http://127.0.0.1:${port}/tts.html`);
+  await page.waitForFunction(() => '__tts' in window);
+  const lines = graph.contacts.filter((c) => LINES[c.id]).map((c) => ({ voiceId: c.voiceId, text: LINES[c.id]! }));
+  const res = await page.evaluate(([c, l, line]) => (window as never as { __tts: { run: (...a: unknown[]) => Promise<unknown> } }).__tts.run(c, l, 150, line), [graph.contacts, lines, !args.includes('--no-line')] as const);
+  console.log(JSON.stringify(res, null, 2));
+  process.exitCode = (res as { peak: number }).peak > 0.01 ? 0 : 1;
+} finally {
+  await browser.close();
+  await server.close();
+}

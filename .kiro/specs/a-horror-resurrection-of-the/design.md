@@ -324,6 +324,17 @@ The worker feeds the token stream into `kokoro-js`'s `TextSplitterStream`, which
 
 **Voice registry:** a `Map<ContactId, string>` from contact ID to Kokoro voice name. Built at case-load time from the contact list; each contact's `voiceId` is a stable index into Kokoro's 29 voices, assigned by the generator so no two contacts share a voice.
 
+**As built (Group 8):** the token stream is not transferable in every browser, so the client sends `speak`, then `text` pieces, then `end` (or `cancel`); see `cast/tts-protocol.ts`. The registry is built from a `contacts` message (`buildVoiceRegistry` in `cast/voices.ts`) and refuses a shared or unshipped voice. Model and voice files load from `<base>models/kokoro/` (`?base=` on the worker URL, default `/`), each checked against `manifest.json`.
+
+| Role | Contact (seed 0) | Kokoro voice | Why |
+|---|---|---|---|
+| ally | torch042 | `bm_george` | british male, calm and warm |
+| watcher | spectre | `am_onyx` | american male, low and flat |
+| gone | m0xie | `af_nova` | american female, thin and distant |
+| voice | the voice | `af_sky` | american female, light, hard to place |
+
+**Relay code in speech:** the contact-string filter rewrites any run of 7+ digits, so the full code 086-971-314 can never be spoken. Contacts never speak the whole code, only single three-digit groups that fragments already show, and Kokoro reads each group digit by digit ("nine, seven, one").
+
 ### `stt.worker.ts` — Moonshine Tiny + Silero VAD
 
 **Initialisation:** Transformers.js on WASM loads `silero-vad` (0.6 MB) first (small, needed immediately when mic is enabled), then `moonshine-tiny-ONNX`. Both are present in the initial asset manifest; the worker initialises them at page load, not on mic enable.
@@ -675,7 +686,6 @@ Three steering files live in `.kiro/steering/`:
 The following are content, not architecture, and belong in separate specs:
 
 - The seeded case content (fragment values, character cards, relay code construction rules).
-- The character voice casting table (which Kokoro voice → which contact).
 - The in-fiction artefact files (documents, images, fax scans).
 - The endings (what happens after the relay code is dialled).
 - The fiction bible: THE HUM's in-world lore, Electronic Farts' parody history, the Overtone Interactive shutdown notice copy.

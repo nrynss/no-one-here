@@ -11,8 +11,17 @@
 // Needs: Chrome/Chromium with WebGPU, the weights under --weights (default .cache/weights, same
 // layout as manifest paths; --download fetches them from Hugging Face and checks every SHA-256).
 //
-// Manual smoke test (task 8.5, needs a person; not automated here): a call starts producing audible
-// audio before the full line is generated; each contact's voice stays the same; the telephone filter is audible.
+// Manual smoke test (task 8.5, needs a person with speakers; not automated). Load a page that starts
+// cast/tts.worker.ts (WASM, ?base=<asset base>) and a TelephoneFilter, register the mock case contacts,
+// then call TtsClient.speak(contact.voiceId, castEngine.generate(...)) for torch042, spectre and m0xie.
+//   1. Streaming: audio starts while the model is still generating the rest of the line. Time the gap
+//      from the first token to the first sound; it must be well under the time to generate the full line.
+//   2. Voice: each contact sounds the same on every call, and no two contacts sound alike.
+//   3. Line: the voice is thin and band-limited (no deep bass, no bright top) with a faint steady hiss
+//      between and under sentences. Bypass the filter once to hear the difference.
+//   4. Relay code: no contact speaks all three groups; a three-digit group is read digit by digit.
+// Headed helper: pnpm tsx scripts/tts-smoke.ts [--chrome <path>] [--no-line] times steps 1 and 3 and plays the lines.
+// Record what you heard in the PR. Hashes and the file layout: pnpm check-hashes.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, createWriteStream } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
@@ -79,6 +88,14 @@ const SOURCES: Record<string, string> = {
   'models/lfm/tokenizer.json': `${HF}/LiquidAI/LFM2.5-350M-ONNX/resolve/main/tokenizer.json`,
   'models/lfm/tokenizer_config.json': `${HF}/LiquidAI/LFM2.5-350M-ONNX/resolve/main/tokenizer_config.json`,
   'models/d1/tokenizer.json': `${HF}/LiquidAI/d1-omni-600M/resolve/main/tokenizer.json`,
+  'models/kokoro/config.json': `${HF}/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/config.json`,
+  'models/kokoro/tokenizer.json': `${HF}/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/tokenizer.json`,
+  'models/kokoro/tokenizer_config.json': `${HF}/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/tokenizer_config.json`,
+  'models/kokoro/onnx/model_quantized.onnx': `${HF}/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/onnx/model_quantized.onnx`,
+  'models/kokoro/voices/bm_george.bin': `${HF}/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/voices/bm_george.bin`,
+  'models/kokoro/voices/am_onyx.bin': `${HF}/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/voices/am_onyx.bin`,
+  'models/kokoro/voices/af_nova.bin': `${HF}/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/voices/af_nova.bin`,
+  'models/kokoro/voices/af_sky.bin': `${HF}/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/voices/af_sky.bin`,
   'models/d1/tokenizer_config.json': `${HF}/LiquidAI/d1-omni-600M/resolve/main/tokenizer_config.json`,
 };
 
