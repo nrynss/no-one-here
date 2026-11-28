@@ -4,9 +4,9 @@
 // browser-only glue and is exercised by the eval gate (task 7.7), not by CI.
 import * as ort from 'onnxruntime-web/webgpu';
 import { AutoTokenizer } from '@huggingface/transformers';
-import { chooseShard, verifySha256, type Manifest } from './init.js';
+import { cacheDtype, chooseShard, lastLogits, verifySha256, type Manifest } from './init.js';
 import { generateTokens } from './generate.js';
-import { handleRequest, type CastRequest, type CastResponse } from './protocol.js';
+import { createHandler, type CastRequest, type CastResponse } from './protocol.js';
 
 // LFM2-350M layout: conv layers keep a small rolling state, attention layers keep K/V.
 // shortcut: constants from the LFM2-350M config; read them from the model config if a second size ships.
@@ -36,14 +36,17 @@ async function hasShaderF16(): Promise<boolean> {
   return adapter?.features.has('shader-f16') ?? false;
 }
 
-function initialCache(session: ort.InferenceSession): Cache {
+function initialCache(session: ort.InferenceSession, dtype: 'float16' | 'float32'): Cache {
   const cache: Cache = {};
+  const make = (dims: number[]) => {
+    const n = dims.reduce((a, b) => a * b, 1);
+    return dtype === 'float16'
+      ? new ort.Tensor('float16', new Uint16Array(n), dims)
+      : new ort.Tensor('float32', new Float32Array(n), dims);
+  };
   for (const name of session.inputNames) {
-    if (name.startsWith('past_conv')) {
-      cache[name] = new ort.Tensor('float32', new Float32Array(HIDDEN * CONV_CACHE), [1, HIDDEN, CONV_CACHE]);
-    } else if (name.startsWith('past_key_values')) {
-      cache[name] = new ort.Tensor('float32', new Float32Array(0), [1, KV_HEADS, 0, HEAD_DIM]);
-    }
+    if (name.startsWith('past_conv')) cache[name] = make([1, HIDDEN, CONV_CACHE]);
+    else if (name.startsWith('past_key_values')) cache[name] = make([1, KV_HEADS, 0, HEAD_DIM]);
   }
   return cache;
 }
@@ -55,21 +58,29 @@ const presentName = (past: string) =>
 async function start(): Promise<void> {
   const manifest = (await (await fetch(`${base}manifest.json`)).json()) as Manifest;
   const shard = chooseShard(manifest, await hasShaderF16());
-  const model = await fetchVerified(`${base}${shard.path}`, shard.sha256, shard.id);
-  const session = await ort.InferenceSession.create(model, { executionProviders: ['webgpu'] });
+  // Both files are hashed before the session is created. The graph names its weights file,
+  // so the weights go in as externalData under that name.
+  const graph = await fetchVerified(`${base}${shard.graph.path}`, shard.graph.sha256, shard.graph.id);
+  const weights = await fetchVerified(`${base}${shard.data.path}`, shard.data.sha256, shard.data.id);
+  const session = await ort.InferenceSession.create(new Uint8Array(graph), {
+    executionProviders: ['webgpu'],
+    externalData: [{ path: shard.data.externalName ?? shard.data.path, data: new Uint8Array(weights) }],
+  });
+  const dtype = cacheDtype(shard.variant);
   const tokenizer = await AutoTokenizer.from_pretrained(base);
   const eos = tokenizer.encode('<|im_end|>', { add_special_tokens: false });
   const eosIds = new Set<number>(eos.length === 1 ? eos : []);
   if (tokenizer.eos_token_id !== undefined) eosIds.add(tokenizer.eos_token_id as number);
 
   const deps = {
-    generate: (opts: Parameters<typeof generateTokens>[0], denylist: string[]) =>
+    generate: (opts: Parameters<typeof generateTokens>[0], denylist: string[], isCancelled: () => boolean) =>
       generateTokens<Cache>(opts, {
         encode: (t) => tokenizer.encode(t, { add_special_tokens: false }),
         decode: (id) => tokenizer.decode([id]),
         eosIds,
         denylist,
-        initialCache: () => initialCache(session),
+        isCancelled,
+        initialCache: () => initialCache(session, dtype),
         step: async (ids, cache, past) => {
           const total = past + ids.length;
           const feeds: Record<string, ort.Tensor> = {
@@ -82,8 +93,7 @@ async function start(): Promise<void> {
           for (const name of Object.keys(cache)) next[name] = out[presentName(name)];
           const logits = out.logits;
           const vocab = logits.dims[2];
-          const data = logits.data as Float32Array;
-          return { logits: data.subarray(data.length - vocab), cache: next };
+          return { logits: lastLogits(logits.data as Float32Array | Uint16Array, vocab), cache: next };
         },
       }),
     dispose: () => {
@@ -92,7 +102,8 @@ async function start(): Promise<void> {
     },
   };
 
-  self.onmessage = (e: MessageEvent<CastRequest>) => void handleRequest(e.data, deps, post);
+  const handle = createHandler(deps, post);
+  self.onmessage = (e: MessageEvent<CastRequest>) => void handle(e.data);
   post({ type: 'ready' });
 }
 

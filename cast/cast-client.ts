@@ -56,20 +56,29 @@ export class CastClient implements CastEngine {
       },
     });
     this.worker.postMessage({ type: 'generate', id, opts, denylist: this.denylist });
+    let finished = false;
     try {
       for (;;) {
         while (queue.length === 0) await new Promise<void>((r) => (wake = r));
         const item = queue.shift()!;
         if ('token' in item) yield item.token;
-        else if ('error' in item) throw new Error(item.error);
-        else return;
+        else if ('error' in item) {
+          finished = true;
+          throw new Error(item.error);
+        } else {
+          finished = true;
+          return;
+        }
       }
     } finally {
       this.streams.delete(id);
+      // Left early (break, return, throw) before done: tell the worker to stop.
+      if (!finished) this.worker.postMessage({ type: 'cancel', id });
     }
   }
 
   dispose(): void {
+    for (const stream of this.streams.values()) stream.push({ error: 'cast engine disposed' });
     this.worker.postMessage({ type: 'dispose' });
     this.worker.terminate();
   }

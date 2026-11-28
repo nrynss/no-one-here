@@ -49,6 +49,7 @@ export function sample(
   }
   if (o.temperature <= 0) return top.reduce((a, b) => (b.v > a.v ? b : a)).i;
   const max = Math.max(...top.map((t) => t.v));
+  if (!Number.isFinite(max)) return top[0].i; // all -Infinity or NaN: nothing to weigh, take the first candidate
   const w = top.map((t) => Math.exp((t.v - max) / o.temperature));
   let r = rand() * w.reduce((a, b) => a + b, 0);
   for (let k = 0; k < top.length; k++) {
@@ -72,6 +73,7 @@ export interface GenerateDeps<C> {
   step(inputIds: number[], cache: C, pastLength: number): Promise<StepResult<C>>;
   denylist: string[];
   rand?: () => number;
+  isCancelled?: () => boolean; // checked before every step
 }
 
 export async function* generateTokens<C>(opts: GenerateOpts, d: GenerateDeps<C>): AsyncGenerator<string> {
@@ -82,6 +84,7 @@ export async function* generateTokens<C>(opts: GenerateOpts, d: GenerateDeps<C>)
   let input = ids;
   let past = 0;
   for (let i = 0; i < opts.maxTokens; i++) {
+    if (d.isCancelled?.()) return;
     const r = await d.step(input, cache, past);
     cache = r.cache;
     past += input.length;

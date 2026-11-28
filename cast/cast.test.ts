@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildPrompt, sample, generateTokens, SAMPLE_OPTS, type GenerateDeps } from './generate.js';
-import { chooseShard, verifySha256, sha256Hex } from './init.js';
-import { handleRequest, type CastRequest, type CastResponse, type WorkerDeps } from './protocol.js';
+import { chooseShard, verifySha256, sha256Hex, cacheDtype, halfToFloat, lastLogits } from './init.js';
+import { createHandler, type CastRequest, type CastResponse, type WorkerDeps } from './protocol.js';
 import { CastClient, type WorkerLike } from './cast-client.js';
 import type { GenerateOpts } from './harness.js';
 
@@ -41,6 +41,11 @@ describe('sample', () => {
     for (let r = 0; r < 1; r += 0.05) {
       expect(sample(logits, [], { temperature: 5, topK: 2, repetitionPenalty: 1 }, () => r)).toBeLessThan(2);
     }
+  });
+  it('survives an all -Infinity row and NaN', () => {
+    expect(sample([-Infinity, -Infinity, -Infinity], [], SAMPLE_OPTS, () => 0.5)).toBe(0);
+    expect(sample([NaN, NaN], [], SAMPLE_OPTS, () => 0.5)).toBe(0);
+    expect(sample([-Infinity, -3, -Infinity], [], SAMPLE_OPTS, () => 0.5)).toBe(1);
   });
   it('penalises repeated ids', () => {
     expect(sample([10, 9.9], [0], { temperature: 0, topK: 2, repetitionPenalty: 1.05 })).toBe(1);
@@ -94,16 +99,34 @@ describe('generateTokens', () => {
 });
 
 describe('init', () => {
+  const m = (id: string, kind: 'graph' | 'data', variant: string, condition?: string) => ({
+    id, path: id, sha256: 'TBD', sizeBytes: 1, kind, variant, condition,
+  });
   const manifest = {
     models: [
-      { id: 'lfm-f16', path: 'a', sha256: 'TBD', sizeBytes: 1, condition: 'shader-f16' },
-      { id: 'lfm-q4', path: 'b', sha256: 'TBD', sizeBytes: 1 },
+      m('lfm-f16-graph', 'graph', 'q4f16', 'shader-f16'),
+      m('lfm-f16-data', 'data', 'q4f16', 'shader-f16'),
+      m('lfm-q4-graph', 'graph', 'q4'),
+      m('lfm-q4-data', 'data', 'q4'),
       { id: 'kokoro', path: 'c', sha256: 'TBD', sizeBytes: 1 },
     ],
   };
-  it('chooses the shard by shader-f16', () => {
-    expect(chooseShard(manifest, true).id).toBe('lfm-f16');
-    expect(chooseShard(manifest, false).id).toBe('lfm-q4');
+  it('chooses graph and data by shader-f16', () => {
+    const f = chooseShard(manifest, true);
+    expect([f.graph.id, f.data.id, f.variant]).toEqual(['lfm-f16-graph', 'lfm-f16-data', 'q4f16']);
+    const q = chooseShard(manifest, false);
+    expect([q.graph.id, q.data.id, q.variant]).toEqual(['lfm-q4-graph', 'lfm-q4-data', 'q4']);
+  });
+  it('cache dtype follows the variant', () => {
+    expect(cacheDtype('q4f16')).toBe('float16');
+    expect(cacheDtype('fp16')).toBe('float16');
+    expect(cacheDtype('q4')).toBe('float32');
+  });
+  it('reads float16 logits', () => {
+    expect(halfToFloat(0x3c00)).toBe(1);
+    expect(halfToFloat(0xc000)).toBe(-2);
+    expect(Array.from(lastLogits(Uint16Array.of(0, 0, 0x3c00, 0x4000), 2))).toEqual([1, 2]);
+    expect(Array.from(lastLogits(Float32Array.of(9, 8, 7), 2))).toEqual([8, 7]);
   });
   it('verifies SHA-256 and rejects mismatches and TBD', async () => {
     const buf = new TextEncoder().encode('abc').buffer as ArrayBuffer;
@@ -114,10 +137,11 @@ describe('init', () => {
   });
 });
 
-describe('handleRequest', () => {
+describe('createHandler', () => {
   const run = async (req: CastRequest, deps: Partial<WorkerDeps>) => {
     const out: CastResponse[] = [];
-    await handleRequest(req, { generate: async function* () {}, dispose() {}, ...deps }, (r) => out.push(r));
+    const h = createHandler({ generate: async function* () {}, dispose() {}, ...deps }, (r) => out.push(r));
+    await h(req);
     return out;
   };
   it('streams token then done', async () => {
@@ -148,6 +172,65 @@ describe('handleRequest', () => {
     let called = false;
     await run({ type: 'dispose' }, { dispose: () => { called = true; } });
     expect(called).toBe(true);
+  });
+  it('never runs two requests at once', async () => {
+    let active = 0;
+    let maxActive = 0;
+    const out: CastResponse[] = [];
+    const h = createHandler(
+      {
+        dispose() {},
+        generate: async function* () {
+          active++;
+          maxActive = Math.max(maxActive, active);
+          await new Promise((r) => setTimeout(r, 5));
+          yield 'x';
+          active--;
+        },
+        classify: async () => {
+          active++;
+          maxActive = Math.max(maxActive, active);
+          await new Promise((r) => setTimeout(r, 5));
+          active--;
+          return null;
+        },
+      },
+      (r) => out.push(r),
+    );
+    const c = { type: 'classify', id: 'c', utterance: '', factKey: 'k', contract: {} as never } as const;
+    await Promise.all([
+      h({ type: 'generate', id: 'a', opts }),
+      h({ type: 'generate', id: 'b', opts }),
+      h(c),
+    ]);
+    expect(maxActive).toBe(1);
+    expect(out.map((r) => r.type)).toEqual(['token', 'done', 'token', 'done', 'classified']);
+  });
+  it('cancel stops a running generation and skips a queued one', async () => {
+    const out: CastResponse[] = [];
+    let produced = 0;
+    const h = createHandler(
+      {
+        dispose() {},
+        generate: async function* () {
+          for (let i = 0; i < 100; i++) {
+            await new Promise((r) => setTimeout(r, 1));
+            produced++;
+            yield 't';
+          }
+        },
+      },
+      (r) => out.push(r),
+    );
+    const a = h({ type: 'generate', id: 'a', opts });
+    const b = h({ type: 'generate', id: 'b', opts });
+    await new Promise((r) => setTimeout(r, 10));
+    void h({ type: 'cancel', id: 'a' });
+    void h({ type: 'cancel', id: 'b' });
+    await Promise.all([a, b]);
+    expect(produced).toBeLessThan(100);
+    expect(out.some((r) => r.type === 'done')).toBe(false);
+    expect(out.every((r) => r.type !== 'ready' && r.id === 'a')).toBe(true);
   });
 });
 
@@ -196,6 +279,29 @@ describe('CastClient', () => {
     const c = new CastClient(f.w);
     f.w.onmessage?.({ data: { type: 'error', id: '', message: 'file corruption detected: x' } });
     await expect(c.ready()).rejects.toThrow('corruption');
+  });
+  it('sends cancel when the consumer breaks early, and not after done', async () => {
+    const f = fakeWorker((req, send) => {
+      if (req.type !== 'generate') return;
+      send({ type: 'token', id: req.id, token: 'x' });
+      send({ type: 'token', id: req.id, token: 'y' });
+      if (req.id === '1') send({ type: 'done', id: req.id });
+    });
+    const c = new CastClient(f.w);
+    f.w.onmessage?.({ data: { type: 'ready' } });
+    for await (const t of c.generate(opts)) { void t; break; }
+    expect(f.sent.at(-1)).toEqual({ type: 'cancel', id: '0' });
+    for await (const t of c.generate(opts)) void t;
+    expect(f.sent.filter((r) => r.type === 'cancel')).toHaveLength(1);
+  });
+  it('dispose rejects open streams', async () => {
+    const f = fakeWorker(() => {});
+    const c = new CastClient(f.w);
+    f.w.onmessage?.({ data: { type: 'ready' } });
+    const p = (async () => { for await (const t of c.generate(opts)) void t; })();
+    await new Promise((r) => setTimeout(r, 5));
+    c.dispose();
+    await expect(p).rejects.toThrow('disposed');
   });
   it('dispose posts dispose and terminates', () => {
     const f = fakeWorker(() => {});
