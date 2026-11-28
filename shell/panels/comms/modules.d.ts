@@ -1,0 +1,31 @@
+// Specific patterns (not '*.svelte') so these never clash with other ambient declarations.
+// Ambient modules cannot use relative imports, so the shapes of comms/types.ts are repeated here.
+declare module '*/CommsPane.svelte' {
+  import type { Component } from 'svelte';
+  type Contact = { handle: string; online: boolean; lastSeen?: string };
+  type Message = { handle: string; time: string; text: string; fromPlayer: boolean };
+  type Props = {
+    contacts: Contact[];
+    initialMessages?: Record<string, Message[]>;
+    activeHandle?: string;
+    inputVisible?: boolean;
+    micState?: 'off' | 'idle' | 'listening';
+    onsubmit?: (text: string, handle: string) => void;
+    onselect?: (handle: string) => void;
+  };
+  type Exports = {
+    appendToken(handle: string, token: string): void;
+    endMessage(handle: string): void;
+    addMessage(m: Message): void;
+    showTyping(handle: string): void;
+    hideTyping(handle: string): void;
+  };
+  const C: Component<Props, Exports>;
+  export default C;
+}
+declare module '*/SurveillancePanel.svelte' {
+  import type { Component } from 'svelte';
+  type Props = { open: boolean; onerror?: (e: unknown) => void };
+  const C: Component<Props>;
+  export default C;
+}
