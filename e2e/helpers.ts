@@ -7,12 +7,23 @@ export function recordRequests(page: Page): string[] {
   return urls;
 }
 
-/** Status of every same-origin /artefacts/* response, keyed by path. Real files only: nothing is stubbed. */
-export function recordArtefacts(page: Page): Map<string, number> {
-  const seen = new Map<string, number>();
-  page.on('response', (r) => {
-    const u = new URL(r.url());
-    if (u.pathname.startsWith('/artefacts/')) seen.set(u.pathname, r.status());
+const TYPES: Record<string, RegExp> = { png: /^image\/png/, mp3: /^audio\/(mpeg|mp3)/, html: /^text\/html/, txt: /^text\/plain/ };
+
+/**
+ * Records every same-origin /artefacts/* response. Vite answers a missing path with index.html and status 200
+ * (SPA fallback), so a bare status check cannot tell a real file from a missing one. `verdict` is "ok" only if
+ * the status is 200, the content-type matches the extension, and the body is not the app shell.
+ */
+export function recordArtefacts(page: Page): Map<string, string> {
+  const seen = new Map<string, string>();
+  page.on('response', async (r) => {
+    const path = new URL(r.url()).pathname;
+    if (!path.startsWith('/artefacts/')) return;
+    const type = r.headers()['content-type'] ?? '';
+    const expected = TYPES[path.split('.').pop() ?? ''];
+    let verdict = r.status() === 200 && !!expected && expected.test(type) ? 'ok' : `bad: ${r.status()} ${type}`;
+    if (verdict === 'ok' && /^text\//.test(type) && (await r.text().catch(() => '')).includes('<div id="app">')) verdict = 'bad: app shell served instead of file';
+    seen.set(path, verdict);
   });
   return seen;
 }
