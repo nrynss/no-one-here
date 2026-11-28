@@ -1,0 +1,74 @@
+<script lang="ts">
+  interface Props {
+    /** 0..1, bytes received over total bytes from the manifest */
+    progress?: number;
+    /** model file being downloaded now */
+    model?: string;
+    /** all workers have posted ready */
+    ready?: boolean;
+    /** Date.now() at Beat 1 start; the session clock shows once set */
+    sessionStart?: number;
+    now?: number;
+  }
+  let { progress = 0, model = '', ready = false, sessionStart, now = Date.now() }: Props = $props();
+
+  const CELLS = 20;
+  let holding = $state(false);
+  let done = $state(false);
+
+  // After SYSTEM READY holds for 1 200 ms the bar gives way to the normal strip.
+  $effect(() => {
+    if (!ready) return;
+    holding = true;
+    const t = setTimeout(() => {
+      holding = false;
+      done = true;
+    }, 1200);
+    return () => clearTimeout(t);
+  });
+
+  const pct = $derived(Math.round(Math.min(1, Math.max(0, ready ? 1 : progress)) * 100));
+  const bar = $derived('█'.repeat(Math.floor((pct / 100) * CELLS)).padEnd(CELLS, '░'));
+  const clock = $derived.by(() => {
+    if (sessionStart === undefined) return '00:00:00';
+    const s = Math.max(0, Math.floor((now - sessionStart) / 1000));
+    return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((n) => String(n).padStart(2, '0')).join(':');
+  });
+</script>
+
+<footer class="status" data-slot="status">
+  {#if !done}
+    <span class="progress">
+      {#if holding}[ case files restored  {bar}  100%  |  SYSTEM READY ]{:else}[ restoring case files…  {bar}  {pct}%{model ? `  |  ${model}` : ''} ]{/if}
+    </span>
+  {:else}
+    <span class="conn"><span class="dot">●</span> CONNECTED — relay.thehum.invalid</span>
+    <span class="session">SESSION: {clock}</span>
+  {/if}
+</footer>
+
+<style>
+  .status {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    height: 20px;
+    padding: 0 8px;
+    box-sizing: border-box;
+    background: var(--panel-bg);
+    border-top: 1px solid var(--bevel-hi);
+    color: var(--text-dim);
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 10px;
+    white-space: pre;
+  }
+  .dot {
+    color: var(--verified);
+    animation: blink 2s steps(1) infinite;
+  }
+  @keyframes blink {
+    50% {
+      opacity: 0;
+    }
+  }
+</style>
