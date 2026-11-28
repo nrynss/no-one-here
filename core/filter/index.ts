@@ -53,9 +53,10 @@ export function rewriteUrls(text: string): string {
   });
 }
 
-// Rule 4: @handles -> an in-fiction handle
+// Rule 4: @handles -> an in-fiction handle. The lookahead skips the @thehum.invalid that rule 2
+// writes after an email local part such as alice!, so only that domain is exempt.
 export function replaceHandles(text: string): string {
-  return text.replace(/(?<![\w.%+\-!#$&'*=?^`{|}~])@([A-Za-z0-9_]{3,})/g, (m, name: string) =>
+  return text.replace(/(?<![\w.])@(?!thehum\.invalid)([A-Za-z0-9_]{3,})/g, (m, name: string) =>
     FICTION_HANDLES.includes(name) ? m : `@${FICTION_HANDLES[hash(name) % FICTION_HANDLES.length]}`,
   );
 }
