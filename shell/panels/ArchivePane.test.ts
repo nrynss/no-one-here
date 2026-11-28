@@ -165,4 +165,35 @@ describe('ArchivePane', () => {
     expect(url()).toBe('http://archive.thehum.invalid/index.html');
     expect(fetchPage).toHaveBeenCalledTimes(1);
   });
+
+  describe('default fetch', () => {
+    const shell = '<!doctype html><div id="app"></div>';
+    const stub = (body: string, type: string, status = 200) =>
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status, headers: { 'content-type': type } })));
+    afterEach(() => vi.unstubAllGlobals());
+    const mountDefault = async () => {
+      cmp = mount(ArchivePane, { target: document.body, props: {} });
+      flushSync();
+      await settle();
+    };
+
+    it('shows 404 when the SPA fallback answers 200 with the app shell', async () => {
+      stub(shell, 'text/html; charset=utf-8');
+      await mountDefault();
+      expect(document.body.textContent).toContain('404');
+      expect(frame()).toBeNull();
+    });
+
+    it('shows 404 when the content type is not html', async () => {
+      stub('hello', 'image/png');
+      await mountDefault();
+      expect(document.body.textContent).toContain('404');
+    });
+
+    it('renders a real html page', async () => {
+      stub('<h1>Real</h1>', 'text/html');
+      await mountDefault();
+      expect(frame()!.getAttribute('srcdoc')).toContain('<h1>Real</h1>');
+    });
+  });
 });

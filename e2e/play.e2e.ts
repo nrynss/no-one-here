@@ -23,6 +23,11 @@ test('seed 0: the correct solution path reaches the Escape ending as a guest', a
   await expect(inbox).toContainText('oh thank god');
   expect(artefacts.get('/artefacts/wakefield/emails/torch042-cold-open.txt')).toBe('ok');
 
+  // The archive pane opens on its real landing page, not a blank page or a 404.
+  await expect(page.getByTestId('url-bar')).toHaveText('http://archive.thehum.invalid/index.html');
+  await expect(page.frameLocator('iframe[title="Archive page"]').getByText('Index of /wakefield')).toBeVisible();
+  await expect.poll(() => artefacts.get('/artefacts/index.html')).toBe('ok');
+
   const slots = page.locator('[data-testid="slot"] .digit');
   await expect(slots).toHaveCount(0);
 
@@ -93,8 +98,5 @@ test('seed 0: the correct solution path reaches the Escape ending as a guest', a
   expect(requests.filter((u) => /^\/(auth(\/|$)|save$)/.test(new URL(u, origin).pathname))).toEqual([]);
 
   // Every artefact the game asked for exists on disk (no 404, no app-shell fallback), and none came from a stand-in.
-  // Known gap, reported not patched: the archive pane's start page /artefacts/index.html has no file in public/.
-  // It is the only path allowed to be missing; any other missing artefact fails.
-  const KNOWN_MISSING = '/artefacts/index.html';
-  expect([...artefacts].filter(([path, verdict]) => verdict !== 'ok' && path !== KNOWN_MISSING)).toEqual([]);
+  expect([...artefacts].filter(([, verdict]) => verdict !== 'ok')).toEqual([]);
 });
