@@ -1,6 +1,19 @@
 import type { CaseGraph, Contact, FactKey, Fragment, SaveState } from '../case/types.js';
 import { extractFacts, extractFactsSoft, type Contract, type D1Classifier } from '../parser/index.js';
 import { filterToken } from '../filter/index.js';
+import { mutateEcho } from './echo.js';
+
+/** The ally leaves mid-sentence: who, and how many characters of the message the player gets to see. */
+export interface Disappearance {
+  contact: Contact;
+  truncateAt: number;
+  at: string; // ISO time of the cut-off, shown as the last-seen time
+}
+
+export const ECHO_ID = 'ECHO';
+// Beat flags live in shownFacts (like the bluffs), so a saved game does not repeat a beat.
+const ECHO_DONE = 'beat:echo';
+const GONE_DONE = 'beat:disappearance';
 
 export type Permission = 'location' | 'microphone' | 'camera';
 
@@ -34,6 +47,8 @@ const NEEDS_FRAGMENT: Record<FactKey, string> = { 'site-pointer': 'F1' };
 export class GameCore {
   readonly state: SaveState;
   private readonly queue: Fragment[] = [];
+  // What the player typed this session. Memory only: never saved, never sent (R5.6, R13.3).
+  private readonly inputs: string[] = [];
 
   constructor(
     private readonly graph: CaseGraph,
@@ -47,6 +62,7 @@ export class GameCore {
 
   /** Reads facts from PLAYER input and unlocks at most one gate. */
   submit(input: string): SubmitResult {
+    this.record(input);
     return this.apply(extractFacts(input, this.contracts));
   }
 
@@ -58,6 +74,7 @@ export class GameCore {
    */
   async submitAsync(input: string): Promise<SubmitResult> {
     if (!this.d1) return this.submit(input);
+    this.record(input);
     let facts: FactKey[];
     try {
       facts = await extractFactsSoft(input, this.contracts, this.d1);
@@ -65,6 +82,53 @@ export class GameCore {
       facts = extractFacts(input, this.contracts); // d1 failed to load or run: play on without it
     }
     return this.apply(facts);
+  }
+
+  private record(input: string): void {
+    const t = input.trim();
+    if (t) this.inputs.push(t.slice(0, 200));
+    if (this.inputs.length > 20) this.inputs.shift();
+  }
+
+  /** Moves the story forward to beat n. Never backwards. */
+  enterBeat(n: number): void {
+    if (this.state.currentBeat < n) this.state.currentBeat = n;
+  }
+
+  setEnding(e: SaveState['endingReached']): void {
+    this.state.endingReached = e;
+  }
+
+  /**
+   * Echo beat (R5.6, R9.8). Once the player has shown two real facts, queues one authorised
+   * line: something they typed, with one word swapped. Written here, not by the model.
+   * Returns true when it queued the line. Fires once per save.
+   */
+  scheduleEcho(): boolean {
+    const st = this.state;
+    if (st.shownFacts.includes(ECHO_DONE)) return false;
+    if (st.shownFacts.filter((k) => !k.includes(':')).length < 2) return false;
+    const lines = this.inputs.filter((l) => l.split(/\s+/).length >= 2);
+    const line = lines[lines.length - 1] ?? this.inputs[this.inputs.length - 1];
+    if (!line) return false;
+    st.shownFacts.push(ECHO_DONE);
+    this.authorise({ id: ECHO_ID, medium: 'chat', value: mutateEcho(line, this.graph.seed), verified: false });
+    return true;
+  }
+
+  /**
+   * Disappearance beat (R9.7). Once two fragments are out, the ally's next turn is cut off.
+   * Marks the ally offline in the state. Fires once per save.
+   */
+  scheduleDisappearance(now: Date = new Date()): Disappearance | null {
+    const st = this.state;
+    const ally = this.graph.contacts[0];
+    if (!ally || st.shownFacts.includes(GONE_DONE) || st.contactStates[ally.id]?.disappeared) return null;
+    if (st.unlockedFragments.length < 2) return null;
+    const at = now.toISOString();
+    st.shownFacts.push(GONE_DONE);
+    st.contactStates[ally.id] = { online: false, lastSeen: at, disappeared: true };
+    return { contact: ally, truncateAt: 18 + (Math.abs(this.graph.seed) * 7 + 3) % 20, at };
   }
 
   private apply(read: FactKey[]): SubmitResult {

@@ -1,0 +1,119 @@
+import { describe, expect, it, vi } from 'vitest';
+import { generate } from '../../core/case/generator.js';
+import { deserialise } from '../../core/save/index.js';
+import { allDigits, dialDigits, readback } from './script.js';
+import { rewritePhones, filterToken } from '../../core/filter/index.js';
+import { readSignals } from './signals.js';
+import { chooseStart, closeCase, CLOSED_KEY, newSave, persist, SAVE_KEY, startSeed } from './session.js';
+import { cardFor } from './cards.js';
+
+describe('readback (the relay code reaches the player)', () => {
+  const code = generate(0).relayCode; // 086-971-314
+  it('says every digit, group by group, as words', () => {
+    expect(readback(code)).toMatch(/^zero eight six\.\.\. nine seven one\.\.\. three one four\./);
+  });
+  it('holds no digit at all, so the 7+ digit phone rewrite cannot touch it', () => {
+    const t = readback(code);
+    expect(t).not.toMatch(/\d/);
+    expect(filterToken(t, [])).toBe(t);
+  });
+  it('the premise holds: the filter does rewrite the code written as digits', () => {
+    expect(rewritePhones(code)).not.toBe(code);
+  });
+});
+
+describe('dialDigits', () => {
+  const g = generate(0);
+  it('puts each group in its slot of the relay code as its fragment unlocks', () => {
+    expect(dialDigits(g, []).every((d) => d === null)).toBe(true);
+    // WAKEFIELD is reverse order: F1 carries 314, the last group of 086-971-314
+    expect(dialDigits(g, ['F1'])).toEqual([null, null, null, null, null, null, '3', '1', '4']);
+    const all = dialDigits(g, ['F1', 'F2', 'F3']);
+    expect(allDigits(all)).toBe(true);
+    expect(all.join('')).toBe('086971314');
+  });
+});
+
+describe('signals', () => {
+  it('uses real values when present and invents the same ones for a seed when missing', async () => {
+    const real = await readSignals(
+      { navigator: { hardwareConcurrency: 12, deviceMemory: 16, language: 'fr-FR', connection: { effectiveType: '4g' }, getBattery: async () => ({ level: 0.5 }) }, screen: { width: 2560, height: 1440 } },
+      7,
+    );
+    expect(real).toMatchObject({ cores: 12, deviceMemory: 16, language: 'fr-FR', connection: '4g', battery: 0.5, screen: { w: 2560, h: 1440 } });
+    const a = await readSignals({}, 7);
+    const b = await readSignals({}, 7);
+    expect(a).toEqual(b);
+    expect(a.cores).toBeGreaterThan(0);
+    expect(a.screen.w).toBeGreaterThan(0);
+  });
+  it('a battery API that throws does not break the read', async () => {
+    const s = await readSignals({ navigator: { getBattery: async () => { throw new Error('x'); } } }, 1);
+    expect(s.battery).toBeGreaterThan(0);
+  });
+  it('reads without any network call', async () => {
+    const f = vi.fn();
+    vi.stubGlobal('fetch', f);
+    await readSignals({}, 3);
+    expect(f).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('save and endings', () => {
+  const mem = () => {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), m };
+  };
+  it('persist writes a save that reads back', () => {
+    localStorage.clear();
+    const g = generate(0);
+    const st = newSave(g);
+    st.unlockedFragments.push('F1');
+    persist(st);
+    expect(deserialise(localStorage.getItem(SAVE_KEY)!).unlockedFragments).toEqual(['F1']);
+    const s = chooseStart(0, localStorage);
+    expect(s.kind).toBe('resume');
+    expect(s.state.unlockedFragments).toEqual(['F1']);
+  });
+  it('close the case deletes the save, keeps only the seed, and makes no request for a guest', async () => {
+    localStorage.clear();
+    const f = vi.fn();
+    persist(newSave(generate(0)));
+    await closeCase(0, { fetchFn: f as never });
+    expect(localStorage.getItem(SAVE_KEY)).toBeNull();
+    expect(localStorage.getItem(CLOSED_KEY)).toBe('{"seed":0}');
+    expect(f).not.toHaveBeenCalled();
+  });
+  it('an account player also gets DELETE /save', async () => {
+    const st = mem();
+    const f = vi.fn(async () => new Response(null, { status: 204 }));
+    await closeCase(4, { store: st, account: true, fetchFn: f as never });
+    expect(f).toHaveBeenCalledWith('/save', expect.objectContaining({ method: 'DELETE' }));
+  });
+  it('reopening after close is the same night in a known state (Long Night)', () => {
+    localStorage.clear();
+    localStorage.setItem(CLOSED_KEY, '{"seed":0}');
+    const s = chooseStart(99, localStorage);
+    expect(s.kind).toBe('long-night');
+    expect(s.graph.seed).toBe(0);
+    expect(s.state.endingReached).toBe('long-night');
+    expect(s.state.unlockedFragments).toEqual(['F1', 'F2', 'F3']);
+  });
+  it('a broken save falls back to a new case', () => {
+    localStorage.clear();
+    localStorage.setItem(SAVE_KEY, '{nope');
+    expect(chooseStart(5, localStorage).kind).toBe('new');
+  });
+  it('seed comes from ?seed= or a random draw', () => {
+    expect(startSeed('?seed=0', () => 5)).toBe(0);
+    expect(startSeed('?seed=abc', () => 12)).toBe(12);
+  });
+});
+
+describe('cards', () => {
+  it('uses the bundled card, else a one-line default', () => {
+    expect(cardFor({ handle: 'a', cardPath: 'cast/cards/ally.md' }, { '/cast/cards/ally.md': 'CARD' })).toBe('CARD');
+    expect(cardFor({ handle: 'a', cardPath: 'cast/cards/x.md' }, {})).toContain('a');
+  });
+});
