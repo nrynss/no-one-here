@@ -79,15 +79,9 @@ function random(seedN: number, derived: number): CaseGraph {
 }
 
 export function generate(seedN: number): CaseGraph {
-  for (let k = 0; k <= 10; k++) {
-    const graph = seedN === 0 && k === 0 ? wakefield() : random(seedN, seedN + k + 1);
-    graph.seed = seedN;
-    try {
-      solve(graph);
-      return graph;
-    } catch (e) {
-      if (!(e instanceof UnsolvableCaseError)) throw e;
-    }
-  }
-  throw new UnsolvableCaseError(`no solvable case near seed ${seedN}`);
+  if (!Number.isSafeInteger(seedN)) throw new RangeError(`seed must be an integer, got ${seedN}`);
+  const graph = seedN === 0 ? wakefield() : random(seedN, seedN);
+  graph.seed = seedN;
+  solve(graph); // throws UnsolvableCaseError if the case cannot be solved
+  return graph;
 }

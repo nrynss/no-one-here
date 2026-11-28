@@ -19,6 +19,10 @@ describe('generator', () => {
     expect(g.contacts.map((c) => c.handle)).toEqual(['torch042', 'spectre', 'm0xie', 'the-voice']);
   });
 
+  it('rejects non-integer seeds', () => {
+    for (const bad of [NaN, Infinity, 1.5]) expect(() => generate(bad)).toThrow(RangeError);
+  });
+
   it('prng stays in range', () => {
     const p = seed(0);
     for (let i = 0; i < 1000; i++) {

@@ -11,7 +11,7 @@ for (let s = 0; s < 100; s++) {
   } catch (e) {
     failed = true;
     console.error(`seed ${s}: ${(e as Error).message}`);
-    results.push({ seed: s, passed: false, gates: [], softLocks: [], elapsed: 0 });
+    results.push({ seed: s, passed: false, gates: [], softLocks: [], states: [], reachesEnding: false, elapsed: 0 });
   }
 }
 writeFileSync('solver-report.json', JSON.stringify(results, null, 2));

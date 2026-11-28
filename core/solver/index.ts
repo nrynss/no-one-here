@@ -1,14 +1,21 @@
 import type { CaseGraph, FactKey, Fragment } from '../case/types.js';
 
-export class UnsolvableCaseError extends Error {}
+export class UnsolvableCaseError extends Error {
+  report?: SolverReport; // partial report, set by solve() so callers can inspect softLocks
+}
 
 export interface SolverReport {
   passed: boolean;
   gates: Array<{ id: string; solution: string; pass: boolean; path: string[] }>;
   softLocks: string[]; // state ids with no outgoing transition
+  states: Array<{ id: string; transitions: string[] }>; // walked states and their outgoing moves
+  reachesEnding: boolean; // the final state can reach an ending
   elapsed: number; // ms
 }
 
+// shortcut: fact sources are hardcoded here, not read from the graph; G2's `has-fragment`
+// is met by any unlock, so G2 is reachable right after G1 by design. Upgrade when
+// graphs carry their own fact producers (v2 generator).
 /** Facts the player can always produce by talking. */
 const ROOT_FACTS: FactKey[] = ['greeting'];
 /** Facts earned by unlocking fragments (F1 makes torch042 point at the site). */
@@ -38,7 +45,13 @@ export function solve(graph: CaseGraph): SolverReport {
   const t0 = Date.now();
   const facts = new Set<FactKey>(); // shown facts: none at start
   const unlocked = new Set<string>();
-  const report: SolverReport = { passed: false, gates: [], softLocks: [], elapsed: 0 };
+  const report: SolverReport = { passed: false, gates: [], softLocks: [], states: [], reachesEnding: false, elapsed: 0 };
+  const fail = (msg: string): never => {
+    report.elapsed = Date.now() - t0;
+    const err = new UnsolvableCaseError(msg);
+    err.report = report;
+    throw err;
+  };
   const fragIds = new Set(graph.fragments.map((f) => f.id));
 
   const available = (): FactKey[] => {
@@ -65,27 +78,35 @@ export function solve(graph: CaseGraph): SolverReport {
     const stateId = `S${step}`;
     const next = graph.gates.filter((g) => !unlocked.has(g.unlocksFragment) && reachable(g));
     // Gates reachable now must have all their facts available (step 4 by construction).
+    report.states.push({ id: stateId, transitions: next.map((g) => g.id) });
     if (next.length === 0) {
       report.softLocks.push(stateId);
-      report.elapsed = Date.now() - t0;
-      throw new UnsolvableCaseError(`soft-lock at ${stateId} (seed ${graph.seed})`);
+      fail(`soft-lock at ${stateId} (seed ${graph.seed})`);
     }
     const g = next[0]!; // BFS: take the first reachable gate per level
     for (const k of available()) facts.add(k);
     path.push(g.id);
-    const ok = fragIds.has(g.unlocksFragment);
+    // TODO(G-parser): submit g.solution to the base parser and assert it unlocks the gate.
+    // Until the parser exists, require a real, non-empty solution string.
+    const ok = fragIds.has(g.unlocksFragment) && g.solution.trim().length > 0;
     report.gates.push({ id: g.id, solution: g.solution, pass: ok, path: [...path] });
-    if (!ok) throw new UnsolvableCaseError(`gate ${g.id} unlocks missing fragment`);
+    if (!ok) fail(`gate ${g.id} has empty solution or unlocks a missing fragment`);
     unlocked.add(g.unlocksFragment);
     step++;
   }
 
-  if (report.softLocks.length > 0) {
-    throw new UnsolvableCaseError(`premature gates: ${report.softLocks.join(',')}`);
-  }
+  if (report.softLocks.length > 0) fail(`premature gates: ${report.softLocks.join(',')}`);
   const code = assemble(graph);
+  // Final state: assembling the code lets the player dial, which leads to an ending.
+  const finalTransitions = code === graph.relayCode && graph.endings.length > 0 ? ['dial'] : [];
+  report.states.push({ id: `S${step}`, transitions: finalTransitions });
+  report.reachesEnding = finalTransitions.length > 0;
+  if (!report.reachesEnding) {
+    report.softLocks.push(`S${step}`);
+    fail(`final state cannot reach an ending (seed ${graph.seed})`);
+  }
   report.passed = code !== null && code === graph.relayCode && report.gates.every((x) => x.pass);
-  if (!report.passed) throw new UnsolvableCaseError(`relay code not assemblable (seed ${graph.seed})`);
+  if (!report.passed) fail(`relay code not assemblable (seed ${graph.seed})`);
   report.elapsed = Date.now() - t0;
   return report;
 }
