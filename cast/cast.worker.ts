@@ -3,10 +3,11 @@
 // Pure logic lives in init.ts, generate.ts and protocol.ts (unit tested). This file is the
 // browser-only glue and is exercised by the eval gate (task 7.7), not by CI.
 import * as ort from 'onnxruntime-web/webgpu';
-import { AutoTokenizer } from '@huggingface/transformers';
+import { PreTrainedTokenizer } from '@huggingface/transformers';
 import { cacheDtype, chooseShard, lastLogits, verifySha256, type Manifest } from './init.js';
 import { generateTokens } from './generate.js';
 import { createHandler, type CastRequest, type CastResponse } from './protocol.js';
+import { classifyFact, encodeNoul, probTrue, type D1Run } from './d1.js';
 
 // LFM2-350M layout: conv layers keep a small rolling state, attention layers keep K/V.
 // shortcut: constants from the LFM2-350M config; read them from the model config if a second size ships.
@@ -18,6 +19,17 @@ const CONV_CACHE = 3;
 type Cache = Record<string, ort.Tensor>;
 
 const base = new URL(self.location.href).searchParams.get('base') ?? '/';
+
+// Tokenizers sit next to the weights (models/lfm/, models/d1/), never on the Hugging Face hub,
+// so they are fetched here and handed to the tokenizer class directly.
+async function loadTokenizer(dir: string): Promise<PreTrainedTokenizer> {
+  const get = async (f: string) => {
+    const r = await fetch(`${base}${dir}/${f}`);
+    if (!r.ok) throw new Error(`fetch failed (${r.status}): ${dir}/${f}`);
+    return r.json();
+  };
+  return new PreTrainedTokenizer(await get('tokenizer.json'), await get('tokenizer_config.json'));
+}
 
 function post(res: CastResponse): void {
   self.postMessage(res);
@@ -55,6 +67,47 @@ function initialCache(session: ort.InferenceSession, dtype: 'float16' | 'float32
 const presentName = (past: string) =>
   past.startsWith('past_conv') ? past.replace('past_conv', 'present_conv') : past.replace('past_key_values', 'present');
 
+// d1 soft-parser rung (task 7.6): its own ONNX session, loaded on the first classify request
+// and kept for the life of the worker. A failed load is not cached, so the next call retries.
+// shortcut: q8 text-only model, no image or audio graphs; revisit if d1 is asked about media.
+const QTYPE_NOUL = 2;
+let d1Session: Promise<D1Run> | null = null;
+
+async function loadD1(manifest: Manifest): Promise<D1Run> {
+  const graph = manifest.models.find((m) => m.id === 'd1-omni-600m-q8-graph');
+  const data = manifest.models.find((m) => m.id === 'd1-omni-600m-q8-data');
+  if (!graph || !data) throw new Error('manifest has no d1 model');
+  const graphBuf = await fetchVerified(`${base}${graph.path}`, graph.sha256, graph.id);
+  const dataBuf = await fetchVerified(`${base}${data.path}`, data.sha256, data.id);
+  const session = await ort.InferenceSession.create(new Uint8Array(graphBuf), {
+    executionProviders: ['webgpu'],
+    externalData: [{ path: data.externalName ?? data.path, data: new Uint8Array(dataBuf) }],
+  });
+  const tokenizer = await loadTokenizer('models/d1');
+  const tok = {
+    encode: (t: string) => Array.from(tokenizer.encode(t, { add_special_tokens: false }) as number[]),
+    tokenId: (t: string) => {
+      const [id] = tokenizer.convert_tokens_to_ids([t]) as number[];
+      if (id === undefined || id === null) throw new Error(`d1 tokenizer has no ${t}`);
+      return id;
+    },
+    bosId: 1, // d1-omni-600M config.json bos_token_id
+  };
+  const i64 = (v: number[], dims: number[]) => new ort.Tensor('int64', BigInt64Array.from(v, BigInt), dims);
+  return async (state, instructions) => {
+    const { ids, markers } = encodeNoul(tok, state, instructions);
+    const out = await session.run({
+      input_ids: i64(ids, [1, ids.length]),
+      attention_mask: i64(ids.map(() => 1), [1, ids.length]),
+      prefix_len: i64([0], [1]),
+      marker_pos: i64(markers, [1, markers.length]),
+      marker_mask: i64(markers.map(() => 1), [1, markers.length]),
+      qtype: i64([QTYPE_NOUL], [1]),
+    });
+    return probTrue(out.logits.data as Float32Array);
+  };
+}
+
 async function start(): Promise<void> {
   const manifest = (await (await fetch(`${base}manifest.json`)).json()) as Manifest;
   const shard = chooseShard(manifest, await hasShaderF16());
@@ -67,7 +120,7 @@ async function start(): Promise<void> {
     externalData: [{ path: shard.data.externalName ?? shard.data.path, data: new Uint8Array(weights) }],
   });
   const dtype = cacheDtype(shard.variant);
-  const tokenizer = await AutoTokenizer.from_pretrained(base);
+  const tokenizer = await loadTokenizer('models/lfm');
   const eos = tokenizer.encode('<|im_end|>', { add_special_tokens: false });
   const eosIds = new Set<number>(eos.length === 1 ? eos : []);
   if (tokenizer.eos_token_id !== undefined) eosIds.add(tokenizer.eos_token_id as number);
@@ -88,6 +141,8 @@ async function start(): Promise<void> {
             input_ids: new ort.Tensor('int64', BigInt64Array.from(ids, BigInt), [1, ids.length]),
             attention_mask: new ort.Tensor('int64', new BigInt64Array(total).fill(1n), [1, total]),
           };
+          // Some exports take num_logits_to_keep; only the last row is read, so ask for one.
+          if (session.inputNames.includes('num_logits_to_keep')) feeds.num_logits_to_keep = new ort.Tensor('int64', BigInt64Array.of(1n), []);
           const out = await session.run(feeds);
           const next: Cache = {};
           for (const name of Object.keys(cache)) next[name] = out[presentName(name)];
@@ -96,6 +151,13 @@ async function start(): Promise<void> {
           return { logits: lastLogits(logits.data as Float32Array | Uint16Array, vocab), cache: next };
         },
       }),
+    classify: async (utterance: string, factKey: string, contract: Parameters<typeof classifyFact>[2]) => {
+      d1Session ??= loadD1(manifest).catch((e: unknown) => {
+        d1Session = null;
+        throw e;
+      });
+      return classifyFact(utterance, factKey, contract, await d1Session);
+    },
     dispose: () => {
       void session.release();
       self.close();

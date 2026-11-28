@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractFacts, type Contract } from './index';
+import { extractFacts, extractFactsSoft, type Contract } from './index';
 import { normalise } from './normalise';
 
 const contracts: Contract[] = [
@@ -35,5 +35,36 @@ describe('extractFacts', () => {
   });
   it('returns each fact once, in contract order', () => {
     expect(extractFacts('relay relay 314', contracts)).toEqual(['group-314', 'relay']);
+  });
+});
+
+describe('extractFactsSoft (d1 rung)', () => {
+  const contracts: Contract[] = [
+    { factKey: 'greeting', keywords: ['hello'], phrases: [], phoneticCodes: [] },
+    { factKey: 'site-pointer', keywords: ['site'], phrases: [], phoneticCodes: [] },
+  ];
+
+  it('is not asked when the base layer already found a fact', async () => {
+    let asked = 0;
+    const r = await extractFactsSoft('hello there', contracts, async () => (asked++, { factKey: 'site-pointer', confidence: 0.99 }));
+    expect(r).toEqual(['greeting']);
+    expect(asked).toBe(0);
+  });
+
+  it('accepts a confident answer for the contract it was asked about', async () => {
+    const r = await extractFactsSoft('howdy', contracts, async (_i, c) =>
+      c.factKey === 'greeting' ? { factKey: 'greeting', confidence: 0.9 } : null,
+    );
+    expect(r).toEqual(['greeting']);
+  });
+
+  it('rejects low confidence', async () => {
+    const r = await extractFactsSoft('howdy', contracts, async (_i, c) => ({ factKey: c.factKey, confidence: 0.79 }));
+    expect(r).toEqual([]);
+  });
+
+  it('rejects a fact key that is not the contract it was asked about', async () => {
+    const r = await extractFactsSoft('howdy', contracts, async () => ({ factKey: 'invented-fact', confidence: 0.99 }));
+    expect(r).toEqual([]);
   });
 });

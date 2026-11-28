@@ -1,0 +1,95 @@
+{
+  "generatedAt": "2026-11-28T17:30:26.348Z",
+  "passed": true,
+  "env": {
+    "initMs": 2246,
+    "shaderF16": true,
+    "adapter": {},
+    "browser": "156.0.8078.4",
+    "chrome": "/home/nryn/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome"
+  },
+  "perfBudget": {
+    "firstTokenMs": 10000,
+    "maxTokens": 60
+  },
+  "linesPerContact": 20,
+  "seed": 0,
+  "contacts": [
+    {
+      "handle": "torch042",
+      "lines": 20,
+      "maxChunks": 38,
+      "firstTokenMsP50": 919,
+      "firstTokenMsMax": 1218,
+      "totalMsP50": 1358,
+      "totalMsMax": 3369,
+      "samples": [
+        "cold",
+        "torch042, i’m a real person from 2002, and I’m here to help with any questions or concerns you might have. my role is as a moderator for a fan forum, and I’m always ready to assist with any discussion or query you have.",
+        "relax mate, i'll wrap the case up this weekend."
+      ]
+    },
+    {
+      "handle": "spectre",
+      "lines": 20,
+      "maxChunks": 1,
+      "firstTokenMsP50": 175,
+      "firstTokenMsMax": 948,
+      "totalMsP50": 175,
+      "totalMsMax": 948,
+      "samples": [
+        "spectre",
+        "spectre",
+        "spectre, what's new?"
+      ]
+    },
+    {
+      "handle": "m0xie",
+      "lines": 20,
+      "maxChunks": 1,
+      "firstTokenMsP50": 496,
+      "firstTokenMsMax": 754,
+      "totalMsP50": 496,
+      "totalMsMax": 754,
+      "samples": [
+        "m0xie",
+        "m0xie",
+        "bright light"
+      ]
+    },
+    {
+      "handle": "the-voice",
+      "lines": 20,
+      "maxChunks": 1,
+      "firstTokenMsP50": 247,
+      "firstTokenMsMax": 637,
+      "totalMsP50": 247,
+      "totalMsMax": 637,
+      "samples": [
+        "hi",
+        "ai",
+        "what is going on"
+      ]
+    }
+  ],
+  "d1": [
+    {
+      "utterance": "hello, is anyone there?",
+      "expectYes": true,
+      "result": {
+        "factKey": "greeting",
+        "confidence": 0.8898045372312703
+      },
+      "ms": 3292,
+      "pass": true
+    },
+    {
+      "utterance": "the weather is cold and my printer is jammed",
+      "expectYes": false,
+      "result": null,
+      "ms": 80,
+      "pass": true
+    }
+  ],
+  "failures": []
+}

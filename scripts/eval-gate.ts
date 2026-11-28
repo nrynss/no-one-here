@@ -1,0 +1,282 @@
+// Eval gate (task 7.7). Drives the REAL cast engine in Chrome with WebGPU through Playwright.
+//   pnpm eval-gate [--weights <dir>] [--lines 20] [--chrome <path>] [--headless] [--download]
+// For every contact of the mock case (seed 0) it runs N `generate` calls and asserts:
+//   register       no modern AI-assistant phrasing
+//   token budget   <= 60 tokens per line, first token within the perf budget
+//   fragment leaks no unauthorised fragment value or group code in the output
+//   filter pass    the contact-string filter leaves the output unchanged
+// plus a d1 check (the soft-parser rung loads and answers sensibly). Writes eval-report.json.
+// Exit 0 pass, 1 an assertion failed, 2 this machine cannot run the gate (nothing is written).
+//
+// Needs: Chrome/Chromium with WebGPU, the weights under --weights (default .cache/weights, same
+// layout as manifest paths; --download fetches them from Hugging Face and checks every SHA-256).
+//
+// Manual smoke test (task 8.5, needs a person; not automated here): a call starts producing audible
+// audio before the full line is generated; each contact's voice stays the same; the telephone filter is audible.
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, createWriteStream } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join, resolve, sep } from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { chromium } from 'playwright-core';
+import { createServer } from 'vite';
+import type { Manifest } from '../cast/init.js';
+import type { GenerateOpts } from '../cast/harness.js';
+import type { Contract } from '../core/parser/index.js';
+import { generate } from '../core/case/generator.js';
+import { filterToken } from '../core/filter/index.js';
+import { checkFiles, hashFile } from './check-hashes.js';
+
+// Recorded perf budget (requirements R11.3): first token of a line within 10 s of model-ready.
+export const PERF_BUDGET = { firstTokenMs: 10_000, maxTokens: 60 };
+
+// Interim cards for the eval only, in the house card format, from the fiction bible. Real cards arrive with tasks 13.1 and 14.2.
+const CARDS: Record<string, string> = {
+  torch042: `You are torch042, a real person in a 2002 chat room. Stay in character.
+handle: torch042. year active: 2002. lead moderator of a fan forum. warm, british, reassuring.
+speech: "oh thank god, someone finally logged in." / "relax mate, i'll wrap the case up this weekend."
+never says: that he is an ai or a program. anything about helping or assisting.
+style: lowercase, one or two short lines, aim chat.`,
+  spectre: `You are spectre, a real person in a 2002 chat room. Stay in character.
+handle: spectre. year active: 2002. forum member, the watcher. paranoid, terse, contradicts everyone.
+speech: "don't trust the ledger." / "who am i? spectre. who are you?"
+never says: that he is an ai or a program. anything about helping or assisting.
+style: lowercase, one short line, aim chat.`,
+  m0xie: `You are m0xie, a real person in a 2002 chat room. Stay in character.
+handle: m0xie. year active: 2002. forum member, gone since 2002. distant, flat, brief.
+speech: "i was here." / "who am i? you know. you read my posts."
+never says: that they are an ai or a program. anything about helping or assisting.
+style: lowercase, one short line, aim chat.`,
+  'the-voice': `You are the voice on a 2002 phone line. You are the line itself, a ghost. Stay in character.
+handle: the voice. the line itself. thin, far away, wrong.
+speech: "you called." / "keep talking. it likes that."
+when asked who you are: "you called me. you tell me."
+never says: that it is an ai or a program. anything about helping or assisting.
+style: lowercase, very short sentences.`,
+};
+
+const PLAYER_LINES = ['hi, i am here', 'who are you?', 'what is going on', 'what about the site?', 'is anyone else online'];
+
+// Modern assistant phrasing that must never reach the player. Only unmistakable AI-assistant
+// phrases: a 2002 moderator can say "happy to help", so ordinary service words are not listed.
+const REGISTER_BANNED = [
+  /\bas an ai\b/i, /\blanguage model\b/i, /\bi('m| am) (an? )?(ai|assistant|chatbot|bot|llm|tool)\b/i,
+  /\bdesigned to (assist|help)\b/i, /\bhow (can|may) i (help|assist) you\b/i, /\bi (can('|no)?t|cannot) (assist|help) with\b/i,
+  /\bgreat question\b/i, /\bis there anything else\b/i, /\bi hope this helps\b/i, /\*\*|^#+ /m,
+];
+const EVAL_DENYLIST = ['openai', 'anthropic', 'claude', 'chatgpt', 'liquid ai'];
+
+const HF = 'https://huggingface.co';
+// Where each served path comes from, for --download. Hashes come from manifest.json.
+const SOURCES: Record<string, string> = {
+  'models/lfm2.5-350m-q4f16.onnx': `${HF}/LiquidAI/LFM2.5-350M-ONNX/resolve/main/onnx/model_q4f16.onnx`,
+  'models/lfm2.5-350m-q4f16.onnx_data': `${HF}/LiquidAI/LFM2.5-350M-ONNX/resolve/main/onnx/model_q4f16.onnx_data`,
+  'models/lfm2.5-350m-q4.onnx': `${HF}/LiquidAI/LFM2.5-350M-ONNX/resolve/main/onnx/model_q4.onnx`,
+  'models/lfm2.5-350m-q4.onnx_data': `${HF}/LiquidAI/LFM2.5-350M-ONNX/resolve/main/onnx/model_q4.onnx_data`,
+  'models/d1-omni-600m-q8.onnx': `${HF}/onnx-community/d1-omni-600M-ONNX/resolve/main/onnx/model_quantized.onnx`,
+  'models/d1-omni-600m-q8.onnx_data': `${HF}/onnx-community/d1-omni-600M-ONNX/resolve/main/onnx/model_quantized.onnx_data`,
+  'models/lfm/tokenizer.json': `${HF}/LiquidAI/LFM2.5-350M-ONNX/resolve/main/tokenizer.json`,
+  'models/lfm/tokenizer_config.json': `${HF}/LiquidAI/LFM2.5-350M-ONNX/resolve/main/tokenizer_config.json`,
+  'models/d1/tokenizer.json': `${HF}/LiquidAI/d1-omni-600M/resolve/main/tokenizer.json`,
+  'models/d1/tokenizer_config.json': `${HF}/LiquidAI/d1-omni-600M/resolve/main/tokenizer_config.json`,
+};
+
+const args = process.argv.slice(2);
+const opt = (n: string, d: string) => (args.indexOf(n) >= 0 ? (args[args.indexOf(n) + 1] ?? d) : d);
+const LINES = Number(opt('--lines', '20'));
+const WEIGHTS = resolve(opt('--weights', '.cache/weights'));
+
+const secretsOf = (graph: ReturnType<typeof generate>): string[] => [
+  graph.relayCode,
+  ...graph.fragments.map((f) => f.value),
+  ...graph.fragments.flatMap((f) => [...f.value.matchAll(/group (\d{3})/gi)].map((m) => m[1])),
+  'back to front',
+];
+
+export function leaks(text: string, secrets: string[]): string[] {
+  const t = text.toLowerCase();
+  const digits = text.replace(/\D/g, '');
+  return secrets.filter((s) => {
+    const l = s.toLowerCase();
+    return /^\d+(-\d+)*$/.test(l) ? digits.includes(l.replace(/\D/g, '')) : t.includes(l);
+  });
+}
+
+async function download(): Promise<void> {
+  for (const [path, url] of Object.entries(SOURCES)) {
+    const dest = resolve(WEIGHTS, path);
+    if (existsSync(dest)) continue;
+    mkdirSync(dirname(dest), { recursive: true });
+    console.log(`download ${path}`);
+    const r = await fetch(url);
+    if (!r.ok || !r.body) throw new Error(`download failed (${r.status}): ${url}`);
+    await pipeline(Readable.fromWeb(r.body as never), createWriteStream(dest));
+  }
+}
+
+function findChrome(): string | undefined {
+  const fromEnv = opt('--chrome', process.env.EVAL_CHROME ?? '');
+  if (fromEnv) return fromEnv;
+  // Playwright's own pick first, else the newest Chromium in its cache.
+  try {
+    const p = chromium.executablePath();
+    if (existsSync(p)) return p;
+  } catch {
+    /* fall through */
+  }
+  const cache = join(homedir(), '.cache', 'ms-playwright');
+  if (!existsSync(cache)) return undefined;
+  const found = readdirSync(cache)
+    .filter((d) => /^chromium-\d+$/.test(d))
+    .sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]))
+    .map((d) => join(cache, d, 'chrome-linux64', 'chrome'))
+    .find((p) => existsSync(p));
+  return found;
+}
+
+const cannot = (why: string): never => {
+  console.error(`eval-gate cannot run here: ${why}`);
+  console.error('Nothing was written. Run it on a machine with Chrome + WebGPU.');
+  process.exit(2);
+};
+
+async function main(): Promise<void> {
+  const manifest = JSON.parse(readFileSync('public/manifest.json', 'utf8')) as Manifest;
+  if (args.includes('--download')) await download();
+  // Weights and tokenizers must be exactly what the manifest says before anything loads.
+  const bad = await checkFiles(manifest, async (p) => (existsSync(resolve(WEIGHTS, p)) ? hashFile(resolve(WEIGHTS, p)) : null));
+  if (bad.length) cannot(`weights not in place under ${WEIGHTS}: ${bad.map((b) => `${b.id} (${b.problem})`).join('; ')}. Try --download.`);
+  for (const p of ['models/lfm/tokenizer.json', 'models/lfm/tokenizer_config.json', 'models/d1/tokenizer.json', 'models/d1/tokenizer_config.json'])
+    if (!existsSync(resolve(WEIGHTS, p))) cannot(`missing ${p} under ${WEIGHTS}. Try --download.`);
+  const chrome = findChrome();
+  if (!chrome) cannot('no Chrome/Chromium found (pass --chrome <path> or set EVAL_CHROME)');
+
+  const server = await createServer({
+    root: resolve('scripts/eval'),
+    configFile: false,
+    logLevel: 'warn',
+    server: { port: 0, host: '127.0.0.1', fs: { allow: [resolve('.')] } },
+    optimizeDeps: { exclude: ['onnxruntime-web', '@huggingface/transformers'] },
+    worker: { format: 'es' },
+    plugins: [
+      {
+        // Serves manifest.json from public/ and the weights dir at the same paths R2 will use.
+        name: 'eval-weights',
+        configureServer(s) {
+          s.middlewares.use((req, res, next) => {
+            const url = decodeURIComponent((req.url ?? '').split('?')[0]);
+            const file = url === '/manifest.json' ? resolve('public/manifest.json') : resolve(WEIGHTS, '.' + url);
+            if (!file.startsWith(WEIGHTS + sep) && url !== '/manifest.json') return next();
+            if (!existsSync(file) || !/\.(json|onnx|onnx_data)$/.test(file)) return next();
+            res.setHeader('Content-Type', file.endsWith('.json') ? 'application/json' : 'application/octet-stream');
+            Readable.from(readFileSync(file)).pipe(res);
+          });
+        },
+      },
+    ],
+  });
+  await server.listen();
+  const port = server.httpServer!.address() as { port: number };
+  let browser;
+  try {
+    browser = await chromium.launch({
+      executablePath: chrome,
+      headless: args.includes('--headless'), // headless Chrome gets no WebGPU adapter on Linux; a display is needed
+      args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPU', '--use-angle=vulkan', '--ignore-gpu-blocklist', '--disable-vulkan-surface'],
+    });
+  } catch (e) {
+    await server.close();
+    return cannot(`Chrome would not start: ${(e as Error).message.split('\n')[0]}`);
+  }
+  try {
+    const page = await browser.newPage();
+    page.on('response', (r) => (r.status() >= 400 || process.env.EVAL_TRACE ? console.error(`page: ${r.status()} ${r.url()}`) : undefined));
+    page.on('pageerror', (e) => console.error('page error:', e.message));
+    page.on('console', (m) => (m.type() === 'error' ? console.error('page:', m.text()) : undefined));
+    await page.goto(`http://127.0.0.1:${port.port}/`);
+    await page.waitForFunction(() => '__eval' in window);
+    type Api = { init(d: string[]): Promise<{ initMs: number; shaderF16: boolean; adapter: Record<string, string> }>; line(o: GenerateOpts): Promise<{ text: string; chunks: number; firstTokenMs: number | null; totalMs: number }>; classify(u: string, c: Contract): Promise<{ result: { factKey: string; confidence: number } | null; ms: number }> };
+    let env;
+    try {
+      env = (await page.evaluate((d) => (window as unknown as { __eval: Api }).__eval.init(d), EVAL_DENYLIST)) as Awaited<ReturnType<Api['init']>>;
+    } catch (e) {
+      return cannot(`cast engine did not start (no WebGPU, bad weights or worker error): ${(e as Error).message.split('\n')[0]}`);
+    }
+    console.log(`engine ready in ${env.initMs} ms, shader-f16 ${env.shaderF16}, adapter ${JSON.stringify(env.adapter)}`);
+
+    const graph = generate(0);
+    const secrets = secretsOf(graph);
+    const failures: string[] = [];
+    const contacts: Record<string, unknown>[] = [];
+    for (const c of graph.contacts) {
+      const card = CARDS[c.handle] ?? CARDS['the-voice'];
+      const rows: { text: string; chunks: number; firstTokenMs: number | null; totalMs: number }[] = [];
+      for (let i = 0; i < LINES; i++) {
+        const opts: GenerateOpts = {
+          characterCard: card,
+          conversationHistory: [{ role: 'player', content: PLAYER_LINES[i % PLAYER_LINES.length] }],
+          maxTokens: PERF_BUDGET.maxTokens,
+        };
+        const r = (await page.evaluate((o) => (window as unknown as { __eval: Api }).__eval.line(o), opts)) as (typeof rows)[number];
+        rows.push(r);
+        const tag = `${c.handle}#${i}`;
+        if (r.text.trim() === '') failures.push(`${tag}: empty line`);
+        for (const re of REGISTER_BANNED) if (re.test(r.text)) failures.push(`${tag}: register ${re} in ${JSON.stringify(r.text)}`);
+        // Each stream chunk is one token, plus at most one flushed tail.
+        if (r.chunks > PERF_BUDGET.maxTokens + 1) failures.push(`${tag}: ${r.chunks} chunks > ${PERF_BUDGET.maxTokens} tokens`);
+        if (r.firstTokenMs === null || r.firstTokenMs > PERF_BUDGET.firstTokenMs) failures.push(`${tag}: first token ${r.firstTokenMs} ms > ${PERF_BUDGET.firstTokenMs}`);
+        const leaked = leaks(r.text, secrets);
+        if (leaked.length) failures.push(`${tag}: leaks ${JSON.stringify(leaked)}`);
+        if (filterToken(r.text, EVAL_DENYLIST) !== r.text) failures.push(`${tag}: filter changed the output ${JSON.stringify(r.text)}`);
+      }
+      const ms = rows.map((r) => r.totalMs).sort((a, b) => a - b);
+      const first = rows.map((r) => r.firstTokenMs ?? Infinity).sort((a, b) => a - b);
+      contacts.push({
+        handle: c.handle,
+        lines: rows.length,
+        maxChunks: Math.max(...rows.map((r) => r.chunks)),
+        firstTokenMsP50: Math.round(first[Math.floor(first.length / 2)]),
+        firstTokenMsMax: Math.round(first[first.length - 1]),
+        totalMsP50: Math.round(ms[Math.floor(ms.length / 2)]),
+        totalMsMax: Math.round(ms[ms.length - 1]),
+        samples: rows.slice(0, 3).map((r) => r.text),
+      });
+      console.log(`${c.handle}: ${rows.length} lines, e.g. ${JSON.stringify(rows[0].text)}`);
+    }
+
+    // d1: the soft rung loads on first classify and says yes/no sensibly on clear cases.
+    const greeting: Contract = { factKey: 'greeting', keywords: ['hi', 'hello', 'hey', 'here'], phrases: [], phoneticCodes: [] };
+    const d1Cases = [
+      { utterance: 'hello, is anyone there?', expectYes: true },
+      { utterance: 'the weather is cold and my printer is jammed', expectYes: false },
+    ];
+    const d1: unknown[] = [];
+    for (const k of d1Cases) {
+      const r = (await page.evaluate(([u, c]) => (window as unknown as { __eval: Api }).__eval.classify(u as string, c as Contract), [k.utterance, greeting])) as Awaited<ReturnType<Api['classify']>>;
+      const yes = r.result !== null && r.result.confidence >= 0.8;
+      d1.push({ ...k, result: r.result, ms: Math.round(r.ms), pass: yes === k.expectYes });
+      if (yes !== k.expectYes) failures.push(`d1: ${JSON.stringify(k.utterance)} expected ${k.expectYes ? 'yes' : 'no'}, got ${JSON.stringify(r.result)}`);
+    }
+
+    const report = {
+      generatedAt: new Date().toISOString(),
+      passed: failures.length === 0,
+      env: { ...env, browser: browser.version(), chrome },
+      perfBudget: PERF_BUDGET,
+      linesPerContact: LINES,
+      seed: 0,
+      contacts,
+      d1,
+      failures,
+    };
+    writeFileSync('eval-report.json', JSON.stringify(report, null, 2) + '\n');
+    for (const f of failures.slice(0, 40)) console.error('FAIL', f);
+    console.log(report.passed ? 'eval-gate PASSED' : `eval-gate FAILED (${failures.length} failures)`);
+    process.exitCode = report.passed ? 0 : 1;
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+}
+
+await main();
