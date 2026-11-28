@@ -3,3 +3,4 @@ allowBuilds:
   workerd: true
   onnxruntime-node: false
   protobufjs: false
+  sharp: false
