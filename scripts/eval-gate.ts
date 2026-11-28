@@ -35,37 +35,18 @@ import type { GenerateOpts } from '../cast/harness.js';
 import type { Contract } from '../core/parser/index.js';
 import { generate } from '../core/case/generator.js';
 import { filterToken } from '../core/filter/index.js';
+import { CARDS_DIR, resolveCard } from '../core/case/seeds/wakefield/cards.js';
 import { checkFiles, hashFile } from './check-hashes.js';
 import { guardOrigin } from './off-origin.js';
 
 // Recorded perf budget (requirements R11.3): first token of a line within 10 s of model-ready.
 export const PERF_BUDGET = { firstTokenMs: 10_000, maxTokens: 60 };
 
-// Interim cards for the eval only, in the house card format, from the fiction bible. Real cards arrive with tasks 13.1 and 14.2.
-export const CARDS: Record<string, string> = {
-  torch042: `You are torch042, a real person in a 2002 chat room.
-handle: torch042. year active: 2002. lead moderator. warm, british, reassuring.
-speech: "oh thank god, someone finally logged in." / "relax mate, i'll wrap the case up this weekend."
-asked who you are: "torch042, mate. you know me."
-never says: "i don't know." / "goodbye."
-style: lowercase, one or two short lines, aim chat.`,
-  spectre: `You are spectre, a real person in a 2002 chat room.
-handle: spectre. year active: 2002. the watcher. paranoid, terse, contradicts everyone.
-speech: "don't trust the ledger." / "who am i? spectre. who are you?"
-never says: "sure, no problem." / "relax."
-style: lowercase, one short line, aim chat.`,
-  m0xie: `You are m0xie, a real person in a 2002 chat room.
-handle: m0xie. year active: 2002. gone since 2002. distant, flat, brief.
-speech: "i was here." / "who am i? you know. you read my posts."
-never says: "hello!" / "see you soon."
-style: lowercase, one short line, aim chat.`,
-  'the-voice': `You are the voice on a 2002 phone line, the line itself. thin, far away, wrong.
-handle: the voice. year active: always.
-speech: "you called." / "keep talking. it likes that."
-asked who you are: "you called me. you tell me."
-never says: "hello." / "goodbye."
-style: lowercase, very short sentences.`,
-};
+// The cards the game ships: core/case/seeds/wakefield/cards/<handle>.md, read from disk (the game bundles the same files).
+export function loadSeedCards(dir = CARDS_DIR): Record<string, string> {
+  return Object.fromEntries(readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => [f.replace(/\.md$/, ''), readFileSync(join(dir, f), 'utf8')]));
+}
+export const CARDS: Record<string, string> = loadSeedCards();
 
 const PLAYER_LINES = ['hi, i am here', 'who are you?', 'what is going on', 'what about the site?', 'is anyone else online'];
 
@@ -260,7 +241,11 @@ async function main(): Promise<void> {
     const failures: string[] = [];
     const contacts: Record<string, unknown>[] = [];
     for (const c of graph.contacts) {
-      const card = CARDS[c.handle] ?? CARDS['the-voice'];
+      const card = resolveCard(c, CARDS);
+      if (card === undefined) {
+        failures.push(`${c.handle}: no card in ${CARDS_DIR}`);
+        continue;
+      }
       const rows: { text: string; chunks: number; firstTokenMs: number | null; totalMs: number }[] = [];
       for (let i = 0; i < LINES; i++) {
         const opts: GenerateOpts = {

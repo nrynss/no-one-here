@@ -1,7 +1,7 @@
 import type { CaseGraph, Contact, FactKey, Fragment, SaveState } from '../case/types.js';
 import { extractFacts, extractFactsSoft, type Contract, type D1Classifier } from '../parser/index.js';
 import { filterToken } from '../filter/index.js';
-import { mutateEcho } from './echo.js';
+import { wakefieldEcho } from '../case/seeds/wakefield/echo-rules.js';
 
 /** The ally leaves mid-sentence: who, and how many characters of the message the player gets to see. */
 export interface Disappearance {
@@ -101,18 +101,23 @@ export class GameCore {
 
   /**
    * Echo beat (R5.6, R9.8). Once the player has shown two real facts, queues one authorised
-   * line: something they typed, with one word swapped. Written here, not by the model.
-   * Returns true when it queued the line. Fires once per save.
+   * line: something they typed, with one word swapped for a word of the same class (wakefieldEcho).
+   * Written here, not by the model. Returns true when it queued the line. Fires once per save.
+   *
+   * Null handling (bible beat 5): when no typed line has a word that can be swapped safely, there
+   * is no echo and the beat is NOT marked done, so it is tried again after the player's next line.
+   * A player who never types an echoable line simply never gets the echo; nothing else waits on it.
+   * Lines holding digits are never considered: an echo is model-facing text and a typed relay
+   * group must not reach the model through it.
    */
   scheduleEcho(): boolean {
     const st = this.state;
     if (st.shownFacts.includes(ECHO_DONE)) return false;
     if (st.shownFacts.filter((k) => !k.includes(':')).length < 2) return false;
-    const lines = this.inputs.filter((l) => l.split(/\s+/).length >= 2);
-    const line = lines[lines.length - 1] ?? this.inputs[this.inputs.length - 1];
-    if (!line) return false;
+    const echo = wakefieldEcho(this.inputs.filter((l) => !/\d/.test(l)), this.graph.seed);
+    if (!echo) return false;
     st.shownFacts.push(ECHO_DONE);
-    this.authorise({ id: ECHO_ID, medium: 'chat', value: mutateEcho(line, this.graph.seed), verified: false });
+    this.authorise({ id: ECHO_ID, medium: 'chat', value: echo.text, verified: false });
     return true;
   }
 

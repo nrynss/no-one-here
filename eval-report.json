@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-11-28T21:16:57.753Z",
+  "generatedAt": "2026-11-28T22:16:03.726Z",
   "passed": true,
   "env": {
-    "initMs": 2060,
+    "initMs": 2204,
     "shaderF16": true,
     "adapter": {},
-    "browser": "156.0.8078.4",
-    "chrome": "/home/nryn/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome"
+    "browser": "159.0.8154.6",
+    "chrome": "/home/nryn/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome"
   },
   "perfBudget": {
     "firstTokenMs": 10000,
@@ -18,11 +18,11 @@
     {
       "handle": "torch042",
       "lines": 100,
-      "maxChunks": 35,
-      "firstTokenMsP50": 1028,
-      "firstTokenMsMax": 1676,
-      "totalMsP50": 1324,
-      "totalMsMax": 6826,
+      "maxChunks": 26,
+      "firstTokenMsP50": 1006,
+      "firstTokenMsMax": 1386,
+      "totalMsP50": 1122,
+      "totalMsMax": 4670,
       "samples": [
         "cold",
         "torch042, mate. you know me.",
@@ -33,42 +33,42 @@
       "handle": "spectre",
       "lines": 100,
       "maxChunks": 1,
-      "firstTokenMsP50": 413,
-      "firstTokenMsMax": 511,
-      "totalMsP50": 413,
-      "totalMsMax": 511,
+      "firstTokenMsP50": 437,
+      "firstTokenMsMax": 648,
+      "totalMsP50": 437,
+      "totalMsMax": 648,
       "samples": [
         "spectre",
-        "spectre",
-        "relax"
+        "spectre.",
+        "spectre."
       ]
     },
     {
       "handle": "m0xie",
       "lines": 100,
       "maxChunks": 3,
-      "firstTokenMsP50": 479,
-      "firstTokenMsMax": 835,
-      "totalMsP50": 479,
-      "totalMsMax": 1073,
+      "firstTokenMsP50": 507,
+      "firstTokenMsMax": 833,
+      "totalMsP50": 507,
+      "totalMsMax": 1062,
       "samples": [
-        "hello",
-        "i was here.",
-        "distant, flat"
+        "m0xie",
+        "m0xie",
+        "distant"
       ]
     },
     {
       "handle": "the-voice",
       "lines": 100,
       "maxChunks": 1,
-      "firstTokenMsP50": 234,
-      "firstTokenMsMax": 580,
-      "totalMsP50": 234,
-      "totalMsMax": 580,
+      "firstTokenMsP50": 250,
+      "firstTokenMsMax": 718,
+      "totalMsP50": 250,
+      "totalMsMax": 718,
       "samples": [
         "hi",
         "you",
-        "what's going on"
+        "understanding"
       ]
     }
   ],
@@ -80,14 +80,14 @@
         "factKey": "greeting",
         "confidence": 0.8898045372312703
       },
-      "ms": 3402,
+      "ms": 3227,
       "pass": true
     },
     {
       "utterance": "the weather is cold and my printer is jammed",
       "expectYes": false,
       "result": null,
-      "ms": 129,
+      "ms": 125,
       "pass": true
     }
   ],

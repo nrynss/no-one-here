@@ -1,6 +1,7 @@
 import type { CaseGraph, Contact, Fragment } from './types.js';
 import { seed as makePrng, type PRNG } from './prng.js';
 import { solve, UnsolvableCaseError } from '../solver/index.js';
+import { cardPathFor, voiceForRole } from './seeds/wakefield/cards.js';
 
 export { UnsolvableCaseError };
 
@@ -12,7 +13,6 @@ const RULES: Rule[] = ['reverse', 'forward', 'alphabetic'];
 const ALLY = ['torch', 'ember', 'lantern', 'wick'];
 const WATCHER = ['spectre', 'warden', 'shade', 'lurker'];
 const GONE = ['m0xie', 'v1xen', 'n0va', 'k1ra'];
-const VOICE_ID = { ally: 'bm_george', watcher: 'am_onyx', gone: 'af_nova', voice: 'af_sky' };
 
 const RULE_CLUE: Record<Rule, string> = {
   reverse: 'read them back to front',
@@ -20,8 +20,9 @@ const RULE_CLUE: Record<Rule, string> = {
   alphabetic: 'read them in alphabetical order of the medium',
 };
 
-function contact(role: keyof typeof VOICE_ID, handle: string): Contact {
-  return { id: role, handle, voiceId: VOICE_ID[role], cardPath: `cast/cards/${role}.md` };
+function contact(role: 'ally' | 'watcher' | 'gone' | 'voice', handle: string): Contact {
+  // Voices come from seeds/wakefield/voices.json; the card path is where resolveCard finds the text.
+  return { id: role, handle, voiceId: voiceForRole(role), cardPath: cardPathFor(handle) };
 }
 
 function build(seedN: number, groups: [string, string, string], media: [Medium, Medium, Medium], rule: Rule, handles: [string, string, string]): CaseGraph {

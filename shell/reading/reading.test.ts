@@ -63,7 +63,7 @@ describe('dossier content', () => {
   });
 
   it('serves its two pages and 404s the rest', async () => {
-    await expect(fetchDossierPage('/artefacts/forum/thread-0417.html')).resolves.toBe(FORUM_HTML);
+    await expect(fetchDossierPage('/artefacts/wakefield/forum-thread-0417.html')).resolves.toBe(FORUM_HTML);
     await expect(fetchDossierPage('/artefacts/nope.html')).rejects.toThrow('404');
   });
 });

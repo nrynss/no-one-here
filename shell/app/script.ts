@@ -3,6 +3,7 @@
 // the readback spells each digit out, one group at a time (see readback()).
 import type { CaseGraph, Fragment } from '../../core/case/types.js';
 import type { EmailItem, FaxItem } from '../panels/inbox/types.js';
+import { ARCHIVE_F3_URL, FAX_F1, FICTION_HOST, GENERATED_BASE, WAKEFIELD_SEED } from './artefacts.js';
 
 export const COLD_OPEN_EMAIL: EmailItem = {
   id: 'beat1-cold-open',
@@ -31,7 +32,6 @@ export const REVEAL_LINES = [
   'now it is learning from you.',
 ];
 
-export const FINAL_LINE = 'the line is closed.';
 
 /** The 3-digit group a fragment carries; the solver reads it the same way. */
 export function groupOf(f: Fragment): string | null {
@@ -60,8 +60,12 @@ export function emailFor(f: Fragment): EmailItem {
   return { id: `frag-${f.id}`, from: 'ledger@thehum.invalid', date: '11:41 PM', subject: `Recovered: ${f.id}`, body: f.value, unread: true };
 }
 
-export function faxFor(f: Fragment): FaxItem {
-  return { id: `frag-${f.id}`, title: `FAX ${f.id}`, sender: 'unknown', date: '2002-03-14', imageSrc: `/artefacts/fax/${f.id.toLowerCase()}.png`, alt: f.value, unread: true };
+/** The authored fax scan for WAKEFIELD's F1; every other fax is text only (its image is not shipped). */
+export function faxFor(f: Fragment, seed: number): FaxItem {
+  const imageSrc = seed === WAKEFIELD_SEED && f.id === 'F1' ? FAX_F1 : `${GENERATED_BASE}fax-${f.id.toLowerCase()}.png`;
+  return { id: `frag-${f.id}`, title: `FAX ${f.id}`, sender: 'unknown', date: '2002-03-14', imageSrc, alt: f.value, unread: true };
 }
 
-export const archiveUrlFor = (f: Fragment): string => `http://archive.thehum.invalid/case-files/${f.id.toLowerCase()}.html`;
+/** The archive page for a fragment: WAKEFIELD's F3 is authored; other pages are not shipped and show as dead links. */
+export const archiveUrlFor = (f: Fragment, seed: number): string =>
+  seed === WAKEFIELD_SEED && f.id === 'F3' ? ARCHIVE_F3_URL : `${FICTION_HOST}/generated/case-files-${f.id.toLowerCase()}.html`;
