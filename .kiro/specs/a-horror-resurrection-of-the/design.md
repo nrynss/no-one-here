@@ -256,6 +256,7 @@ async function* generate(opts: GenerateOpts): AsyncGenerator<string> {
   const prompt = buildPrompt(opts);           // character card + history + fragment
   const inputIds = await tokenizer.encode(prompt);
   let kvCache = initialKvCache();
+  const filter = createStreamFilter(denylist); // sees entities split across tokens
 
   for (let i = 0; i < opts.maxTokens; i++) {
     const { logits, newKvCache } = await runStep(session, inputIds, kvCache);
@@ -263,8 +264,11 @@ async function* generate(opts: GenerateOpts): AsyncGenerator<string> {
     const tokenId = sample(logits, { temperature: 0.1, topK: 50, repetitionPenalty: 1.05 });
     if (tokenId === EOS_TOKEN_ID) break;
     const token = tokenizer.decode([tokenId]);
-    yield filterToken(token, denylist);       // contact-string filter on every token
+    const safe = filter.push(token);         // contact-string filter on every token
+    if (safe) yield safe;
   }
+  const tail = filter.flush();
+  if (tail) yield tail;
 }
 ```
 
