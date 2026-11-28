@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { Contact, Message, MicState } from './comms/types';
   import { presenceLabel, presenceTooltip } from './comms/types';
 
@@ -21,7 +22,10 @@
   } = $props();
 
   // Presentational state only. Game state lives in GameCore (design.md).
-  let threads = $state<Record<string, Message[]>>(structuredClone($state.snapshot(initialMessages)));
+  // initialMessages seeds the threads once; later changes to the prop are deliberately ignored.
+  let threads = $state<Record<string, Message[]>>(
+    untrack(() => structuredClone($state.snapshot(initialMessages))),
+  );
   let typing = $state<Record<string, boolean>>({});
   // Handles whose newest message is still receiving tokens.
   let streaming: Record<string, boolean> = {};
@@ -43,7 +47,11 @@
     typing[handle] = false;
   }
 
-  /** The first piece replaces the typing indicator with a message block; later pieces extend it. */
+  /**
+   * `token` must already have passed the stream filter (G4/G8). This pane renders text
+   * as given and never filters it.
+   *
+   * The first piece replaces the typing indicator with a message block; later pieces extend it. */
   export function appendToken(handle: string, token: string): void {
     typing[handle] = false;
     if (!threads[handle]) threads[handle] = [];
@@ -60,6 +68,7 @@
     streaming[handle] = false;
   }
 
+  /** `m.text` must already have passed the stream filter. This pane never filters. */
   export function addMessage(m: Message): void {
     if (!threads[m.handle]) threads[m.handle] = [];
     threads[m.handle].push(m);
@@ -109,7 +118,7 @@
       {/each}
     </ul>
 
-    <div class="thread" aria-live="polite">
+    <div class="thread" role="log" aria-live="polite" aria-relevant="additions">
       {#each thread as m, i}
         {#if i > 0 && thread[i - 1].handle !== m.handle}<hr />{/if}
         <div class="msg" class:player={m.fromPlayer}>
@@ -128,7 +137,9 @@
       <textarea
         rows="1"
         placeholder="type a message…"
-        disabled={anyTyping}
+        aria-label="Message"
+        readonly={anyTyping}
+        aria-disabled={anyTyping}
         bind:value={draft}
         {onkeydown}
       ></textarea>
@@ -240,6 +251,11 @@
       opacity: 0;
     }
   }
+  @media (prefers-reduced-motion: reduce) {
+    .caret {
+      animation: none;
+    }
+  }
   .input-row {
     display: flex;
     align-items: center;
@@ -263,7 +279,7 @@
   textarea::placeholder {
     color: var(--text-dim);
   }
-  textarea:disabled {
+  textarea[aria-disabled='true'] {
     opacity: 0.5;
   }
   .mic {

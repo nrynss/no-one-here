@@ -79,6 +79,11 @@
       opacity: 0;
     }
   }
+  @media (prefers-reduced-motion: reduce) {
+    .dot {
+      animation: none;
+    }
+  }
   .view {
     position: relative;
     flex: 1;
