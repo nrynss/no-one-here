@@ -4,5 +4,8 @@ export const WORKER_PATHS = [/^\/auth(\/|$)/, /^\/save(\/|$)/, /^\/models\//, /^
 
 export const workbox = {
   globPatterns: ['**/*.{js,css,html,wasm,woff2}'],
+  // The cast, voice and speech workers and the ONNX wasm are megabytes. They load from the network when
+  // needed (the model weights do too) and are not part of the offline app shell.
+  globIgnores: ['**/*.worker-*.js', '**/*.wasm'],
   navigateFallbackDenylist: WORKER_PATHS,
 };

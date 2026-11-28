@@ -54,13 +54,15 @@ export function readClosed(store: Store): { seed: number } | null {
   }
 }
 
-/** Saves a guest game. Quota or private-mode errors must not stop play. */
-export function persist(state: SaveState, now = new Date()): void {
+/** Saves a guest game. Quota or private-mode errors must not stop play; false means it was not saved. */
+export function persist(state: SaveState, now = new Date()): boolean {
   state.updatedAt = now.toISOString();
   try {
     saveGuest(state);
+    return true;
   } catch {
     // shortcut: a full or blocked store loses this save; the next unlock tries again
+    return false;
   }
 }
 

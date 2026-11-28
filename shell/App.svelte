@@ -30,13 +30,24 @@
     fadeMs = 1500,
     sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
     account = false,
-  }: { engineFactory?: EngineFactory; seed?: number; fadeMs?: number; sleep?: (ms: number) => Promise<void>; account?: boolean } = $props();
+    reload = () => location.reload(),
+  }: {
+    engineFactory?: EngineFactory;
+    seed?: number;
+    fadeMs?: number;
+    sleep?: (ms: number) => Promise<void>;
+    account?: boolean;
+    reload?: () => void;
+  } = $props();
 
   // Presentational state only (Svelte runes). Game state lives in GameCore.
   const start = chooseStart(seed ?? startSeed(location.search));
   const graph = start.graph;
   const core = new GameCore(graph, start.state, undefined, DENYLIST);
   const resumed = start.kind !== 'new';
+  // Once the case is closed, or a session is only a replay of the closed one, nothing may write the save back.
+  let saveEnabled = start.kind !== 'long-night';
+  const save = (): boolean => (saveEnabled ? persist(core.state) : true);
   const longNight = start.kind === 'long-night';
 
   let installed = $state(resumed);
@@ -44,7 +55,7 @@
   let model = $state('');
   let ready = $state(false);
   let readingGone = $state(longNight);
-  let beat1Done = $state(resumed);
+  let beat1Done = $state(start.state.currentBeat >= 2);
   let micState = $state<MicState>('off');
   let activeHandle = $state(graph.contacts[0]!.handle);
   let signals = $state<Signals | null>(null); // session only; read once, never sent
@@ -53,7 +64,7 @@
   let archiveReq = $state<{ id: number; url: string; announce?: boolean } | null>(null);
   let digits = $state<(string | null)[]>(dialDigits(graph, core.state.unlockedFragments));
   let cameraOpen = $state(false);
-  let showClose = $state(false);
+  let showClose = $state(start.state.endingReached === 'unfinished'); // the reveal already happened
   let ending = $state<'none' | 'dimming' | 'held' | 'silence'>('none');
   let comms = $state<unknown>();
   let contacts = $state<PaneContact[]>(
@@ -64,7 +75,7 @@
   // shortcut: session starts at mount; the Beat 1 start is the first moment the player sees the clock run.
   const sessionStart = Date.now();
   const modem = new ModemSoundscape();
-  let engines: Engines | null = null;
+  let engines = $state.raw<Engines | null>(null);
 
   const voice = graph.contacts.find((c) => c.id === 'voice') ?? graph.contacts[0]!;
   const watcher = graph.contacts[1] ?? graph.contacts[0]!;
@@ -95,13 +106,13 @@
     if (!contacts.some((c) => c.handle === handle)) contacts.push({ handle, online: true });
   }
 
-  function place(f: Fragment): void {
+  function place(f: Fragment, ask = true): void {
     if (f.medium === 'email') emails.push(emailFor(f));
     else if (f.medium === 'fax') faxes.push(faxFor(f));
     else if (f.medium === 'archive') archiveReq = { id: (archiveReq?.id ?? 0) + 1, url: archiveUrlFor(f), announce: true };
     digits = dialDigits(graph, core.state.unlockedFragments);
     // Beat 7: the camera is asked for when the code is whole, before the dial.
-    if (allDigits(digits) && !cameraOpen) cameraOpen = true;
+    if (ask && allDigits(digits) && !cameraOpen) cameraOpen = true;
   }
 
   const ui: UiPort = {
@@ -146,7 +157,7 @@
       return tts;
     },
     loadCard: async (c) => cardFor(c),
-    onSave: () => persist(core.state),
+    onSave: () => void save(),
     sleep,
   });
 
@@ -206,11 +217,12 @@
     }
     await sleep(2000);
     core.setEnding('unfinished'); // stays so unless the player closes the case
-    persist(core.state);
+    save();
     showClose = true;
   }
 
   async function closeTheCase(): Promise<void> {
+    saveEnabled = false; // before anything else: no unload or tab-hide may write the save back
     showClose = false;
     cameraOpen = false; // the feed cuts before the screen dims
     core.setEnding('escape');
@@ -231,8 +243,13 @@
     if (!f) return;
     try {
       const st = await importJson(f);
-      persist(st);
-      location.reload(); // simplest safe way to restart on the imported case
+      saveEnabled = false; // the outgoing session must not overwrite the import on unload
+      if (!persist(st)) {
+        saveEnabled = true;
+        importError = 'could not store the save';
+        return;
+      }
+      reload(); // simplest safe way to restart on the imported case
     } catch {
       importError = 'not a save file';
     }
@@ -244,7 +261,6 @@
       graph.seed,
     ).then((s) => (signals = s));
 
-    const save = () => persist(core.state);
     const hide = () => document.visibilityState === 'hidden' && save();
     document.addEventListener('visibilitychange', hide);
     const closing = () => {
@@ -258,6 +274,11 @@
       window.removeEventListener('beforeunload', closing);
       engines?.dispose();
     };
+    // A resumed game puts every unlocked fragment back in its panel (chat text is not saved).
+    for (const id of core.state.unlockedFragments) {
+      const f = graph.fragments.find((x) => x.id === id);
+      if (f) place(f, false);
+    }
     if (longNight) {
       bridge.say(voice, "you came back. it's the same night. we know you now.");
       return off;

@@ -42,6 +42,8 @@ export interface BridgeDeps {
   sleep?(ms: number): Promise<void>;
   /** Max wait from "typing…" to the first token (shell-ux 4.2). */
   fallbackMs?: number;
+  /** Max silence between tokens once the stream has started. A stalled stream is cut here. */
+  stallMs?: number;
   now?(): Date;
 }
 
@@ -85,6 +87,7 @@ export class Bridge {
   private readonly history: Turn[] = [];
   private chain: Promise<unknown> = Promise.resolve();
   private waiter: ((text: string) => void) | null = null;
+  private inBeat1 = false;
   private readonly sleep: (ms: number) => Promise<void>;
 
   constructor(private readonly d: BridgeDeps) {
@@ -99,6 +102,7 @@ export class Bridge {
   onPlayerInput(text: string): Promise<void> {
     const t = text.trim();
     if (!t) return Promise.resolve();
+    if (this.inBeat1 && !this.waiter) return Promise.resolve(); // Beat 1 is scripted: nothing reaches the core or the model
     if (this.waiter) {
       // Beat 1: the handle. It is not a fact and goes nowhere but the script.
       const w = this.waiter;
@@ -127,7 +131,7 @@ export class Bridge {
       if (gone) {
         contact = gone.contact;
         truncateAt = gone.truncateAt;
-      } else core.scheduleEcho();
+      } else if (core.scheduleEcho()) this.d.onSave();
     }
     contact ??= core.scheduleContact();
     if (!contact) return;
@@ -175,27 +179,37 @@ export class Bridge {
         maxTokens: MAX_TOKENS,
       })
       [Symbol.asyncIterator]();
-    let first: IteratorResult<string> | 'timeout' | 'error';
-    try {
+    // One read from the model, with a deadline. A stream that goes quiet must not hold the queue.
+    const read = async (ms: number): Promise<IteratorResult<string> | 'timeout' | 'error'> => {
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const limit = new Promise<'timeout'>((r) => (timer = setTimeout(() => r('timeout'), this.d.fallbackMs ?? 10_000)));
-      first = await Promise.race([it.next(), limit]);
-      clearTimeout(timer);
-    } catch {
-      first = 'error';
-    }
+      const limit = new Promise<'timeout'>((r) => (timer = setTimeout(() => r('timeout'), ms)));
+      try {
+        return await Promise.race([it.next(), limit]);
+      } catch {
+        return 'error';
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    const stop = (): void => void Promise.resolve(it.return?.(undefined)).catch(() => {});
+    const first = await read(this.d.fallbackMs ?? 10_000);
     try {
       if (first === 'timeout' || first === 'error' || first.done) {
-        if (first === 'timeout') void it.return?.(undefined)?.catch?.(() => {});
+        if (first === 'timeout') stop();
         this.fallback(contact, emit);
       } else {
         emit(first.value);
-        try {
-          for (let n = await it.next(); !n.done && !cut; n = await it.next()) emit(n.value);
-        } catch {
-          // The stream broke after it started. What was shown stays; the message ends there.
+        // Later reads: stop at the cut before asking for another token; give up on a stall or a break.
+        while (!cut) {
+          const n = await read(this.d.stallMs ?? 10_000);
+          if (n === 'timeout') {
+            stop();
+            break;
+          }
+          if (n === 'error' || n.done) break; // what was shown stays; the message ends there
+          emit(n.value);
         }
-        if (cut) void it.return?.(undefined)?.catch?.(() => {});
+        if (cut) stop();
       }
       show(filter.flush());
     } finally {
@@ -226,6 +240,7 @@ export class Bridge {
   async runBeat1(): Promise<void> {
     const { ui, core } = this.d;
     const handle = this.ally.handle;
+    this.inBeat1 = true; // set before any await: input in the first seconds is dropped, not read
     ui.deliverColdOpen();
     await this.sleep(1500);
     ui.showTyping(handle);
@@ -238,6 +253,7 @@ export class Bridge {
     ui.hideTyping(handle);
     ui.addMessage({ handle, time: timeLabel(this.now()), text: BEAT1_WAITING, fromPlayer: false });
     core.enterBeat(2);
+    this.inBeat1 = false;
     this.d.onSave();
   }
 

@@ -20,10 +20,9 @@ export type EngineFactory = (denylist: string[], onTranscript: (text: string) =>
 /** null where there are no workers (jsdom, very old browsers): the game then plays in archive mode. */
 export const createEngines: EngineFactory = (denylist, onTranscript) => {
   if (typeof Worker === 'undefined') return null;
-  const mk = (url: URL) => new Worker(url, { type: 'module' });
-  const cast = new CastClient(mk(new URL('../../cast/cast.worker.ts', import.meta.url)) as unknown as WorkerLike, denylist);
-  const ttsWorker = mk(new URL('../../cast/tts.worker.ts', import.meta.url)) as unknown as TtsWorkerLike;
-  const sttWorker = mk(new URL('../../cast/stt.worker.ts', import.meta.url)) as unknown as SttWorkerLike;
+  const cast = new CastClient(new Worker(new URL('../../cast/cast.worker.ts', import.meta.url), { type: 'module' }) as unknown as WorkerLike, denylist);
+  const ttsWorker = new Worker(new URL('../../cast/tts.worker.ts', import.meta.url), { type: 'module' }) as unknown as TtsWorkerLike;
+  const sttWorker = new Worker(new URL('../../cast/stt.worker.ts', import.meta.url), { type: 'module' }) as unknown as SttWorkerLike;
   // The telephone line is built on first use, after the first gesture has unlocked audio.
   let line: TelephoneFilter | undefined;
   const get = (): TelephoneFilter => (line ??= new TelephoneFilter((unlockAudio() ?? new AudioContext()) as unknown as AudioContextLike));

@@ -7,7 +7,7 @@ import { newSave } from './session.js';
 import { Bridge, BEAT1_WAITING, BEAT1_WHO, FALLBACK_LINE, type UiPort } from './bridge.js';
 import { DENYLIST } from './denylist.js';
 
-function rig(script: string[][], opts: { cast?: CastEngine; fallbackMs?: number } = {}) {
+function rig(script: string[][], opts: { cast?: CastEngine; fallbackMs?: number; stallMs?: number } = {}) {
   const graph = generate(0); // WAKEFIELD: ally torch042, F1 fax 314, F2 chat 971, F3 archive 086
   const core = new GameCore(graph, newSave(graph), undefined, DENYLIST);
   const cast = new MockCastEngine(script);
@@ -42,6 +42,7 @@ function rig(script: string[][], opts: { cast?: CastEngine; fallbackMs?: number 
     onSave: () => saves.push(core.state.unlockedFragments.length),
     sleep: async () => {},
     fallbackMs: opts.fallbackMs,
+    stallMs: opts.stallMs,
   });
   return { graph, core, cast, bridge, log, text, spoken, saves };
 }
@@ -160,5 +161,76 @@ describe('Bridge', () => {
     r.bridge.bluff('camera', r.graph.contacts[3]!);
     expect(r.log.filter((l) => l.startsWith('msg:'))).toHaveLength(1);
     expect(r.core.state.unlockedFragments).toEqual([]);
+  });
+
+  it('R3: input during Beat 1 never reaches the core or the model, even before the handle prompt', async () => {
+    const r = rig([['x']]);
+    const run = r.bridge.runBeat1();
+    await r.bridge.onPlayerInput('hi torch042'); // typed in the first seconds, before the waiter exists
+    await r.bridge.onPlayerInput('hello');
+    expect(r.core.state.shownFacts).toEqual([]);
+    expect(r.core.state.unlockedFragments).toEqual([]);
+    expect(r.cast.calls).toHaveLength(0);
+    await Promise.resolve();
+    await Promise.resolve();
+    await r.bridge.onPlayerInput('handle');
+    await run;
+    await r.bridge.onPlayerInput('hi torch042'); // Beat 2 has begun: now it counts
+    expect(r.core.state.unlockedFragments).toEqual(['F1']);
+  });
+
+  it('R6: a stream that stops after one token is cut, and the next input is still answered', async () => {
+    let n = 0;
+    const stalls: CastEngine = {
+      ready: async () => {},
+      async *generate() {
+        if (n++ === 0) {
+          yield 'one ';
+          await new Promise(() => {}); // never yields again
+        }
+        yield 'second reply works';
+      },
+      dispose() {},
+    };
+    const r = rig([], { cast: stalls, stallMs: 20 });
+    await r.bridge.onPlayerInput('hello');
+    expect(r.text.torch042).toContain('one');
+    expect(r.log.at(-2)).toBe('untyping:torch042');
+    await r.bridge.onPlayerInput('anything');
+    expect(r.text.torch042).toContain('second reply works');
+  });
+
+  it('R6: after the cut point no further token is awaited', async () => {
+    let asked = 0;
+    let call = 0;
+    const cast: CastEngine = {
+      ready: async () => {},
+      async *generate() {
+        const third = call++ === 2;
+        for (const t of ['this is a long sentence the ally ', 'will not finish ', 'saying']) {
+          if (third) asked++;
+          yield t;
+        }
+        if (third) await new Promise(() => {});
+      },
+      dispose() {},
+    };
+    const r = rig([], { cast, stallMs: 3000 });
+    await r.bridge.onPlayerInput('hello'); // F1
+    await r.bridge.onPlayerInput('anything'); // F2
+    await r.bridge.onPlayerInput('still there?'); // disappearance, cut at 18..37 chars
+    expect(asked).toBeLessThanOrEqual(3); // the old loop waited for a 4th token and sat out the stall timer
+  });
+
+  it('R8: the echo is saved when it is scheduled', async () => {
+    const r = rig([['a'], ['b'], ['c'], ['d'], ['e']]);
+    await r.bridge.onPlayerInput('hello torch042');
+    await r.bridge.onPlayerInput('tell me about the site please');
+    await r.bridge.onPlayerInput('tell me about the site');
+    await r.bridge.onPlayerInput('the ally goes quiet');
+    const before = r.saves.length;
+    await r.bridge.onPlayerInput('i was very lonely tonight'); // echo scheduled here, no unlock
+    expect(r.core.state.shownFacts).toContain('beat:echo');
+    expect(r.saves.length).toBe(before + 1);
   });
 });
