@@ -27,7 +27,7 @@ test('close the case, reload: Long Night, no save, no installer', async ({ page 
   expect(await page.evaluate(() => localStorage.getItem('thehum:save'))).toBeNull();
 
   await page.reload();
-  await expect(page.getByText("you came back. it's the same night. we know you now.")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("you came back. it's the same night. i kept your place.")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText('Press any key to continue')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '[ close the case ]' })).toHaveCount(0);
   const store = await page.evaluate(() => ({ save: localStorage.getItem('thehum:save'), closed: localStorage.getItem('thehum:closed') }));

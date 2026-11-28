@@ -1,33 +1,31 @@
-import { existsSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
-
-const here = dirname(fileURLToPath(import.meta.url));
-
-/**
- * Serves /artefacts/* from e2e/fixtures ONLY when public/artefacts has no such file.
- * Once the real G14b content lands on main, the real files win and the fixtures are not used.
- * Returns the list of paths that were served from fixtures, so the report can say so.
- */
-export async function serveArtefactFixtures(page: Page): Promise<string[]> {
-  const stubbed: string[] = [];
-  await page.route('**/artefacts/**', async (route) => {
-    const path = new URL(route.request().url()).pathname; // /artefacts/case-files/f3.html
-    const real = join(here, '..', 'public', path);
-    const fixture = join(here, 'fixtures', path);
-    if (existsSync(real) || !existsSync(fixture)) return route.continue();
-    stubbed.push(path);
-    return route.fulfill({ path: fixture, contentType: path.endsWith('.png') ? 'image/png' : 'text/html' });
-  });
-  return stubbed;
-}
 
 /** Collects every request URL the page makes (incl. frames and workers). */
 export function recordRequests(page: Page): string[] {
   const urls: string[] = [];
   page.on('request', (r) => urls.push(r.url()));
   return urls;
+}
+
+const TYPES: Record<string, RegExp> = { png: /^image\/png/, mp3: /^audio\/(mpeg|mp3)/, html: /^text\/html/, txt: /^text\/plain/ };
+
+/**
+ * Records every same-origin /artefacts/* response. Vite answers a missing path with index.html and status 200
+ * (SPA fallback), so a bare status check cannot tell a real file from a missing one. `verdict` is "ok" only if
+ * the status is 200, the content-type matches the extension, and the body is not the app shell.
+ */
+export function recordArtefacts(page: Page): Map<string, string> {
+  const seen = new Map<string, string>();
+  page.on('response', async (r) => {
+    const path = new URL(r.url()).pathname;
+    if (!path.startsWith('/artefacts/')) return;
+    const type = r.headers()['content-type'] ?? '';
+    const expected = TYPES[path.split('.').pop() ?? ''];
+    let verdict = r.status() === 200 && !!expected && expected.test(type) ? 'ok' : `bad: ${r.status()} ${type}`;
+    if (verdict === 'ok' && /^text\//.test(type) && (await r.text().catch(() => '')).includes('<div id="app">')) verdict = 'bad: app shell served instead of file';
+    seen.set(path, verdict);
+  });
+  return seen;
 }
 
 export async function say(page: Page, text: string): Promise<void> {
