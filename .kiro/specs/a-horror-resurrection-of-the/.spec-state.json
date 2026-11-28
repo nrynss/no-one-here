@@ -1,0 +1,28 @@
+{
+  "decisions": [
+    {
+      "id": "d1-soft-parser",
+      "title": "Include Liquid d1 soft-parser rung in v1 or defer?",
+      "options": ["Include in v1 as optional rung", "Defer — base parser only for v1"],
+      "recommended": "Include in v1 as optional rung",
+      "answer": "Include in v1 as optional rung"
+    },
+    {
+      "id": "kokoro-webgpu-spike",
+      "title": "Should Kokoro run on WebGPU or stay on WASM by default?",
+      "options": ["WASM default, WebGPU only after perf spike proves it safe", "WebGPU from the start"],
+      "recommended": "WASM default, WebGPU only after perf spike proves it safe",
+      "answer": "WASM default, WebGPU only after perf spike proves it safe"
+    }
+  ],
+  "blocking": null,
+  "context": {
+    "template": "majestic-arg-2001",
+    "publisher": "Electronic Farts",
+    "game": "THE HUM",
+    "title": "No One Here",
+    "studio": "Overtone Interactive",
+    "stack": "Svelte 5 + plain Vite + TypeScript; onnxruntime-web/webgpu; kokoro-js 1.2.1 (WASM default); Transformers.js (tokenizer + Moonshine + Silero VAD); Cloudflare Worker + R2 + KV; Resend (magic-link only)",
+    "phase": "complete"
+  }
+}
