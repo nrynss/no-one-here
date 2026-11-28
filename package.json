@@ -16,7 +16,8 @@
     "geo": "tsx scripts/build-geo.ts",
     "eval-gate": "tsx scripts/eval-gate.ts",
     "check-hashes": "tsx scripts/check-hashes.ts",
-    "upload-r2": "tsx scripts/upload-r2.ts"
+    "upload-r2": "tsx scripts/upload-r2.ts",
+    "e2e": "playwright test"
   },
   "keywords": [],
   "author": "",
@@ -31,6 +32,7 @@
   "packageManager": "pnpm@12.23.0",
   "type": "module",
   "devDependencies": {
+    "@playwright/test": "1.65.1",
     "@sveltejs/acorn-typescript": "^1.0.13",
     "@sveltejs/vite-plugin-svelte": "^7.3.2",
     "@vitest/coverage-v8": "^5.1.2",
