@@ -1,0 +1,6 @@
+{
+  "torch042": { "role": "ally", "voiceId": "bm_george" },
+  "spectre": { "role": "watcher", "voiceId": "am_onyx" },
+  "m0xie": { "role": "gone", "voiceId": "af_nova" },
+  "the-voice": { "role": "voice", "voiceId": "af_sky" }
+}
