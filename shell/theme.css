@@ -1,0 +1,43 @@
+/* Palette and fonts for the client. Fonts are served from /fonts (same origin, no CDN).
+   VT323: SIL OFL 1.1. 'Fixedsys Excelsior' is a free-licence stand-in: the real font's licence
+   does not clearly allow redistribution, so the family name maps to DotGothic16 (SIL OFL 1.1).
+   Licence texts sit next to the files in public/fonts/. */
+@font-face {
+  font-family: 'VT323';
+  src: url('/fonts/vt323-latin-400-normal.woff2') format('woff2');
+  font-display: block;
+}
+@font-face {
+  font-family: 'Fixedsys Excelsior';
+  src: url('/fonts/dotgothic16-latin-400-normal.woff2') format('woff2');
+  font-display: block;
+}
+
+:root {
+  --bg: #0a0a0a;
+  --panel-bg: #1a1a2e;
+  --panel-edge: #2a2a4a;
+  --bevel-hi: #3a3a6a;
+  --bevel-lo: #0d0d1f;
+  --text: #c8c8e8;
+  --text-dim: #5a5a8a;
+  --accent: #7b68ee;
+  --verified: #4a9a4a;
+  --alert: #cc4444;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Courier New', Courier, monospace;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+  }
+}

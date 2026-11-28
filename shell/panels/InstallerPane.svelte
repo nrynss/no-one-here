@@ -1,0 +1,143 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { errorTone } from '../audio/ModemSoundscape.js';
+  import { detectOs, hasWebGpu, modemLabel, padLine, verifyExchange } from './installer-steps.js';
+
+  interface Props {
+    onevent?: (e: { type: 'installer-complete' }) => void;
+  }
+  let { onevent }: Props = $props();
+
+  type Line = { text: string; result?: string; cls?: string };
+  let lines = $state<Line[]>([]);
+  let typing = $state<string | null>(null);
+  let separator = $state(false);
+  let ready = $state(false);
+  let prompt = $state(false);
+
+  const CHAR_MS = 25; // 40 characters per second
+  const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let dead = false;
+  const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+  async function typeOut(text: string): Promise<void> {
+    if (reduced) return;
+    typing = '';
+    for (const ch of text) {
+      if (dead) return;
+      typing += ch;
+      await sleep(CHAR_MS);
+    }
+  }
+
+  async function step(label: string, result: () => Promise<Pick<Line, 'result' | 'cls'>>): Promise<void> {
+    const text = padLine(label);
+    await typeOut(text);
+    if (dead) return;
+    await sleep(200);
+    const r = await result();
+    if (dead) return;
+    typing = null;
+    lines.push({ text, ...r });
+  }
+
+  async function run(): Promise<void> {
+    const nav = navigator as Navigator & { connection?: { effectiveType?: string }; gpu?: { requestAdapter(): Promise<unknown> } };
+    await step('Detecting operating system', async () => ({ result: `${detectOs(nav.userAgent)}  ✓` }));
+    await step('Checking DirectX version', async () => ({ result: 'DirectX 8.1 or later  ✓' }));
+    await step('Checking modem', async () => ({ result: `${modemLabel(nav.connection?.effectiveType)}  ✓` }));
+    await step('Checking WebGPU acceleration', async () => {
+      if (await hasWebGpu(nav)) return { result: 'WebGPU: OK  ✓' };
+      errorTone();
+      return { result: '3D acceleration unavailable — archive mode  ⚠', cls: 'alert' };
+    });
+    await step('Verifying local exchange', async () => {
+      const city = await verifyExchange(nav.geolocation);
+      return city ? { result: `Exchange verified — ${city}  ✓` } : { result: 'Exchange lookup failed — routing blind  ✓', cls: 'dim' };
+    });
+    if (dead) return;
+    await sleep(400);
+    separator = true;
+    ready = true;
+    prompt = true;
+  }
+
+  function finish(): void {
+    if (!prompt || dead) return;
+    dead = true;
+    onevent?.({ type: 'installer-complete' });
+  }
+
+  onMount(() => {
+    void run();
+    return () => {
+      dead = true;
+    };
+  });
+</script>
+
+<svelte:window onkeydown={finish} onclick={finish} />
+
+<section class="installer" aria-label="Client installer">
+  {#each lines as l}
+    <div class="line"><span>{l.text}</span><span class={l.cls}>{l.result}</span></div>
+  {/each}
+  {#if typing !== null}
+    <div class="line"><span>{typing}</span><span class="cursor">█</span></div>
+  {/if}
+  {#if separator}
+    <div class="line">{'─'.repeat(69)}</div>
+  {/if}
+  {#if ready}
+    <div class="line ready">THE HUM — CLIENT v2.4.1 READY</div>
+  {/if}
+  {#if prompt}
+    <div class="line press">Press any key to continue</div>
+  {/if}
+</section>
+
+<style>
+  .installer {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    box-sizing: border-box;
+    padding: 24px 32px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'VT323', 'Courier New', monospace;
+    font-size: 18px;
+    line-height: 1.35;
+  }
+  .line {
+    white-space: pre;
+  }
+  .dim {
+    color: var(--text-dim);
+  }
+  .alert {
+    color: var(--alert);
+  }
+  .ready {
+    color: var(--accent);
+    text-align: center;
+    margin-top: 8px;
+  }
+  .press {
+    text-align: center;
+    animation: blink 800ms steps(1) infinite;
+  }
+  .cursor {
+    animation: blink 1000ms steps(1) infinite;
+  }
+  @keyframes blink {
+    0%,
+    60% {
+      opacity: 1;
+    }
+    60.01%,
+    100% {
+      opacity: 0;
+    }
+  }
+</style>
