@@ -1,14 +1,109 @@
 # No One Here
 
-A fully-playable in-browser horror ARG.
+A horror game that runs in your browser. You find an old chat archive from a community that vanished in 2001. Then someone starts writing back.
 
-## Stack
+It is fiction. The game acts as if it knows where you are, what you do and who you are. Often it does not. This page says what the code really does. If the game and this page disagree, believe this page.
 
-- **UI**: Svelte 5 + Vite (SPA, no SvelteKit)
-- **Cast engine**: LFM2.5-350M ONNX via onnxruntime-web (WebGPU)
-- **TTS**: Kokoro-82M via kokoro-js (WASM)
-- **STT**: Moonshine Tiny + Silero VAD
-- **Deploy**: Cloudflare Workers Paid + R2
+## Honest limits
+
+### What the game reads without asking
+
+These come from standard browser values. The code is in `shell/app/signals.ts`.
+
+| Signal | Source |
+|---|---|
+| Local time, time zone, language | `Date`, `Intl`, `navigator.language` |
+| Connection type | `navigator.connection` (Chrome and Edge only) |
+| Device memory, CPU cores | `navigator.deviceMemory`, `navigator.hardwareConcurrency` |
+| Screen size, touch points, dark mode | `screen`, `navigator.maxTouchPoints`, `matchMedia` |
+| Battery level | `navigator.getBattery()` (Chrome and Edge only) |
+| Tab visible or hidden | `document.visibilityState` |
+| Tries to close the tab | `beforeunload` (counted, never blocked) |
+
+- If the browser gives no value, the game makes one up from the case seed. It stays the same all session.
+- The values live in memory for the session. They are not written to storage and are not sent anywhere.
+- Today nothing in the game reads these values back. The code only collects them. Later builds may use them in the story.
+- The installer screen also prints lines such as "DirectX 8.1 or later". The DirectX line is fixed text. The "operating system" line is a guess from your browser's user-agent text, shown as a 2001 name. The modem speed is a label picked from the connection type.
+- Typing speed and idle time are **not** read.
+
+### What you can choose to allow
+
+| Permission | What it does | What it does not do |
+|---|---|---|
+| Location | The installer asks the browser once. The coordinate is rounded to 0.1 degree (about 11 km). It is matched in your tab against a bundled table of 7,342 towns (`public/geo.bin`, from Natural Earth). The town name appears on the installer screen. | Nothing is stored or sent. There is no map service or lookup website. |
+| Microphone | Lets you answer calls aloud. Sound goes from the mic to a speech model in your tab. Only the text it hears comes back. | No recording is kept. Sound is not sent anywhere. |
+| Camera | Shows your camera in a small "tracking" panel late in the story. | The picture goes to a video element only. The code never reads, saves or sends a frame. |
+
+If you say no, play does not change. The game claims it knows anyway. That claim is made up. Saying no and saying yes lead to the same next scene.
+
+The location request happens in the installer. The browser shows its own permission box, not a game dialog.
+
+### The game "knows" things it does not
+
+In the story, the game says it sees you, hears you and knows your town. Those lines are written in advance or made up by the cast model. The model never receives your address, coordinates, name, or any signal listed above. This is the horror rule "the game always knows; the README tells the truth".
+
+### No real contact
+
+The game never calls, texts or emails you. It never touches your phone, your email or your social accounts. Every contact in the story is a made-up character in a made-up case. The URLs and numbers shown in the game are invented (for example `archive.thehum.invalid`). A text filter blocks real brands, phone numbers and web addresses from cast output.
+
+### The one email: sign-in
+
+An optional account lets you keep a save across browsers. The Worker (`worker/account.ts`) can send one kind of email: a sign-in link, through Resend, only when an address is submitted to `/auth`. The Worker keeps a hash of the address, not the address. The saved game, at most 64 KB, is stored in R2 under an account id.
+
+**The game screen has no sign-in form yet.** A default build never sends an email, because nothing calls `/auth`. Accounts can only be used when someone adds the form.
+
+### Guest play
+
+A guest has no account and sends no data. Everything the game fetches comes from its own site:
+
+- the page and its code,
+- `geo.bin`, `manifest.json`, fonts and story files,
+- the model files (`/models/...`, hash-checked against `manifest.json` before use).
+
+The libraries inside the speech and cast workers contain addresses on Hugging Face and a code CDN as defaults. The speech workers override them to point at the same site (`cast/stt.worker.ts`, `cast/tts-assets.ts`, `cast/tts.worker.ts`). The cast worker (`cast/cast.worker.ts`) sets no CDN path and fetches only from the same site, but it has not been run under the guard. `scripts/off-origin.ts` blocks and records any request that leaves the site. `scripts/tts-smoke.ts` and `scripts/stt-smoke.ts` use it on the voice and speech workers. **No automated check runs the whole game with that guard on.** To see for yourself, open the browser's Network tab and play as a guest.
+
+Your save sits in your browser (`localStorage`, key `thehum:save`). "Close the case" deletes it. If you have an account, it also deletes the cloud copy.
+
+After the first load the files are held by your browser's normal cache. This build does not add its own offline cache for the model and speech files (`worker/pwa-workbox.ts` leaves them out). If the browser drops its cache, they download again.
+
+### The cast engine
+
+The characters' voices come from a stock language model, **LiquidAI LFM2.5-350M**, about 350 million parameters. It runs in a Web Worker in your tab on WebGPU, through ONNX Runtime Web. The model is used as published: no fine-tuning, no changes.
+
+- It only writes the words. It cannot decide what is revealed, and it cannot give you progress. A plain program (`core/parser`, `core/contracts`) owns every clue.
+- It is small. It makes things up, repeats itself and loses the thread. That is expected, and some of it is the point. Lines are capped at 60 tokens, so some end mid-sentence.
+- A second model, **LiquidAI d1-omni-600M**, can be asked when your typed words do not match a plain rule. It answers one yes-or-no question: does this sentence mean a fact the game already named? It writes no text.
+- Voices use **Kokoro-82M** (text to speech). Spoken replies use **Moonshine Tiny** and **Silero VAD** (speech to text). All run in your tab.
+
+## System requirements
+
+```
+ MINIMUM                          RECOMMENDED
+ Windows 98 / 2000 / XP           Windows XP
+ Mac OS 9.x / OS X 10.1+          Mac OS X 10.1.3
+ 56K modem                        Broadband
+ DirectX 8.1                      Sound card, speakers
+```
+
+That is the fiction. Those lines are only for the mood. The real needs are:
+
+- **A browser with WebGPU.** Chrome or Edge, recent versions, on a desktop. The shader-f16 feature picks the smaller model file. Without it the game uses a larger one.
+- Safari and Firefox are not tested. They are not listed as supported.
+- About 0.9 GB for the first download (838 to 877 MB, depending on which cast model file your GPU can use). That is the cast model, the d1 model, voices and speech models.
+- Enough memory for a 350M-parameter model. Use a desktop or laptop with a real GPU.
+
+Without WebGPU the installer says so, and the game runs in "archive mode". The live characters do not load. You can finish the case with pre-written messages.
+
+## Licences
+
+| Part | Licence | Text |
+|---|---|---|
+| LFM2.5-350M and d1-omni-600M | LFM Open License v1.0. Free to use, including commercially, for organisations below US$10 million annual revenue. Larger organisations need a licence from Liquid AI. | [`LICENCES/LFM-1.0.txt`](LICENCES/LFM-1.0.txt), [online](https://huggingface.co/LiquidAI/LFM2.5-350M-ONNX/blob/main/LICENSE) |
+| Kokoro-82M | Apache License 2.0 | [`LICENCES/Apache-2.0.txt`](LICENCES/Apache-2.0.txt), [online](https://www.apache.org/licenses/LICENSE-2.0) |
+
+Moonshine Tiny and Silero VAD are used through the `onnx-community` mirrors on Hugging Face, which list the MIT licence. Place names come from Natural Earth (public domain).
+
+The licence for this game's own code has not been set in this repository.
 
 ## Development
 
@@ -21,6 +116,8 @@ pnpm test       # Vitest
 pnpm solve      # Puzzle solvability check
 pnpm build      # Production build
 ```
+
+Stack: Svelte 5 and Vite, TypeScript, Cloudflare Workers and R2. Specs are in `.kiro/specs/a-horror-resurrection-of-the/`.
 
 ## CI gate
 
