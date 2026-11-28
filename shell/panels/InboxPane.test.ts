@@ -76,6 +76,34 @@ describe('InboxPane', () => {
     expect(q('[data-testid=email-body]')!.textContent).toContain('We regret');
   });
 
+  it('tells the parent about an unread message that starts open, once', () => {
+    const onread = vi.fn();
+    render({ emails, initialOpenEmailId: 'e1', onread });
+    flushSync();
+    expect(onread).toHaveBeenCalledTimes(1);
+    expect(onread).toHaveBeenCalledWith('email', 'e1');
+    click(q('.row'));
+    expect(onread).toHaveBeenCalledTimes(1);
+  });
+
+  it('tabs use roving tabindex, arrow keys and a linked tabpanel', () => {
+    render({ emails, faxes });
+    const inbox = tab('INBOX') as HTMLElement;
+    const fax = tab('FAX') as HTMLElement;
+    expect([inbox.tabIndex, fax.tabIndex]).toEqual([0, -1]);
+    const panel = q('[role=tabpanel]')!;
+    expect(inbox.getAttribute('aria-controls')).toBe(panel.id);
+    expect(panel.getAttribute('aria-labelledby')).toBe(inbox.id);
+    inbox.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    flushSync();
+    expect(fax.getAttribute('aria-selected')).toBe('true');
+    expect([inbox.tabIndex, fax.tabIndex]).toEqual([-1, 0]);
+    expect(panel.getAttribute('aria-labelledby')).toBe(fax.id);
+    fax.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    flushSync();
+    expect(inbox.getAttribute('aria-selected')).toBe('true');
+  });
+
   it('shows a fax with the scan-line overlay, and refuses images outside the asset base', () => {
     render({ emails, faxes });
     click(tab('FAX'));

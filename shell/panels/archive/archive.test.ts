@@ -23,6 +23,9 @@ describe('urls', () => {
     expect(isAssetPath('/artefacts/../secret')).toBe(false);
     expect(isAssetPath('https://evil.test/artefacts/x')).toBe(false);
     expect(isAssetPath('/other/x.png')).toBe(false);
+    for (const p of ['%2e%2e', '%2E%2e', '.%2E', '%2e', '%2E%2E'])
+      expect(isAssetPath(`/artefacts/${p}/private.png`)).toBe(false);
+    expect(isAssetPath('/artefacts/a.b/x.png')).toBe(true);
   });
   it('history truncates forward entries', () => {
     let h = pushUrl(pushUrl(pushUrl(emptyHistory, 'a'), 'b'), 'c');
@@ -48,6 +51,12 @@ describe('sanitizeHtml', () => {
     expect(out).toContain('data-fiction-href="http://archive.thehum.invalid/logs/b.html"');
     expect(out).not.toContain('example.com');
     expect(out).not.toContain('javascript');
+  });
+  it('gives vetted links focusable link semantics and none to rejected ones', () => {
+    const out = clean('<a href="b.html">ok</a><a href="https://example.com/">no</a>');
+    expect(out).toContain('tabindex="0"');
+    expect(out.match(/tabindex/g)).toHaveLength(1);
+    expect(out).toContain('role="link"');
   });
   it('cannot be tricked by planted data-fiction-href or data-safe-src', () => {
     const out = clean('<a href="https://example.com/" data-fiction-href="http://x.test/">a</a><img src="http://x.test/p.png" data-safe-src="http://x.test/p.png">');

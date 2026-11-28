@@ -39,7 +39,7 @@ export function fictionToAsset(fictionUrl: string, assetBase = DEFAULT_ASSET_BAS
 export function isAssetPath(url: string, assetBase = DEFAULT_ASSET_BASE): boolean {
   if (!url.startsWith(assetBase)) return false;
   if (url.includes('//', assetBase.length) || url.includes('\\')) return false;
-  return !url.split(/[?#]/)[0].split('/').some((seg) => seg === '..' || seg === '.');
+  return !url.split(/[?#]/)[0].split('/').some((seg) => /^(\.|%2e){1,2}$/i.test(seg));
 }
 
 /** Back/forward history, immutable. */

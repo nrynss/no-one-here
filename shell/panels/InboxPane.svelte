@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { DEFAULT_ASSET_BASE, isAssetPath } from './archive/urls';
   import type { EmailItem, FaxItem, InboxTab } from './inbox/types';
 
@@ -26,12 +27,16 @@
   let tab = $state<InboxTab>('inbox');
   let openEmail = $state<string | undefined>(untrackedInitial());
   let openFax = $state<string | undefined>();
-  // A message that starts open counts as read.
-  let seen = $state<Record<string, true>>(untrackedInitial() ? { ['e:' + untrackedInitial()]: true } : {});
+  let seen = $state<Record<string, true>>({});
 
   function untrackedInitial() {
     return initialOpenEmailId;
   }
+
+  // A message that starts open counts as read: tell the parent once after mount.
+  onMount(() => {
+    if (openEmail) mark('email', openEmail);
+  });
 
   const isUnread = (key: string, flag?: boolean) => !!flag && !seen[key];
   const unreadEmails = $derived(emails.filter((e) => isUnread('e:' + e.id, e.unread)).length);
@@ -46,6 +51,19 @@
       onread?.(kind, id);
     }
   }
+  const TABS: InboxTab[] = ['inbox', 'fax'];
+  function onTabKey(e: KeyboardEvent) {
+    const i = TABS.indexOf(tab);
+    let next = i;
+    if (e.key === 'ArrowRight') next = (i + 1) % TABS.length;
+    else if (e.key === 'ArrowLeft') next = (i + TABS.length - 1) % TABS.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = TABS.length - 1;
+    else return;
+    e.preventDefault();
+    tab = TABS[next];
+    document.getElementById('inbox-tab-' + tab)?.focus();
+  }
   function showEmail(id: string) {
     openEmail = id;
     mark('email', id);
@@ -58,14 +76,15 @@
 
 <section class="inbox" aria-label="INBOX">
   <div class="tabs" role="tablist">
-    <button type="button" role="tab" aria-selected={tab === 'inbox'} class="tab" class:active={tab === 'inbox'} onclick={() => (tab = 'inbox')}>
+    <button type="button" role="tab" id="inbox-tab-inbox" aria-controls="inbox-panel" tabindex={tab === 'inbox' ? 0 : -1} onkeydown={onTabKey} aria-selected={tab === 'inbox'} class="tab" class:active={tab === 'inbox'} onclick={() => (tab = 'inbox')}>
       INBOX{#if unreadEmails > 0}<span class="badge">[{unreadEmails}]</span>{/if}
     </button>
-    <button type="button" role="tab" aria-selected={tab === 'fax'} class="tab" class:active={tab === 'fax'} onclick={() => (tab = 'fax')}>
+    <button type="button" role="tab" id="inbox-tab-fax" aria-controls="inbox-panel" tabindex={tab === 'fax' ? 0 : -1} onkeydown={onTabKey} aria-selected={tab === 'fax'} class="tab" class:active={tab === 'fax'} onclick={() => (tab = 'fax')}>
       FAX{#if unreadFaxes > 0}<span class="badge">[{unreadFaxes}]</span>{/if}
     </button>
   </div>
 
+  <div id="inbox-panel" role="tabpanel" aria-labelledby={'inbox-tab-' + tab} class="tabpanel">
   {#if tab === 'inbox'}
     <ul class="list" aria-label="Messages">
       {#each emails as m (m.id)}
@@ -120,6 +139,7 @@ SUBJECT: {email.subject}</pre>
       {/if}
     </div>
   {/if}
+  </div>
 </section>
 
 <style>
@@ -157,6 +177,12 @@ SUBJECT: {email.subject}</pre>
   .badge {
     color: var(--accent);
     margin-left: 4px;
+  }
+  .tabpanel {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
   }
   .list {
     list-style: none;

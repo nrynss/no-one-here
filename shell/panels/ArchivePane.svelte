@@ -92,7 +92,11 @@
   function navigate(raw: string, announce = false) {
     // Links stay inside the fiction: anything that is not an in-fiction URL is ignored.
     const url = normaliseFictionUrl(raw, current || undefined);
-    if (!url) return;
+    if (!url) {
+      // A bad start URL must not leave the pane on "Connecting"; later bad links are ignored.
+      if (!current) status = 'missing';
+      return;
+    }
     history = pushUrl(history, url);
     onnavigate?.(url);
     if (announce) showBanner();
@@ -126,11 +130,15 @@
 
   function onFrameLoad(e: Event) {
     const doc = (e.currentTarget as HTMLIFrameElement).contentDocument;
-    doc?.addEventListener('click', (ev) => {
+    const follow = (ev: Event) => {
       const a = (ev.target as Element | null)?.closest?.('a');
       ev.preventDefault();
       const target = a?.getAttribute('data-fiction-href');
       if (target) navigate(target);
+    };
+    doc?.addEventListener('click', follow);
+    doc?.addEventListener('keydown', (ev) => {
+      if ((ev as KeyboardEvent).key === 'Enter') follow(ev);
     });
   }
 </script>

@@ -126,7 +126,13 @@ export function sanitizeHtml(html: string, opts: SanitizeOptions): string {
     else img.remove();
   }
   for (const a of Array.from(doc.querySelectorAll('a'))) {
-    if (!a.getAttribute('data-fiction-href')) a.removeAttribute('data-fiction-href');
+    if (a.getAttribute('data-fiction-href')) {
+      // Focusable link semantics; ArchivePane activates it on click and Enter.
+      a.setAttribute('tabindex', '0');
+      a.setAttribute('role', 'link');
+    } else {
+      a.removeAttribute('data-fiction-href');
+    }
   }
 
   return doc.body ? doc.head.innerHTML + doc.body.innerHTML : '';

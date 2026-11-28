@@ -50,6 +50,28 @@ describe('ArchivePane', () => {
     expect(doc).toContain("default-src 'none'");
   });
 
+  it('shows the missing state, not Connecting, when the start URL is not in the fiction', async () => {
+    cmp = mount(ArchivePane, { target: document.body, props: { fetchPage, startUrl: 'https://example.com/' } });
+    flushSync();
+    await vi.waitFor(() => expect(document.body.textContent).toContain('404'));
+    expect(document.body.textContent).not.toContain('Connecting');
+    expect(fetchPage).not.toHaveBeenCalled();
+  });
+
+  it('follows a vetted link with the Enter key', async () => {
+    await render();
+    const f = frame()!;
+    f.dispatchEvent(new Event('load'));
+    const doc = f.contentDocument!;
+    const link = doc.createElement('a');
+    link.setAttribute('data-fiction-href', 'http://archive.thehum.invalid/logs/b.html');
+    doc.body.append(link);
+    link.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    flushSync();
+    await settle();
+    expect(url()).toBe('http://archive.thehum.invalid/logs/b.html');
+  });
+
   it('only fetches under the asset base', async () => {
     await render({ assetBase: '/artefacts/' });
     for (const [p] of fetchPage.mock.calls) expect(p.startsWith('/artefacts/')).toBe(true);
