@@ -41,8 +41,15 @@ describe('R2 routing (12.1)', () => {
   });
   it('404s a missing object and falls through to ASSETS otherwise', async () => {
     const env = makeEnv();
-    expect((await worker.fetch(req('/artefacts/none.html'), env)).status).toBe(404);
+    expect((await worker.fetch(req('/models/none.bin'), env)).status).toBe(404);
     expect(await (await worker.fetch(req('/anything'), env)).text()).toBe('spa-shell');
+  });
+  it('has no R2 route for /artefacts (public/artefacts is served by Workers assets)', async () => {
+    const env = makeEnv();
+    env.R2.data.set('artefacts/a.html', { body: 'from-r2' });
+    expect(r2KeyFor('/artefacts/a.html')).toBeNull();
+    expect(await (await worker.fetch(req('/artefacts/a.html'), env)).text()).toBe('spa-shell');
+    expect(env.R2.gets).toEqual([]);
   });
   it('refuses traversal, encoded traversal and other prefixes', async () => {
     const env = makeEnv();
@@ -59,6 +66,31 @@ describe('R2 routing (12.1)', () => {
   });
   it('rejects writes to the file server', async () => {
     expect((await worker.fetch(req('/models/x', { method: 'PUT', body: 'z' }), makeEnv())).status).toBe(405);
+  });
+});
+
+describe('cross-origin isolation (15b)', () => {
+  const both = { coop: 'same-origin', coep: 'require-corp' };
+  const seen = (r: Response) => ({ coop: r.headers.get('Cross-Origin-Opener-Policy'), coep: r.headers.get('Cross-Origin-Embedder-Policy') });
+  it('is on R2 hits, R2 misses, 405s, asset fallthrough, auth and save responses', async () => {
+    const env = makeEnv();
+    env.R2.data.set('models/a.wasm', { body: 'x' });
+    const calls = [
+      req('/models/a.wasm'),
+      req('/models/none.bin'),
+      req('/models/x', { method: 'PUT', body: 'z' }),
+      req('/anything'),
+      req('/auth/verify?token=bad'),
+      req('/save'),
+    ];
+    for (const c of calls) expect(seen(await worker.fetch(c, env)), c.url).toEqual(both);
+  });
+  it('is on a redirect and a HEAD request', async () => {
+    const env = makeEnv();
+    env.R2.data.set('models/a.wasm', { body: 'x' });
+    expect(seen(await worker.fetch(req('/models/a.wasm', { method: 'HEAD' }), env))).toEqual(both);
+    const { verify } = await signIn();
+    expect(seen(verify)).toEqual(both);
   });
 });
 

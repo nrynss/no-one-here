@@ -40,6 +40,12 @@ jobs:
       - name: Solve (puzzle solvability check)
         run: pnpm solve
 
+      - name: Build
+        run: pnpm build
+
+      - name: Check build output against the 25 MiB Workers asset limit
+        run: pnpm check-asset-size
+
   e2e:
     runs-on: ubuntu-latest
     steps:

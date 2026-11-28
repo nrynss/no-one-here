@@ -92,6 +92,8 @@ const SOURCES: Record<string, string> = {
   'models/stt/moonshine-tiny/onnx/decoder_model_merged_quantized.onnx': `${HF}/onnx-community/moonshine-tiny-ONNX/resolve/main/onnx/decoder_model_merged_quantized.onnx`,
   'models/stt/ort/ort-wasm-simd-threaded.jsep.mjs': 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/dist/ort-wasm-simd-threaded.jsep.mjs',
   'models/stt/ort/ort-wasm-simd-threaded.jsep.wasm': 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/dist/ort-wasm-simd-threaded.jsep.wasm',
+  'models/cast/ort/ort-wasm-simd-threaded.asyncify.mjs': 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.asyncify.mjs',
+  'models/cast/ort/ort-wasm-simd-threaded.asyncify.wasm': 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.asyncify.wasm',
   'models/d1/tokenizer_config.json': `${HF}/LiquidAI/d1-omni-600M/resolve/main/tokenizer_config.json`,
 };
 
