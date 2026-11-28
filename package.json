@@ -13,7 +13,9 @@
     "test:watch": "vitest",
     "coverage": "vitest run --coverage",
     "solve": "tsx scripts/solve.ts",
-    "geo": "tsx scripts/build-geo.ts"
+    "geo": "tsx scripts/build-geo.ts",
+    "eval-gate": "tsx scripts/eval-gate.ts",
+    "check-hashes": "tsx scripts/check-hashes.ts"
   },
   "keywords": [],
   "author": "",
@@ -34,6 +36,7 @@
     "eslint": "^10.15.0",
     "fast-check": "^4.11.0",
     "jsdom": "^31.0.1",
+    "playwright-core": "^1.65.1",
     "svelte": "^5.59.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",

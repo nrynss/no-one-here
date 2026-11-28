@@ -2,7 +2,7 @@ node_modules/
 dist/
 *.onnx_data
 *.onnx
-eval-report.json
 .wrangler/
 coverage/
 solver-report.json
+.cache/

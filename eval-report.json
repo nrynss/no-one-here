@@ -1,0 +1,97 @@
+{
+  "generatedAt": "2026-11-28T17:44:17.552Z",
+  "passed": false,
+  "env": {
+    "initMs": 2773,
+    "shaderF16": true,
+    "adapter": {},
+    "browser": "156.0.8078.4",
+    "chrome": "/home/nryn/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome"
+  },
+  "perfBudget": {
+    "firstTokenMs": 10000,
+    "maxTokens": 60
+  },
+  "linesPerContact": 20,
+  "seed": 0,
+  "contacts": [
+    {
+      "handle": "torch042",
+      "lines": 20,
+      "maxChunks": 36,
+      "firstTokenMsP50": 1212,
+      "firstTokenMsMax": 1502,
+      "totalMsP50": 1320,
+      "totalMsMax": 6994,
+      "samples": [
+        "torch042, mate. you know me.",
+        "torch042, mate. you know me.",
+        "oh thank god, someone finally logged in.\n\nrelax mate, i'll wrap the case up this weekend."
+      ]
+    },
+    {
+      "handle": "spectre",
+      "lines": 20,
+      "maxChunks": 1,
+      "firstTokenMsP50": 452,
+      "firstTokenMsMax": 1006,
+      "totalMsP50": 452,
+      "totalMsMax": 1006,
+      "samples": [
+        "spectre",
+        "spectre",
+        "spectre, what's new?"
+      ]
+    },
+    {
+      "handle": "m0xie",
+      "lines": 20,
+      "maxChunks": 1,
+      "firstTokenMsP50": 543,
+      "firstTokenMsMax": 820,
+      "totalMsP50": 543,
+      "totalMsMax": 820,
+      "samples": [
+        "m0xie",
+        "m0xie",
+        "bright light"
+      ]
+    },
+    {
+      "handle": "the-voice",
+      "lines": 20,
+      "maxChunks": 1,
+      "firstTokenMsP50": 228,
+      "firstTokenMsMax": 583,
+      "totalMsP50": 228,
+      "totalMsMax": 583,
+      "samples": [
+        "hi",
+        "you",
+        "what is going on"
+      ]
+    }
+  ],
+  "d1": [
+    {
+      "utterance": "hello, is anyone there?",
+      "expectYes": true,
+      "result": {
+        "factKey": "greeting",
+        "confidence": 0.8898045372312703
+      },
+      "ms": 3635,
+      "pass": true
+    },
+    {
+      "utterance": "the weather is cold and my printer is jammed",
+      "expectYes": false,
+      "result": null,
+      "ms": 51,
+      "pass": true
+    }
+  ],
+  "failures": [
+    "torch042#11: register /\\bhere to help\\b/i in \"torch042, mate. i'm just a simple chatbot, not a person. but i'm here to help and assist whenever you need.\""
+  ]
+}

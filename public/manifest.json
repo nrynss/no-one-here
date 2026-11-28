@@ -3,8 +3,8 @@
     {
       "id": "lfm2.5-350m-q4f16-graph",
       "path": "models/lfm2.5-350m-q4f16.onnx",
-      "sha256": "TBD",
-      "sizeBytes": 0,
+      "sha256": "3012c28a119828561c90196331435d91c43c1a6ab4898ac79715585fff1dff85",
+      "sizeBytes": 182827,
       "variant": "q4f16",
       "kind": "graph",
       "condition": "shader-f16"
@@ -12,8 +12,8 @@
     {
       "id": "lfm2.5-350m-q4f16-data",
       "path": "models/lfm2.5-350m-q4f16.onnx_data",
-      "sha256": "TBD",
-      "sizeBytes": 267386880,
+      "sha256": "9256ecd417b801b441d926ebe5ead4ebf50ac1a5a0f8f7914cf60d9d6452ef69",
+      "sizeBytes": 254965760,
       "variant": "q4f16",
       "kind": "data",
       "externalName": "model_q4f16.onnx_data",
@@ -22,19 +22,36 @@
     {
       "id": "lfm2.5-350m-q4-graph",
       "path": "models/lfm2.5-350m-q4.onnx",
-      "sha256": "TBD",
-      "sizeBytes": 0,
+      "sha256": "d1a705712e93aafaba1346b32245fa59e7857a46e2272003c0e8c524977e0de8",
+      "sizeBytes": 183442,
       "variant": "q4",
       "kind": "graph"
     },
     {
       "id": "lfm2.5-350m-q4-data",
       "path": "models/lfm2.5-350m-q4.onnx_data",
-      "sha256": "TBD",
-      "sizeBytes": 308281344,
+      "sha256": "71ec6ad38a4c463dcb3dba671d06a1d9861be3a23e51290d818b95c0b7d2a5db",
+      "sizeBytes": 293629952,
       "variant": "q4",
       "kind": "data",
       "externalName": "model_q4.onnx_data"
+    },
+    {
+      "id": "d1-omni-600m-q8-graph",
+      "path": "models/d1-omni-600m-q8.onnx",
+      "sha256": "e7b2d045b2efcdc38b9595aa5f00ec2c08098f997f136837c97ecad129834d74",
+      "sizeBytes": 445782,
+      "variant": "q8",
+      "kind": "graph"
+    },
+    {
+      "id": "d1-omni-600m-q8-data",
+      "path": "models/d1-omni-600m-q8.onnx_data",
+      "sha256": "9b84acb248daac2299df481240f5e6d2cd2f763aa1b8ccf73e7200848fab60da",
+      "sizeBytes": 405883392,
+      "variant": "q8",
+      "kind": "data",
+      "externalName": "model_quantized.onnx_data"
     }
   ]
 }

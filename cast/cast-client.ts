@@ -1,5 +1,7 @@
 import type { CastEngine, GenerateOpts } from './harness.js';
-import type { CastRequest, CastResponse } from './protocol.js';
+import type { CastRequest, CastResponse, ClassifyResult } from './protocol.js';
+import type { Contract } from '../core/parser/index.js';
+import type { FactKey } from '../core/case/types.js';
 
 // The slice of Worker this client needs, so tests can pass a fake.
 export interface WorkerLike {
@@ -14,6 +16,7 @@ interface Stream {
 
 export class CastClient implements CastEngine {
   private readonly streams = new Map<string, Stream>();
+  private readonly classifies = new Map<string, { resolve(r: ClassifyResult): void; reject(e: Error): void }>();
   private readonly readyPromise: Promise<void>;
   private nextId = 0;
 
@@ -33,8 +36,10 @@ export class CastClient implements CastEngine {
       if (m.type === 'ready') resolve();
       else if (m.type === 'token') this.streams.get(m.id)?.push({ token: m.token });
       else if (m.type === 'done') this.streams.get(m.id)?.push({ done: true });
+      else if (m.type === 'classified') this.classifies.get(m.id)?.resolve(m.result);
       else if (m.type === 'error') {
         if (m.id === '') reject(new Error(m.message)); // init failure
+        else if (this.classifies.has(m.id)) this.classifies.get(m.id)!.reject(new Error(m.message));
         else this.streams.get(m.id)?.push({ error: m.message });
       }
     };
@@ -77,7 +82,22 @@ export class CastClient implements CastEngine {
     }
   }
 
+  // d1 soft-parser rung. The first call loads d1 in the worker, so it is slow.
+  async classify(utterance: string, factKey: FactKey, contract: Contract): Promise<ClassifyResult> {
+    await this.readyPromise;
+    const id = `c${this.nextId++}`;
+    try {
+      return await new Promise<ClassifyResult>((resolve, reject) => {
+        this.classifies.set(id, { resolve, reject });
+        this.worker.postMessage({ type: 'classify', id, utterance, factKey, contract });
+      });
+    } finally {
+      this.classifies.delete(id);
+    }
+  }
+
   dispose(): void {
+    for (const c of this.classifies.values()) c.reject(new Error('cast engine disposed'));
     for (const stream of this.streams.values()) stream.push({ error: 'cast engine disposed' });
     this.worker.postMessage({ type: 'dispose' });
     this.worker.terminate();

@@ -1,5 +1,5 @@
 import type { CaseGraph, Contact, FactKey, Fragment, SaveState } from '../case/types.js';
-import { extractFacts, type Contract } from '../parser/index.js';
+import { extractFacts, extractFactsSoft, type Contract, type D1Classifier } from '../parser/index.js';
 import { filterToken } from '../filter/index.js';
 
 export type Permission = 'location' | 'microphone' | 'camera';
@@ -40,14 +40,36 @@ export class GameCore {
     state: SaveState,
     private readonly contracts: Contract[] = DEFAULT_CONTRACTS,
     private readonly denylist: string[] = [],
+    private readonly d1?: D1Classifier, // optional soft-parser rung; used only by submitAsync
   ) {
     this.state = structuredClone(state);
   }
 
   /** Reads facts from PLAYER input and unlocks at most one gate. */
   submit(input: string): SubmitResult {
+    return this.apply(extractFacts(input, this.contracts));
+  }
+
+  /**
+   * Same as submit, plus the d1 soft rung when a classifier was given and the base layer found
+   * nothing. d1 can only name a fact of a contract it was asked about; the fragment rule below
+   * and the gate rules apply to its facts exactly as to base-layer facts. Without a classifier
+   * this is submit().
+   */
+  async submitAsync(input: string): Promise<SubmitResult> {
+    if (!this.d1) return this.submit(input);
+    let facts: FactKey[];
+    try {
+      facts = await extractFactsSoft(input, this.contracts, this.d1);
+    } catch {
+      facts = extractFacts(input, this.contracts); // d1 failed to load or run: play on without it
+    }
+    return this.apply(facts);
+  }
+
+  private apply(read: FactKey[]): SubmitResult {
     const st = this.state;
-    const facts = extractFacts(input, this.contracts).filter((k) => {
+    const facts = read.filter((k) => {
       const need = NEEDS_FRAGMENT[k];
       return need === undefined || st.unlockedFragments.includes(need);
     });

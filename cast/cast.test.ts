@@ -294,6 +294,18 @@ describe('CastClient', () => {
     for await (const t of c.generate(opts)) void t;
     expect(f.sent.filter((r) => r.type === 'cancel')).toHaveLength(1);
   });
+  it('classify resolves with the worker answer and rejects on a worker error', async () => {
+    const contract = { factKey: 'greeting', keywords: ['hi'], phrases: [], phoneticCodes: [] };
+    const f = fakeWorker((req, send) => {
+      if (req.type !== 'classify') return;
+      if (req.utterance === 'boom') send({ type: 'error', id: req.id, message: 'd1 down' });
+      else send({ type: 'classified', id: req.id, result: { factKey: 'greeting', confidence: 0.9 } });
+    });
+    const c = new CastClient(f.w);
+    f.w.onmessage?.({ data: { type: 'ready' } });
+    expect(await c.classify('howdy', 'greeting', contract)).toEqual({ factKey: 'greeting', confidence: 0.9 });
+    await expect(c.classify('boom', 'greeting', contract)).rejects.toThrow('d1 down');
+  });
   it('dispose rejects open streams', async () => {
     const f = fakeWorker(() => {});
     const c = new CastClient(f.w);
