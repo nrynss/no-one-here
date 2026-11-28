@@ -26,6 +26,9 @@ export const ARCHIVE_F3_URL = fiction(ARCHIVE_F3_FILE);
 export const REVEAL_THREAD_URL = fiction('reveal-thread.html');
 export const FORUM_THREAD_URL = fiction('forum-thread-0417.html');
 
+/** The reveal thread is WAKEFIELD's own file; other seeds have none to open. */
+export const revealThreadFor = (seed: number): string | null => (seed === WAKEFIELD_SEED ? REVEAL_THREAD_URL : null);
+
 /** Files the game itself requests. The path test checks each exists in public/ and passes isAssetPath. */
 export const REQUESTED_ASSETS: readonly string[] = [FAX_F1, VOICEMAIL_F2, EMAIL_COLD_OPEN, EMAIL_SITE_POINTER, fictionToAsset(ARCHIVE_F3_URL)!, fictionToAsset(REVEAL_THREAD_URL)!];
 

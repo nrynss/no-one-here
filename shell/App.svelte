@@ -16,7 +16,7 @@
   import { Bridge, type UiPort } from './app/bridge.js';
   import { cardFor } from './app/cards.js';
   import { ESCAPE, LONG_NIGHT } from './app/endings.js';
-  import { REVEAL_THREAD_URL } from './app/artefacts.js';
+  import { revealThreadFor } from './app/artefacts.js';
   import { coldOpenMail, sitePointerMail } from './app/artefact-mail.js';
   import { DENYLIST } from './app/denylist.js';
   import type { Engines, EngineFactory } from './app/engines.js';
@@ -228,7 +228,8 @@
       bridge.say(voice, line);
     }
     // The last community thread surfaces (Beat 9), in the archive pane, from its authored file.
-    archiveReq = { id: (archiveReq?.id ?? 0) + 1, url: REVEAL_THREAD_URL, announce: true };
+    const thread = revealThreadFor(graph.seed);
+    if (thread) archiveReq = { id: (archiveReq?.id ?? 0) + 1, url: thread, announce: true };
     await sleep(2000);
     core.setEnding('unfinished'); // stays so unless the player closes the case
     save();

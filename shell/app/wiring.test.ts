@@ -6,7 +6,7 @@ import { generate } from '../../core/case/generator.js';
 import { buildSrcdoc } from '../panels/archive/sanitize.js';
 import { fictionToAsset } from '../panels/archive/urls.js';
 import { FORUM_HTML, fetchDossierPage, FORUM_URL } from '../reading/dossier.js';
-import { ARCHIVE_F3_URL, FAX_F1, isAssetPath, REQUESTED_ASSETS, REVEAL_THREAD_URL, VOICEMAIL_F2, WAKEFIELD_BASE } from './artefacts.js';
+import { ARCHIVE_F3_URL, FAX_F1, isAssetPath, REQUESTED_ASSETS, REVEAL_THREAD_URL, revealThreadFor, VOICEMAIL_F2, WAKEFIELD_BASE } from './artefacts.js';
 import { loadMail, parseMail, coldOpenMail } from './artefact-mail.js';
 import { ESCAPE, LONG_NIGHT, escapeParts } from './endings.js';
 import { archiveUrlFor, faxFor } from './script.js';
@@ -59,6 +59,18 @@ describe('artefact paths come from one place and exist', () => {
   });
   it('the F3 group is in the page source comment, as the view-source clue needs', () => {
     expect(readFileSync(join('public', fictionToAsset(ARCHIVE_F3_URL)!), 'utf8')).toMatch(/<!--[^>]*086/);
+  });
+});
+
+describe('reveal thread is gated on the WAKEFIELD seed', () => {
+  it('opens for seed 0 only', () => {
+    expect(revealThreadFor(0)).toBe(REVEAL_THREAD_URL);
+    for (const s of [1, 5, 99]) expect(revealThreadFor(s)).toBeNull();
+  });
+  it('App.svelte uses the gate, not the raw URL', () => {
+    const src = readFileSync('shell/App.svelte', 'utf8');
+    expect(src).toContain('revealThreadFor(graph.seed)');
+    expect(src).not.toContain('REVEAL_THREAD_URL');
   });
 });
 
