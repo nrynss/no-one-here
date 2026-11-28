@@ -1,5 +1,10 @@
 import { verifySha256, type Manifest } from './init.js';
 
+// Where the Kokoro ONNX Runtime files live under the asset base. They must be the ones from the
+// @huggingface/transformers version kokoro-js bundles (3.8.1 for kokoro-js 1.2.1); update both on upgrade.
+export const KOKORO_ORT_DIR = 'models/kokoro/ort/';
+export const KOKORO_ORT_FILES = ['ort-wasm-simd-threaded.jsep.mjs', 'ort-wasm-simd-threaded.jsep.wasm'] as const;
+
 const HF_VOICES = 'https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/voices/';
 
 // kokoro-js and transformers.js fetch from Hugging Face: voices from a fixed URL, the model files from

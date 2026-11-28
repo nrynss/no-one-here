@@ -215,7 +215,7 @@ Tasks are ordered: each group unlocks after the previous group's foundation is t
 - [ ] 15.1 `[W]` `README.md` — covers all items in R14.1: always-available signals, opt-in permissions, honest limits, no real contact, guest-mode network guarantee, cast engine disclosure, licence URLs; system requirements in 2001 style with actual WebGPU note
 - [ ] 15.2 `[S]` Confirm LFM 1.0 licence text is committed to `LICENCES/LFM-1.0.txt`; Apache-2.0 for Kokoro committed to `LICENCES/Apache-2.0.txt`; `README.md` links both
 - [ ] 15.3 `[S]` `scripts/upload-r2.ts` — full run against production R2 bucket; all model files present with correct SHA-256 in `manifest.json`
-- [ ] 15.4 `[M]` `wrangler deploy` to production; smoke test: installer runs, modem plays, reading background appears, diegetic progress bar moves, Beat 1 scripted contact is delivered
+- [ ] 15.4 `[M]` `wrangler deploy` to production; smoke test: installer runs, modem plays, reading background appears, diegetic progress bar moves, Beat 1 scripted contact is delivered; every response sends COOP `same-origin` and COEP `require-corp`, and `.mjs`/`.wasm` assets have correct content types (design.md "Cross-origin isolation")
 - [ ] 15.5 `[S]` Final `pnpm solve` run against production seed 0; `eval-report.json` committed; CI green on `main`
 
 **Gate:** production URL is live; `pnpm solve` exits 0; CI is green; README covers all honest-limits items.

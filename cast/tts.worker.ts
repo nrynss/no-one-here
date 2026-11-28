@@ -3,9 +3,9 @@
 // production), never from Hugging Face, and are checked against public/manifest.json.
 // Pure logic lives in tts-protocol.ts, tts-assets.ts and voices.ts (unit tested). This file is the
 // browser-only glue and is exercised by the manual smoke test in scripts/eval-gate.ts (task 8.5).
-import { KokoroTTS, TextSplitterStream } from 'kokoro-js';
+import { KokoroTTS, TextSplitterStream, env } from 'kokoro-js';
 import type { Manifest } from './init.js';
-import { createVerifiedFetch } from './tts-assets.js';
+import { createVerifiedFetch, KOKORO_ORT_DIR, KOKORO_ORT_FILES } from './tts-assets.js';
 import { createTtsHandler, type Splitter, type TtsResponse } from './tts-protocol.js';
 
 // Asset base URL: ?base=<url> on the worker URL, else the site root. Must end with a slash.
@@ -19,6 +19,12 @@ function post(res: TtsResponse): void {
 async function init() {
   const manifest = (await (await fetch(`${base}manifest.json`)).json()) as Manifest;
   self.fetch = createVerifiedFetch(self.fetch.bind(self), base, manifest);
+  // ONNX Runtime for Kokoro (the 1.22 build kokoro-js bundles; the cast worker's 1.31 does not fit) comes
+  // from the asset base too, never a CDN. Both files are fetched and hash-checked first; ORT then loads
+  // the same URLs (the loader by import(), so the browser cache serves the bytes just checked).
+  const ort = `${base}${KOKORO_ORT_DIR}`;
+  for (const f of KOKORO_ORT_FILES) await (await self.fetch(`${ort}${f}`)).arrayBuffer();
+  env.wasmPaths = ort;
   // "kokoro" is only a name: the fetch above sends every hub URL for it to <base>models/kokoro/.
   const tts = await KokoroTTS.from_pretrained('kokoro', { dtype: 'q8', device: 'wasm' });
 
