@@ -7,6 +7,7 @@ import { PreTrainedTokenizer } from '@huggingface/transformers';
 import { cacheDtype, chooseShard, lastLogits, verifySha256, type Manifest } from './init.js';
 import { generateTokens } from './generate.js';
 import { createHandler, type CastRequest, type CastResponse } from './protocol.js';
+import { castWasmPaths } from './cast-assets.js';
 import { classifyFact, encodeNoul, probTrue, type D1Run } from './d1.js';
 
 // LFM2-350M layout: conv layers keep a small rolling state, attention layers keep K/V.
@@ -111,6 +112,16 @@ async function loadD1(manifest: Manifest): Promise<D1Run> {
 
 async function start(): Promise<void> {
   const manifest = (await (await fetch(`${base}manifest.json`)).json()) as Manifest;
+  // ONNX Runtime's wasm comes from the asset base (R2 in production), not dist/ (over the 25 MiB
+  // Workers assets limit) and not a CDN. Both files are hash-checked first; ORT then loads the same
+  // URLs, so the browser cache serves the bytes just checked.
+  const ortPaths = castWasmPaths(base);
+  for (const [id, url] of [['cast-ort-loader', ortPaths.mjs], ['cast-ort-wasm', ortPaths.wasm]] as const) {
+    const entry = manifest.models.find((m) => m.id === id);
+    if (!entry) throw new Error(`manifest has no ${id}`);
+    await fetchVerified(url, entry.sha256, entry.id);
+  }
+  ort.env.wasm.wasmPaths = ortPaths;
   const shard = chooseShard(manifest, await hasShaderF16());
   // Both files are hashed before the session is created. The graph names its weights file,
   // so the weights go in as externalData under that name.

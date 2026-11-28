@@ -16,6 +16,7 @@
     "geo": "tsx scripts/build-geo.ts",
     "eval-gate": "tsx scripts/eval-gate.ts",
     "check-hashes": "tsx scripts/check-hashes.ts",
+    "check-asset-size": "tsx scripts/check-asset-size.ts",
     "upload-r2": "tsx scripts/upload-r2.ts",
     "e2e": "playwright test"
   },

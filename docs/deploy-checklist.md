@@ -2,15 +2,15 @@
 
 What the owner must provide or do. Read from `wrangler.toml`, `worker/`, `scripts/upload-r2.ts`, `vite.config.ts` and a local `pnpm build` on `main` at `aa1b2cf`. Nothing here has been run against Cloudflare.
 
-## Blockers found in the code
+## Deploy blockers (fixed in G15b)
 
-These stop a correct deploy. Each needs a code change that is not part of the README PR.
+1. **Oversize wasm.** `vite.config.ts` drops every bundled `.wasm` from `dist/` (no worker reads them: each sets its own `wasmPaths`). The cast worker now loads ONNX Runtime from `models/cast/ort/` (R2), hash-checked against the manifest. `pnpm check-asset-size` fails if any `dist/` file is over 25 MiB, and CI runs it after `pnpm build`.
+2. **COOP and COEP.** `public/_headers` covers static assets. `worker/index.ts` adds both headers to every Worker response.
+3. **Sign-in links.** `wrangler.toml` has `run_worker_first = ["/auth/*", "/save", "/models/*"]`. Check `/auth/verify` on a preview deploy.
+4. **Tokenizers.** The four tokenizer files and the two cast ONNX Runtime files are in `public/manifest.json`, so `pnpm upload-r2` and `pnpm check-hashes` cover them.
+5. **`/artefacts/`.** The home is `public/artefacts/`, served by Workers assets. The Worker's R2 route for it is removed. Do not upload artefacts to R2.
 
-1. **Two `.wasm` files in `dist/` are over the Workers assets limit of 25 MiB (26,214,400 bytes).** `pnpm build` writes `dist/assets/ort-wasm-simd-threaded.asyncify-AkdHdxrx.wasm` (28,747,738 bytes) and `...asyncify-CxOG5pUO.wasm` (26,861,777 bytes). `wrangler deploy` should refuse them. The third file, `...jsep-B0T3yYHD.wasm`, is 21.6 MB and fits. The cast worker imports `onnxruntime-web/webgpu`, and Vite bundles both. Fix: serve them from R2 under `/models/`, or point the cast worker's ONNX Runtime wasm path at R2 files, as the speech workers already do.
-2. **No COOP and COEP headers anywhere in the deploy.** `vite.config.ts` sends them only for `vite` and `vite preview`. `worker/index.ts` and `wrangler.toml` set none, and there is no `public/_headers`. Needed on every response: `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` (design.md, "Cross-origin isolation"). Static assets are served by Workers assets before the Worker runs, so a `public/_headers` file is the likely fix for them. The Worker's own responses (`/models/`, `/artefacts/`, `/auth`, `/save`) also need the two headers.
-3. **Sign-in links may never reach the Worker.** `not_found_handling = "single-page-application"` returns `index.html` for page navigations that match no asset, without calling the Worker. A click on `/auth/verify?token=...` is a navigation. Likely fix: `run_worker_first = ["/auth/*", "/save", "/models/*"]` under `[assets]`. Check on a preview deploy. No sign-in form exists in the shell yet, so this only matters once one does.
-4. **Four tokenizer files are not in `public/manifest.json`, so `pnpm upload-r2` does not upload them.** `cast/cast.worker.ts` fetches `models/lfm/tokenizer.json`, `models/lfm/tokenizer_config.json`, `models/d1/tokenizer.json` and `models/d1/tokenizer_config.json`. Without them in R2 the cast engine fails to start. Either add them to the manifest (with SHA-256) or upload them by hand. Sources are in `SOURCES` in `scripts/eval-gate.ts`.
-5. **`/artefacts/` has two copies.** `public/artefacts/` is copied into `dist/`, so Workers assets serves it directly. The Worker also has an R2 route for `/artefacts/...`, but it is reached only if no asset matches. Decide one home. If R2 is the home, remove the files from `public/` or use `run_worker_first`. If assets is the home, the R2 route is dead code.
+New R2 objects to upload (all under the manifest, so `pnpm upload-r2` picks them up): `models/lfm/tokenizer.json`, `models/lfm/tokenizer_config.json`, `models/d1/tokenizer.json`, `models/d1/tokenizer_config.json`, `models/cast/ort/ort-wasm-simd-threaded.asyncify.mjs`, `models/cast/ort/ort-wasm-simd-threaded.asyncify.wasm`. The last two come from `onnxruntime-web@1.31.1` (`node_modules/onnxruntime-web/dist/`, or `pnpm eval-gate --download`).
 
 ## What the owner provides
 
@@ -29,17 +29,15 @@ These stop a correct deploy. Each needs a code change that is not part of the RE
 
 Secrets are set with `wrangler secret put AUTH_SECRET` and `wrangler secret put RESEND_API_KEY`. Do not put them in `wrangler.toml`.
 
-**R2 public access or a custom R2 domain is not needed.** The Worker reads R2 through its binding and serves `/models/*` and `/artefacts/*` on the site's own origin, which the game requires (same-origin, no CORS, COEP-safe). Leave the bucket private.
+**R2 public access or a custom R2 domain is not needed.** The Worker reads R2 through its binding and serves `/models/*` on the site's own origin, which the game requires (same-origin, no CORS, COEP-safe). Leave the bucket private.
 
 ## Task 15.3: upload to R2
 
 1. Put the model files at the manifest paths under one local folder (`models/lfm2.5-350m-q4f16.onnx`, and so on). `pnpm eval-gate --download` fetches them into `.cache/weights` (it also runs the gate).
 2. Dry run: `pnpm upload-r2 --dir <folder> --dry-run`.
 3. Real run with the three env vars set: `pnpm upload-r2 --dir <folder>`. It skips files whose ETag already matches and uses multipart for files over 100 MiB.
-4. Upload the four tokenizer files (blocker 4) and the cast worker's wasm if it moves to R2 (blocker 1).
+4. The tokenizer files and the cast ONNX Runtime files are in the manifest, so step 3 uploads them.
 5. Run `pnpm check-hashes --dir <folder>` against the files to confirm each SHA-256 equals `public/manifest.json`.
-
-Upload command for the `artefacts/` folder (only if R2 is its home, blocker 5) belongs to the owner. This repo has no script for it, because `upload-r2` handles only manifest entries under `models/`.
 
 ## Task 15.4: deploy and smoke test
 

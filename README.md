@@ -60,9 +60,9 @@ A guest has no account and sends no data. Everything the game fetches comes from
 - `geo.bin`, `manifest.json`, fonts and story files,
 - the model files (`/models/...`, hash-checked against `manifest.json` before use).
 
-The libraries inside the speech and cast workers contain addresses on Hugging Face and a code CDN as defaults. The speech workers override them to point at the same site (`cast/stt.worker.ts`, `cast/tts-assets.ts`, `cast/tts.worker.ts`). The cast worker (`cast/cast.worker.ts`) sets no CDN path and fetches only from the same site, but it has not been run under the guard. `scripts/off-origin.ts` blocks and records any request that leaves the site. `scripts/tts-smoke.ts` and `scripts/stt-smoke.ts` use it on the voice and speech workers. **No automated check runs the whole game with that guard on.** To see for yourself, open the browser's Network tab and play as a guest.
+The libraries inside the speech and cast workers contain addresses on Hugging Face and a code CDN as defaults. The speech workers override them to point at the same site (`cast/stt.worker.ts`, `cast/tts-assets.ts`, `cast/tts.worker.ts`). The cast worker (`cast/cast.worker.ts`) now points its ONNX Runtime files at the same site too, but no check has run it under the guard, so that is what the code says, not something proven. `scripts/off-origin.ts` blocks and records any request that leaves the site. `scripts/tts-smoke.ts` and `scripts/stt-smoke.ts` use it on the voice and speech workers. **No automated check runs the whole game with that guard on.** To see for yourself, open the browser's Network tab and play as a guest.
 
-Your save sits in your browser (`localStorage`, key `thehum:save`). "Close the case" deletes it. If you have an account, it also deletes the cloud copy.
+Your save sits in your browser (`localStorage`, keys `thehum:save` and `thehum:closed`). "Close the case" deletes the save and keeps only the case seed under `thehum:closed`, so reopening is the same night. If you have an account, it also deletes the cloud copy.
 
 After the first load the files are held by your browser's normal cache. This build does not add its own offline cache for the model and speech files (`worker/pwa-workbox.ts` leaves them out). If the browser drops its cache, they download again.
 

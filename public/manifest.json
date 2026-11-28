@@ -54,6 +54,30 @@
       "externalName": "model_quantized.onnx_data"
     },
     {
+      "id": "lfm-tokenizer",
+      "path": "models/lfm/tokenizer.json",
+      "sha256": "29d43b4be8e8a896fefd7cd836ca6d6b4eedd249f823866ce0453b368e646f49",
+      "sizeBytes": 3297793
+    },
+    {
+      "id": "lfm-tokenizer-config",
+      "path": "models/lfm/tokenizer_config.json",
+      "sha256": "95c85d0860d06c9529345f386004e8e67743375b15c5d39e9f46427d8977577b",
+      "sizeBytes": 3269
+    },
+    {
+      "id": "d1-tokenizer",
+      "path": "models/d1/tokenizer.json",
+      "sha256": "1efc3a6609abf6b63b1f47188d139f3b59973a6a434dffe970a7261a51ed2711",
+      "sizeBytes": 4733371
+    },
+    {
+      "id": "d1-tokenizer-config",
+      "path": "models/d1/tokenizer_config.json",
+      "sha256": "03efc74b752b899b6292ff7e607738be59e6f206fec9aca32bbc05e9184090fc",
+      "sizeBytes": 259
+    },
+    {
       "id": "kokoro-config",
       "path": "models/kokoro/config.json",
       "sha256": "df34b4f930b23447cd4dc410fabfb42eb3f24e803e6c3f97d618fb359380a36f",
@@ -178,6 +202,18 @@
       "path": "models/stt/ort/ort-wasm-simd-threaded.jsep.wasm",
       "sha256": "62ff86b2f2fa3a79eb87a7e4720e8ea9051942bf975f314181bf7dcef2feac06",
       "sizeBytes": 28352885
+    },
+    {
+      "id": "cast-ort-loader",
+      "path": "models/cast/ort/ort-wasm-simd-threaded.asyncify.mjs",
+      "sha256": "59cf781530e1a16df2a291d78798e3ec1152467edaec402d6f9599d85047c302",
+      "sizeBytes": 53457
+    },
+    {
+      "id": "cast-ort-wasm",
+      "path": "models/cast/ort/ort-wasm-simd-threaded.asyncify.wasm",
+      "sha256": "ca319e9539cd0f1e291cf56074760121eaf39650f5dbf84b6e52c07f4b2944ec",
+      "sizeBytes": 28747738
     }
   ]
 }
