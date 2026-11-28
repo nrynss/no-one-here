@@ -4,7 +4,7 @@
   import { exportJson, importJson } from '../core/save/storage.js';
   import type { Fragment } from '../core/case/types.js';
   import type { CastEngine } from '../cast/harness.js';
-  import { ModemSoundscape } from './audio/ModemSoundscape.js';
+  import { ModemSoundscape, unlockAudio } from './audio/ModemSoundscape.js';
   import ArchivePane from './panels/ArchivePane.svelte';
   import CommsPane from './panels/CommsPane.svelte';
   import DialerPane from './panels/DialerPane.svelte';
@@ -15,11 +15,15 @@
   import StatusBar from './StatusBar.svelte';
   import { Bridge, type UiPort } from './app/bridge.js';
   import { cardFor } from './app/cards.js';
+  import { ESCAPE, LONG_NIGHT } from './app/endings.js';
+  import { revealThreadFor } from './app/artefacts.js';
+  import { coldOpenMail, sitePointerMail } from './app/artefact-mail.js';
   import { DENYLIST } from './app/denylist.js';
   import type { Engines, EngineFactory } from './app/engines.js';
   import { chooseStart, closeCase, persist, startSeed } from './app/session.js';
-  import { allDigits, archiveUrlFor, COLD_OPEN_EMAIL, dialDigits, emailFor, faxFor, FINAL_LINE, readback, REVEAL_LINES } from './app/script.js';
+  import { allDigits, archiveUrlFor, COLD_OPEN_EMAIL, dialDigits, emailFor, faxFor, readback, REVEAL_LINES } from './app/script.js';
   import { readSignals, type Signals } from './app/signals.js';
+  import { playVoicemail, VOICEMAIL_EMAIL, voicemailFor } from './app/voicemail.js';
   import type { Contact as PaneContact, Message, MicState } from './panels/comms/types.js';
   import type { EmailItem, FaxItem } from './panels/inbox/types.js';
 
@@ -108,8 +112,15 @@
 
   function place(f: Fragment, ask = true): void {
     if (f.medium === 'email') emails.push(emailFor(f));
-    else if (f.medium === 'fax') faxes.push(faxFor(f));
-    else if (f.medium === 'archive') archiveReq = { id: (archiveReq?.id ?? 0) + 1, url: archiveUrlFor(f), announce: true };
+    else if (f.medium === 'fax') faxes.push(faxFor(f, graph.seed));
+    else if (f.medium === 'archive') archiveReq = { id: (archiveReq?.id ?? 0) + 1, url: archiveUrlFor(f, graph.seed), announce: true };
+    if (f.id === 'F1') void sitePointerMail(graph.seed).then((m) => m && emails.push(m));
+    // F2 is a voicemail. The transcript is always in the inbox; the sound plays only when it first arrives.
+    const vm = voicemailFor(graph.seed, f);
+    if (vm) {
+      emails.push(VOICEMAIL_EMAIL);
+      if (ask) void playVoicemail(vm, { ctx: unlockAudio() });
+    }
     digits = dialDigits(graph, core.state.unlockedFragments);
     // Beat 7: the camera is asked for when the code is whole, before the dial.
     if (ask && allDigits(digits) && !cameraOpen) cameraOpen = true;
@@ -201,6 +212,7 @@
       if (!beat1Done) {
         await bridge.runBeat1();
         beat1Done = true;
+        void coldOpenMail(graph.seed).then((m) => m && emails.push(m));
         await bridge.startBeat2();
       }
       if (locationDenied) bridge.bluff('location', watcher);
@@ -215,6 +227,9 @@
       await sleep(3000);
       bridge.say(voice, line);
     }
+    // The last community thread surfaces (Beat 9), in the archive pane, from its authored file.
+    const thread = revealThreadFor(graph.seed);
+    if (thread) archiveReq = { id: (archiveReq?.id ?? 0) + 1, url: thread, announce: true };
     await sleep(2000);
     core.setEnding('unfinished'); // stays so unless the player closes the case
     save();
@@ -280,7 +295,7 @@
       if (f) place(f, false);
     }
     if (longNight) {
-      bridge.say(voice, "you came back. it's the same night. we know you now.");
+      bridge.say(voice, LONG_NIGHT);
       return off;
     }
     void (async () => {
@@ -369,7 +384,8 @@
   <StatusBar {progress} {model} {ready} {sessionStart} />
   {#if ending !== 'none'}
     <div class="ending" data-ending={ending} aria-live="polite">
-      {#if ending === 'held'}<p>{FINAL_LINE}</p>{/if}
+      {#if ending === 'dimming'}<pre class="body">{ESCAPE.body}</pre>{/if}
+      {#if ending === 'held'}<p>{ESCAPE.held}</p>{/if}
     </div>
   {/if}
 </main>
@@ -487,6 +503,7 @@
     font: 20px 'VT323', 'Courier New', monospace;
     animation: dim 2s linear forwards;
   }
+  .ending pre { margin: 0; font: inherit; text-align: center; white-space: pre-wrap; }
   .ending[data-ending='silence'] { color: transparent; }
   @keyframes dim { from { opacity: 0; } to { opacity: 1; } }
   @media (prefers-reduced-motion: reduce) {

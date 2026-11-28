@@ -11,8 +11,12 @@
  */
 import type { EmailItem } from '../panels/inbox/types';
 import type { Contact, Message } from '../panels/comms/types';
+import { FORUM_THREAD_URL } from '../app/artefacts';
+import { fictionToAsset } from '../panels/archive/urls';
 
-export const FORUM_URL = 'http://archive.thehum.invalid/forum/thread-0417.html';
+// The same page as public/artefacts/wakefield/forum-thread-0417.html. The text is kept inline so the
+// reading background needs no request while the weights restore; reading.test.ts checks the two agree.
+export const FORUM_URL = FORUM_THREAD_URL;
 export const DOWNLOAD_URL = 'http://archive.thehum.invalid/client/download.html';
 
 const PAGE_STYLE = `
@@ -59,8 +63,8 @@ export const DOWNLOAD_HTML = `<html><head><title>THE HUM client</title><style>${
 /** Serves the dossier's two pages. Anything else is a 404, which ArchivePane shows as a dead link. */
 export function fetchDossierPage(assetPath: string): Promise<string> {
   const pages: Record<string, string> = {
-    '/artefacts/forum/thread-0417.html': FORUM_HTML,
-    '/artefacts/client/download.html': DOWNLOAD_HTML,
+    [fictionToAsset(FORUM_URL)!]: FORUM_HTML,
+    [fictionToAsset(DOWNLOAD_URL)!]: DOWNLOAD_HTML,
   };
   const html = pages[assetPath];
   return html === undefined ? Promise.reject(new Error('404')) : Promise.resolve(html);

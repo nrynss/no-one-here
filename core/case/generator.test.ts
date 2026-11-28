@@ -32,3 +32,16 @@ describe('generator', () => {
     }
   });
 });
+
+describe('generator reads the WAKEFIELD seed files', () => {
+  it('contact voices come from voices.json and card paths point into the seeds directory', async () => {
+    const { default: voices } = await import('./seeds/wakefield/voices.json', { with: { type: 'json' } });
+    const byRole = Object.fromEntries(Object.values(voices as Record<string, { role: string; voiceId: string }>).map((v) => [v.role, v.voiceId]));
+    for (const seed of [0, 5]) {
+      for (const c of generate(seed).contacts) {
+        expect(c.voiceId).toBe(byRole[c.id]);
+        expect(c.cardPath).toBe(`core/case/seeds/wakefield/cards/${c.handle}.md`);
+      }
+    }
+  });
+});

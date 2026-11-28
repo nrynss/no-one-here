@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { generate } from '../../core/case/generator.js';
 import { deserialise } from '../../core/save/index.js';
@@ -5,7 +6,7 @@ import { allDigits, dialDigits, readback } from './script.js';
 import { rewritePhones, filterToken } from '../../core/filter/index.js';
 import { readSignals } from './signals.js';
 import { chooseStart, closeCase, CLOSED_KEY, newSave, persist, SAVE_KEY, startSeed } from './session.js';
-import { cardFor } from './cards.js';
+import { CARDS, cardFor } from './cards.js';
 
 describe('readback (the relay code reaches the player)', () => {
   const code = generate(0).relayCode; // 086-971-314
@@ -119,7 +120,28 @@ describe('save and endings', () => {
 
 describe('cards', () => {
   it('uses the bundled card, else a one-line default', () => {
-    expect(cardFor({ handle: 'a', cardPath: 'cast/cards/ally.md' }, { '/cast/cards/ally.md': 'CARD' })).toBe('CARD');
-    expect(cardFor({ handle: 'a', cardPath: 'cast/cards/x.md' }, {})).toContain('a');
+    expect(cardFor({ id: 'ally', handle: 'torch042' }, { torch042: 'CARD\n' })).toBe('CARD');
+    expect(cardFor({ id: 'nobody', handle: 'a' }, {})).toContain('a');
+  });
+  it('the game bundle is the seeds directory: four cards, each the file on disk', () => {
+    const dir = 'core/case/seeds/wakefield/cards';
+    const names = readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => f.replace(/\.md$/, '')).sort();
+    expect(Object.keys(CARDS).sort()).toEqual(names);
+    expect(names).toHaveLength(4);
+    for (const n of names) expect(CARDS[n]).toBe(readFileSync(`${dir}/${n}.md`, 'utf8'));
+  });
+  it('every contact of seed 0 gets its own authored card, never the default', () => {
+    for (const c of generate(0).contacts) {
+      expect(cardFor(c)).toBe(CARDS[c.handle]!.trim());
+      expect(cardFor(c)).toContain(`You are ${c.handle === 'the-voice' ? 'the voice' : c.handle}`);
+    }
+  });
+  it('a random seed gets the role card with its own handle swapped in', () => {
+    const g = generate(7);
+    const ally = g.contacts[0]!;
+    expect(ally.handle).not.toBe('torch042');
+    const card = cardFor(ally);
+    expect(card).toContain(`You are ${ally.handle}`);
+    expect(card).not.toContain('torch042');
   });
 });
