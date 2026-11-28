@@ -8,6 +8,8 @@
   let progress = $state(0);
   let model = $state('');
   let ready = $state(false);
+  // shortcut: session starts at mount; Group 11 sets it to the Beat 1 start.
+  const sessionStart = Date.now();
   const modem = new ModemSoundscape();
 
   function onInstaller(e: { type: 'installer-complete' }): void {
@@ -40,7 +42,7 @@
       <InstallerPane onevent={onInstaller} />
     {/if}
   </div>
-  <StatusBar {progress} {model} {ready} />
+  <StatusBar {progress} {model} {ready} {sessionStart} />
 </main>
 
 <style>
@@ -82,7 +84,7 @@
     flex: 1;
     display: grid;
     grid-template-columns: 320px 384px 320px;
-    grid-template-rows: 318px 318px;
+    grid-template-rows: 304px 304px; /* 24 + 20 + 608 + 28 = 680 (shell-ux §1.1) */
     grid-template-areas:
       'comms inbox dialer'
       'comms archive dialer';
