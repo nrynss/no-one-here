@@ -99,6 +99,17 @@ const SOURCES: Record<string, string> = {
   'models/kokoro/voices/af_sky.bin': `${HF}/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/voices/af_sky.bin`,
   'models/kokoro/ort/ort-wasm-simd-threaded.jsep.mjs': 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/ort-wasm-simd-threaded.jsep.mjs',
   'models/kokoro/ort/ort-wasm-simd-threaded.jsep.wasm': 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/ort-wasm-simd-threaded.jsep.wasm',
+  'models/stt/silero-vad/onnx/model_int8.onnx': `${HF}/onnx-community/silero-vad/resolve/main/onnx/model_int8.onnx`,
+  'models/stt/moonshine-tiny/config.json': `${HF}/onnx-community/moonshine-tiny-ONNX/resolve/main/config.json`,
+  'models/stt/moonshine-tiny/generation_config.json': `${HF}/onnx-community/moonshine-tiny-ONNX/resolve/main/generation_config.json`,
+  'models/stt/moonshine-tiny/preprocessor_config.json': `${HF}/onnx-community/moonshine-tiny-ONNX/resolve/main/preprocessor_config.json`,
+  'models/stt/moonshine-tiny/special_tokens_map.json': `${HF}/onnx-community/moonshine-tiny-ONNX/resolve/main/special_tokens_map.json`,
+  'models/stt/moonshine-tiny/tokenizer.json': `${HF}/onnx-community/moonshine-tiny-ONNX/resolve/main/tokenizer.json`,
+  'models/stt/moonshine-tiny/tokenizer_config.json': `${HF}/onnx-community/moonshine-tiny-ONNX/resolve/main/tokenizer_config.json`,
+  'models/stt/moonshine-tiny/onnx/encoder_model_quantized.onnx': `${HF}/onnx-community/moonshine-tiny-ONNX/resolve/main/onnx/encoder_model_quantized.onnx`,
+  'models/stt/moonshine-tiny/onnx/decoder_model_merged_quantized.onnx': `${HF}/onnx-community/moonshine-tiny-ONNX/resolve/main/onnx/decoder_model_merged_quantized.onnx`,
+  'models/stt/ort/ort-wasm-simd-threaded.jsep.mjs': 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/dist/ort-wasm-simd-threaded.jsep.mjs',
+  'models/stt/ort/ort-wasm-simd-threaded.jsep.wasm': 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/dist/ort-wasm-simd-threaded.jsep.wasm',
   'models/d1/tokenizer_config.json': `${HF}/LiquidAI/d1-omni-600M/resolve/main/tokenizer_config.json`,
 };
 

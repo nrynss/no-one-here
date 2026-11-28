@@ -117,12 +117,12 @@ Tasks are ordered: each group unlocks after the previous group's foundation is t
 
 ## Group 9 — `stt.worker.ts`: Moonshine + Silero VAD
 
-- [ ] 9.1 `[L]` `cast/stt.worker.ts` — initialise Silero VAD (0.6 MB int8) first, then Moonshine Tiny encoder + decoder via Transformers.js WASM; post `{ type: 'ready' }` after both load; both are present in the initial asset manifest and load at page start
-- [ ] 9.2 `[L]` AudioWorklet processor (`shell/audio/MicProcessor.worklet.ts`): resamples mic input to 16 kHz; writes frames to a `SharedArrayBuffer` ring buffer read by `stt.worker`
-- [ ] 9.3 `[L]` VAD loop in `stt.worker.ts`: reads ring buffer in 512-sample windows; runs Silero on each; accumulates frames during speech; on end-of-speech, passes clip to Moonshine; posts `{ type: 'transcript'; text: string }` to main thread; discards the clip
-- [ ] 9.4 `[M]` `cast/stt-client.ts` — main-thread wrapper: `enable(): Promise<void>` (calls `getUserMedia`, starts AudioWorklet); `disable(): void`; emits `transcript` events routed to `GameCore.submit()`
-- [ ] 9.5 `[M]` Integration test (Vitest + mock AudioWorklet): a scripted speech clip produces a transcript that the parser matches; a clip with no speech produces no transcript
-- [ ] 9.6 `[M]` Property test: Double Metaphone matching — heard text with one-phoneme errors on case vocabulary terms still matches; never matches a different term
+- [x] 9.1 `[L]` `cast/stt.worker.ts` — initialise Silero VAD (0.6 MB int8) first, then Moonshine Tiny encoder + decoder via Transformers.js WASM; post `{ type: 'ready' }` after both load; both are present in the initial asset manifest and load at page start
+- [x] 9.2 `[L]` AudioWorklet processor (`shell/audio/MicProcessor.worklet.ts`): resamples mic input to 16 kHz; writes frames to a `SharedArrayBuffer` ring buffer read by `stt.worker`
+- [x] 9.3 `[L]` VAD loop in `stt.worker.ts`: reads ring buffer in 512-sample windows; runs Silero on each; accumulates frames during speech; on end-of-speech, passes clip to Moonshine; posts `{ type: 'transcript'; text: string }` to main thread; discards the clip
+- [x] 9.4 `[M]` `cast/stt-client.ts` — main-thread wrapper: `enable(): Promise<void>` (calls `getUserMedia`, starts AudioWorklet); `disable(): void`; emits `transcript` events routed to `GameCore.submit()`
+- [x] 9.5 `[M]` Integration test (Vitest + mock AudioWorklet): a scripted speech clip produces a transcript that the parser matches; a clip with no speech produces no transcript
+- [x] 9.6 `[M]` Property test: Double Metaphone matching — heard text with one-phoneme errors on case vocabulary terms still matches; never matches a different term
 
 **Gate:** spoken "dial" into a mic-enabled session submits to the parser identically to typing it; `pnpm test` green.
 

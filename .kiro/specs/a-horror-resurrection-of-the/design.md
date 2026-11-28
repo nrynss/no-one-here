@@ -355,6 +355,12 @@ getUserMedia → AudioWorkletProcessor (ring buffer)
 
 The AudioWorklet passes 16 kHz PCM frames to the STT worker via a `SharedArrayBuffer` ring buffer. Silero VAD runs on each frame (512-sample window). When speech is detected, frames accumulate until end-of-speech, then the full clip goes to Moonshine. After transcription the clip is discarded — no buffer retention.
 
+**As built (Group 9):** `stt.worker.ts` loads Silero VAD (`model_int8.onnx`, 0.6 MB) and then Moonshine Tiny (q8 encoder and merged decoder, 28 MB) through Transformers.js on WASM, and posts `ready` after both. The asset base comes from `?base=` as in the TTS worker. Files sit under `models/stt/` and are listed in `manifest.json`. The worker's `env.fetch` hash-checks each one and refuses any `models/stt/` file the manifest does not list. `env.allowRemoteModels` is off. ORT runs from `models/stt/ort/ort-wasm-simd-threaded.jsep.{mjs,wasm}` (the build Transformers.js 4.3.2 pairs with, onnxruntime-web 1.31.0-dev.20260914); replace both when `@huggingface/transformers` is upgraded.
+
+`MicProcessor.worklet.ts` resamples to 16 kHz by area averaging and writes to a `SharedArrayBuffer` ring (`shell/audio/ring.ts`, 65536 samples, single writer and single reader). When the reader falls behind the newest samples are dropped. The worker polls the ring every 32 ms. Silero gets each 512-sample window with the 64 samples before it as context (v5 needs that). `Segmenter` starts speech at p >= 0.5, counts p < 0.35 as silence, ends after 600 ms of silence, keeps 160 ms before the first speech window, drops bursts under 160 ms and cuts a clip at 15 s. The finished clip goes to Moonshine and out of scope. Only `{ type: 'transcript', text }` leaves the worker. `disable()` posts `stop`, which drops a half-heard clip. `SttClient` (`cast/stt-client.ts`) calls `getUserMedia` on `enable()` only; the mic stream goes to the worklet and is not connected to the speakers. `routeToCore(core, ...)` sends each transcript to `GameCore.submitAsync`, the same entry as typed input.
+
+**Perf record, WASM, 2026-11-29:** headed Chromium on a 12-core Linux desktop, cross-origin isolated. Both models ready in about 3.4 s (files from local disk). A Kokoro-voiced "dial" (5 s clip with 1.5 s of lead-in, played in a loop by Chrome as the fake mic) was transcribed "Dial." on every pass, first at 6.6 s after page start (about 3 s after the model was ready), then every 5 s. No off-origin request (`scripts/stt-smoke.ts` blocks and fails on any).
+
 ---
 
 ## Module: `shell/`
