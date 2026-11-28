@@ -1,0 +1,112 @@
+import type { CaseGraph, FactKey, Fragment } from '../case/types.js';
+
+export class UnsolvableCaseError extends Error {
+  report?: SolverReport; // partial report, set by solve() so callers can inspect softLocks
+}
+
+export interface SolverReport {
+  passed: boolean;
+  gates: Array<{ id: string; solution: string; pass: boolean; path: string[] }>;
+  softLocks: string[]; // state ids with no outgoing transition
+  states: Array<{ id: string; transitions: string[] }>; // walked states and their outgoing moves
+  reachesEnding: boolean; // the final state can reach an ending
+  elapsed: number; // ms
+}
+
+// shortcut: fact sources are hardcoded here, not read from the graph; G2's `has-fragment`
+// is met by any unlock, so G2 is reachable right after G1 by design. Upgrade when
+// graphs carry their own fact producers (v2 generator).
+/** Facts the player can always produce by talking. */
+const ROOT_FACTS: FactKey[] = ['greeting'];
+/** Facts earned by unlocking fragments (F1 makes torch042 point at the site). */
+const FRAGMENT_FACTS: Record<string, FactKey[]> = { F1: ['site-pointer'] };
+
+const GROUP_RE = /\b(\d{3})\b/;
+
+function groupOf(f: Fragment): string | null {
+  return GROUP_RE.exec(f.value)?.[1] ?? null;
+}
+
+/** Reads the ordering rule from the clue printed in F1. */
+function assemble(graph: CaseGraph): string | null {
+  const f1 = graph.fragments.find((f) => f.id === 'F1');
+  if (!f1) return null;
+  const parts = graph.fragments.map((f) => ({ f, g: groupOf(f) }));
+  if (parts.some((p) => p.g === null)) return null;
+  let ordered = parts;
+  if (/back to front/i.test(f1.value)) ordered = [...parts].reverse();
+  else if (/alphabetical/i.test(f1.value))
+    ordered = [...parts].sort((a, b) => a.f.medium.localeCompare(b.f.medium));
+  else if (!/printed order/i.test(f1.value)) return null;
+  return ordered.map((p) => p.g).join('-');
+}
+
+export function solve(graph: CaseGraph): SolverReport {
+  const t0 = Date.now();
+  const facts = new Set<FactKey>(); // shown facts: none at start
+  const unlocked = new Set<string>();
+  const report: SolverReport = { passed: false, gates: [], softLocks: [], states: [], reachesEnding: false, elapsed: 0 };
+  const fail = (msg: string): never => {
+    report.elapsed = Date.now() - t0;
+    const err = new UnsolvableCaseError(msg);
+    err.report = report;
+    throw err;
+  };
+  const fragIds = new Set(graph.fragments.map((f) => f.id));
+
+  const available = (): FactKey[] => {
+    const out = new Set<FactKey>(ROOT_FACTS);
+    if (unlocked.size > 0) out.add('has-fragment');
+    for (const id of unlocked) for (const k of FRAGMENT_FACTS[id] ?? []) out.add(k);
+    return [...out];
+  };
+  const reachable = (g: CaseGraph['gates'][number]): boolean => {
+    const have = new Set(available());
+    return g.requiredFacts.every((k) => have.has(k));
+  };
+
+  // Step 4: nothing may be reachable with no facts at all.
+  for (const g of graph.gates) {
+    if (g.requiredFacts.length === 0) {
+      report.softLocks.push(`premature:${g.id}`);
+    }
+  }
+
+  let step = 0;
+  const path: string[] = [];
+  while (unlocked.size < graph.gates.length) {
+    const stateId = `S${step}`;
+    const next = graph.gates.filter((g) => !unlocked.has(g.unlocksFragment) && reachable(g));
+    // Gates reachable now must have all their facts available (step 4 by construction).
+    report.states.push({ id: stateId, transitions: next.map((g) => g.id) });
+    if (next.length === 0) {
+      report.softLocks.push(stateId);
+      fail(`soft-lock at ${stateId} (seed ${graph.seed})`);
+    }
+    const g = next[0]!; // BFS: take the first reachable gate per level
+    for (const k of available()) facts.add(k);
+    path.push(g.id);
+    // TODO(G-parser): submit g.solution to the base parser and assert it unlocks the gate.
+    // Until the parser exists, require a real, non-empty solution string.
+    const ok = fragIds.has(g.unlocksFragment) && g.solution.trim().length > 0;
+    report.gates.push({ id: g.id, solution: g.solution, pass: ok, path: [...path] });
+    if (!ok) fail(`gate ${g.id} has empty solution or unlocks a missing fragment`);
+    unlocked.add(g.unlocksFragment);
+    step++;
+  }
+
+  if (report.softLocks.length > 0) fail(`premature gates: ${report.softLocks.join(',')}`);
+  const code = assemble(graph);
+  // Final state: assembling the code lets the player dial, which leads to an ending.
+  const finalTransitions = code === graph.relayCode && graph.endings.length > 0 ? ['dial'] : [];
+  report.states.push({ id: `S${step}`, transitions: finalTransitions });
+  report.reachesEnding = finalTransitions.length > 0;
+  if (!report.reachesEnding) {
+    report.softLocks.push(`S${step}`);
+    fail(`final state cannot reach an ending (seed ${graph.seed})`);
+  }
+  report.passed = code !== null && code === graph.relayCode && report.gates.every((x) => x.pass);
+  if (!report.passed) fail(`relay code not assemblable (seed ${graph.seed})`);
+  report.elapsed = Date.now() - t0;
+  return report;
+}
