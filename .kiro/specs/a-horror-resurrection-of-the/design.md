@@ -675,7 +675,7 @@ Three steering files live in `.kiro/steering/`:
 - Beveled edges, inset panels, monospace body text, pixel-art iconography.
 - Motion budget: the case-file stamps (reading background → case start transition). Everywhere else: still.
 - Colour: the approved palette only.
-- Fonts: approved list only. `VT323` and `Fixedsys Excelsior` for labels; `Courier New` for body.
+- Fonts: approved list only. `VT323` and `Fixedsys Excelsior` for labels; `Courier New` for body. (`Fixedsys Excelsior` is currently a stand-in: the DotGothic16 woff2 is served under that family name.)
 
 ---
 

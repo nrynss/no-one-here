@@ -8,9 +8,8 @@
     ready?: boolean;
     /** Date.now() at Beat 1 start; the session clock shows once set */
     sessionStart?: number;
-    now?: number;
   }
-  let { progress = 0, model = '', ready = false, sessionStart, now = Date.now() }: Props = $props();
+  let { progress = 0, model = '', ready = false, sessionStart }: Props = $props();
 
   const CELLS = 20;
   let holding = $state(false);
@@ -25,6 +24,15 @@
       done = true;
     }, 1200);
     return () => clearTimeout(t);
+  });
+
+  // The session clock ticks here once the strip shows; the parent only passes the start time.
+  let now = $state(Date.now());
+  $effect(() => {
+    if (!done || sessionStart === undefined) return;
+    now = Date.now();
+    const t = setInterval(() => (now = Date.now()), 1000);
+    return () => clearInterval(t);
   });
 
   const pct = $derived(Math.round(Math.min(1, Math.max(0, ready ? 1 : progress)) * 100));
@@ -52,7 +60,8 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    height: 20px;
+    height: 28px;
+    flex: none;
     padding: 0 8px;
     box-sizing: border-box;
     background: var(--panel-bg);
