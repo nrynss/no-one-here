@@ -1,12 +1,12 @@
 import { seed as makePrng } from '../../prng.js';
-import { mutateEcho } from '../../../contracts/echo.js';
 
 // Echo-beat rules for Case WAKEFIELD (bible Part 5, beat 5; task 14.7).
 // The contact quotes the player's own line back with exactly one word wrong.
 // "Wrong" means swapped for a word of the same class, so the line still parses
-// ("check the fax" -> "check the ledger"), never for a random word.
+// ("check the fax" -> "check the ledger"). There is no generic fallback: when a line holds
+// no word that has a same-class partner, there is no echo (null) and the caller keeps its line.
 
-export type EchoClass = 'thing' | 'place' | 'time' | 'verb' | 'mood';
+export type EchoClass = 'thing' | 'place' | 'time' | 'verb' | 'mood' | 'person' | 'owner' | 'adv';
 
 // Words grouped by class. A swap never leaves its class.
 const CLASSES: Record<EchoClass, string[]> = {
@@ -15,12 +15,16 @@ const CLASSES: Record<EchoClass, string[]> = {
   time: ['tonight', 'yesterday', 'morning', 'midnight', 'today', 'later'],
   verb: ['opened', 'closed', 'left', 'heard', 'saw', 'found', 'missed', 'answered', 'read', 'called'],
   mood: ['open', 'quiet', 'alone', 'awake', 'late', 'dark'],
+  // Small closed sets: every member fits the same grammatical slot as the others.
+  person: ['she', 'he'],
+  owner: ['my', 'your'],
+  adv: ['always', 'never'],
 };
 
 // Fact-match weight: how close the word sits to what the case is about. The echo
 // picks the heaviest word in the line. Fragment media score highest (the ledger,
 // the fax, the site and the voicemail are the facts the parser listens for).
-const WEIGHT: Record<EchoClass, number> = { thing: 3, place: 2, time: 2, verb: 1, mood: 1 };
+const WEIGHT: Record<EchoClass, number> = { thing: 3, place: 2, time: 2, verb: 1, mood: 1, person: 1, owner: 1, adv: 1 };
 const HEAVY = new Set(['fax', 'ledger', 'site', 'voicemail', 'line']);
 
 interface Entry { cls: EchoClass; weight: number }
@@ -31,7 +35,7 @@ for (const cls of Object.keys(CLASSES) as EchoClass[]) {
 
 export interface EchoResult {
   text: string;
-  /** Index of the word that changed, or -1 when the core fallback was used. */
+  /** Index of the word that changed. */
   index: number;
   from: string;
   to: string;
@@ -47,35 +51,36 @@ function lexicalOf(token: string): { pre: string; core: string; post: string; en
   return entry ? { pre: m[1]!, core, post: m[3]!, entry } : null;
 }
 
-/** The player's last line of two or more words that holds a known word; else the last line of two words; else the last line. */
+/** True when the line holds a word that has an unused same-class partner. */
+function swappable(line: string): boolean {
+  const tokens = line.split(/\s+/);
+  const present = new Set(tokens.map((t) => t.toLowerCase().replace(/[^a-z']/g, '')));
+  return tokens.some((t) => {
+    const lex = lexicalOf(t);
+    return lex !== null && CLASSES[lex.entry.cls].some((w) => !present.has(w));
+  });
+}
+
+/** The player's last line of two or more words that can be echoed; else the last echoable line of any length; else undefined. */
 export function pickSubstantive(inputs: string[]): string | undefined {
-  const lines = inputs.map((l) => l.trim()).filter((l) => l.length > 0);
+  const lines = inputs.map((l) => l.trim()).filter((l) => l.length > 0 && swappable(l));
   const long = lines.filter((l) => l.split(/\s+/).length >= 2);
-  const known = long.filter((l) => l.split(/\s+/).some((t) => lexicalOf(t)));
-  return known[known.length - 1] ?? long[long.length - 1] ?? lines[lines.length - 1];
+  return long[long.length - 1] ?? lines[lines.length - 1];
 }
 
 /**
- * Swap exactly one word of the player's last substantive line. The heaviest known word goes
+ * Swap exactly one word of the player's last substantive line. The heaviest swappable word goes
  * (ties broken by the seed), replaced by another word of its class that is not already in the line.
- * When the line holds no known word, the core `mutateEcho` swap is used, so a line is always returned
- * and it always differs. Returns null only for empty input.
+ * Digit tokens are never touched. Returns null when no line can be echoed safely.
  */
 export function wakefieldEcho(inputs: string[], seed: number): EchoResult | null {
   const line = pickSubstantive(inputs);
   if (!line) return null;
   const tokens = line.split(/\s+/);
-  const found = tokens.map((t, i) => ({ i, lex: lexicalOf(t) })).filter((x) => x.lex !== null);
   const present = new Set(tokens.map((t) => t.toLowerCase().replace(/[^a-z']/g, '')));
-  // A line that already holds every word of a class leaves no swap, so it falls back too.
-  const free = (x: (typeof found)[number]) => CLASSES[x.lex!.entry.cls].some((w) => !present.has(w));
-  if (found.filter(free).length === 0) {
-    const text = mutateEcho(line, seed);
-    const out = text.split(/\s+/);
-    const index = out.findIndex((w, i) => w !== tokens[i]);
-    return { text, index, from: tokens[index] ?? '', to: out[index] ?? '' };
-  }
-  const usable = found.filter(free);
+  const usable = tokens
+    .map((t, i) => ({ i, lex: lexicalOf(t) }))
+    .filter((x) => x.lex !== null && CLASSES[x.lex.entry.cls].some((w) => !present.has(w)));
   const top = Math.max(...usable.map((x) => x.lex!.entry.weight));
   const heaviest = usable.filter((x) => x.lex!.entry.weight === top);
   const r = makePrng(seed * 31 + tokens.length);

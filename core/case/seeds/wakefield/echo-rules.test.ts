@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { ECHO_CLASSES, isSensibleSwap, pickSubstantive, wakefieldEcho } from './echo-rules.js';
 
@@ -8,9 +9,6 @@ const LINES = [
   'did you hear the voicemail tonight',
   'Call the line again',
   'torch042 is the ledger real',
-  'hello there',
-  'hi',
-  'i dialled 086 971 314',
 ];
 const SEEDS = Array.from({ length: 40 }, (_, i) => i);
 
@@ -28,9 +26,8 @@ describe('wakefieldEcho', () => {
   });
 
   it('is sensible: stays in the word class and keeps punctuation (words in the lexicon)', () => {
-    for (const line of LINES.filter((l) => !['hello there', 'hi', 'i dialled 086 971 314'].includes(l))) for (const s of SEEDS) {
+    for (const line of LINES) for (const s of SEEDS) {
       const out = wakefieldEcho([line], s)!;
-      if (out.index === -1) continue;
       expect(isSensibleSwap(line, out.text)).toBe(true);
     }
   });
@@ -74,10 +71,56 @@ describe('wakefieldEcho', () => {
     expect(pickSubstantive(['check the fax', 'ok'])).toBe('check the fax');
   });
 
-  it('falls back to the core swap for a line with no known word, still one word', () => {
-    const out = wakefieldEcho(['hello there'], 3)!;
-    expect(out.index).toBeGreaterThanOrEqual(0);
-    expect(out.text.split(' ').filter((w, i) => w !== ['hello', 'there'][i])).toHaveLength(1);
+  it('has no generic fallback: lines with no swappable word give null, never a nonsense swap', () => {
+    for (const line of ['who are me', 'i dont know', 'dial 086', 'hi', '086 971 314', 'hello there', '1 2 3', '...', 'no one is here']) {
+      for (const s of SEEDS) expect(wakefieldEcho([line], s), line).toBeNull();
+    }
+  });
+
+  it('digit and relay-group lines are never changed, alone or mixed', () => {
+    for (const s of SEEDS) {
+      expect(wakefieldEcho(['086 971 314'], s)).toBeNull();
+      expect(wakefieldEcho(['086-971-314'], s)).toBeNull();
+      const out = wakefieldEcho(['086 971 314 the fax'], s)!;
+      expect(out.text.split(' ').slice(0, 3)).toEqual(['086', '971', '314']);
+    }
+  });
+
+  it('a one-word line is swapped only for a same-class word, else null', () => {
+    for (const s of SEEDS) {
+      expect(wakefieldEcho(['hi'], s)).toBeNull();
+      const out = wakefieldEcho(['fax'], s)!;
+      expect(isSensibleSwap('fax', out.text)).toBe(true);
+    }
+  });
+
+  it('skips a later unusable line and echoes the last usable one', () => {
+    expect(wakefieldEcho(['check the fax', 'who are you', '086'], 1)!.from).toBe('fax');
+  });
+
+  it('closed-set words swap inside their set (pronoun, owner, adverb)', () => {
+    expect(wakefieldEcho(['she never answers'], 0)).not.toBeNull();
+    for (const s of SEEDS) {
+      const out = wakefieldEcho(['my phone is quiet'], s)!;
+      expect(isSensibleSwap('my phone is quiet', out.text)).toBe(true);
+    }
+  });
+
+  it('property: for any input the result is null or exactly one same-class word different, digits untouched', () => {
+    const alphabet = ['fax', 'Fax,', 'the', 'who', 'are', 'you', '086', '971', '314', 'hi', 'she', 'my', 'window', 'left', '!', '...', "don't", 'tonight', '', ' '];
+    fc.assert(
+      fc.property(fc.array(fc.array(fc.constantFrom(...alphabet), { maxLength: 7 }).map((w) => w.join(' ')), { maxLength: 4 }), fc.integer({ min: 0, max: 1000 }), (inputs, seed) => {
+        const out = wakefieldEcho(inputs, seed);
+        if (out === null) return true;
+        const candidates = inputs.map((l) => l.trim()).filter((l) => l.length > 0 && l.split(/\s+/)[out.index] === out.from);
+        if (candidates.length === 0) return false;
+        const line = candidates.find((l) => l.split(/\s+/).length === out.text.split(/\s+/).length && l.split(/\s+/).filter((w, k) => w !== out.text.split(/\s+/)[k]).length === 1) ?? candidates[0]!;
+        const a = line.split(/\s+/);
+        const b = out.text.split(/\s+/);
+        return b.length === a.length && b.filter((w, i) => w !== a[i]).length === 1 && isSensibleSwap(line, out.text) && !/\d/.test(out.to);
+      }),
+      { numRuns: 500 },
+    );
   });
 
   it('returns null for empty input', () => {
