@@ -85,6 +85,12 @@ describe('save and endings', () => {
     expect(localStorage.getItem(CLOSED_KEY)).toBe('{"seed":0}');
     expect(f).not.toHaveBeenCalled();
   });
+  it('a storage failure does not stop the close or the cloud delete', async () => {
+    const bad = { getItem: () => null, setItem: () => { throw new Error('quota'); }, removeItem: () => { throw new Error('blocked'); } };
+    const f = vi.fn(async () => new Response(null, { status: 204 }));
+    await expect(closeCase(1, { store: bad, account: true, fetchFn: f as never })).resolves.toBeUndefined();
+    expect(f).toHaveBeenCalled();
+  });
   it('an account player also gets DELETE /save', async () => {
     const st = mem();
     const f = vi.fn(async () => new Response(null, { status: 204 }));

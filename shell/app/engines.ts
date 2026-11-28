@@ -32,5 +32,5 @@ export const createEngines: EngineFactory = (denylist, onTranscript) => {
     { workletUrl, getUserMedia: (c) => navigator.mediaDevices.getUserMedia(c), createContext: () => new AudioContext() },
     onTranscript,
   );
-  return { cast, tts, stt, dispose: () => { cast.dispose(); tts.dispose(); stt.dispose(); } };
+  return { cast, tts, stt, dispose: () => { cast.dispose(); tts.dispose(); stt.dispose(); line?.close(); } };
 };

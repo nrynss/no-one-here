@@ -72,8 +72,18 @@ export function persist(state: SaveState, now = new Date()): boolean {
  */
 export async function closeCase(seed: number, opts: { store?: Store; account?: boolean; fetchFn?: typeof fetch } = {}): Promise<void> {
   const store = opts.store ?? localStorage;
-  store.removeItem(SAVE_KEY);
-  store.setItem(CLOSED_KEY, JSON.stringify({ seed }));
+  // Each step is tried on its own: a storage failure must not skip the others or trap the ending.
+  // The marker is written first, so a failed delete still reopens as Long Night.
+  try {
+    store.setItem(CLOSED_KEY, JSON.stringify({ seed }));
+  } catch {
+    // shortcut: with no marker, a reopen starts a new case; the save is still deleted below
+  }
+  try {
+    store.removeItem(SAVE_KEY);
+  } catch {
+    // blocked storage: nothing more can be done locally
+  }
   if (opts.account) {
     try {
       await (opts.fetchFn ?? fetch)('/save', { method: 'DELETE', credentials: 'same-origin' });
