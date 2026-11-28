@@ -48,7 +48,11 @@
   async function defaultFetch(assetPath: string): Promise<string> {
     const res = await fetch(assetPath, { credentials: 'omit', redirect: 'error' });
     if (!res.ok) throw new Error(String(res.status));
-    return res.text();
+    // A missing file can come back as the app shell with status 200 (SPA fallback): treat that as not found.
+    if (!/^text\/html\b/i.test(res.headers.get('content-type') ?? '')) throw new Error('not html');
+    const text = await res.text();
+    if (text.includes('<div id="app">')) throw new Error('app shell');
+    return text;
   }
 
   let history = $state<NavHistory>(emptyHistory);
