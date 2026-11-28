@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "coverage": "vitest run --coverage",
-    "solve": "tsx scripts/solve.ts"
+    "solve": "tsx scripts/solve.ts",
+    "geo": "tsx scripts/build-geo.ts"
   },
   "keywords": [],
   "author": "",
@@ -42,6 +43,7 @@
     "wrangler": "^4.168.0"
   },
   "dependencies": {
+    "natural": "^8.2.6",
     "zod": "^4.6.7"
   }
 }
