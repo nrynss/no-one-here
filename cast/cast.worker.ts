@@ -79,11 +79,12 @@ async function loadD1(manifest: Manifest): Promise<D1Run> {
   if (!graph || !data) throw new Error('manifest has no d1 model');
   const graphBuf = await fetchVerified(`${base}${graph.path}`, graph.sha256, graph.id);
   const dataBuf = await fetchVerified(`${base}${data.path}`, data.sha256, data.id);
+  // Tokenizer first: if it fails, no session exists yet to leak.
+  const tokenizer = await loadTokenizer('models/d1');
   const session = await ort.InferenceSession.create(new Uint8Array(graphBuf), {
     executionProviders: ['webgpu'],
     externalData: [{ path: data.externalName ?? data.path, data: new Uint8Array(dataBuf) }],
   });
-  const tokenizer = await loadTokenizer('models/d1');
   const tok = {
     encode: (t: string) => Array.from(tokenizer.encode(t, { add_special_tokens: false }) as number[]),
     tokenId: (t: string) => {

@@ -27,11 +27,14 @@ function groupOf(f: Fragment): string | null {
   return GROUP_RE.exec(f.value)?.[1] ?? null;
 }
 
-/** Reads the ordering rule from the clue printed in F1. */
-function assemble(graph: CaseGraph): string | null {
-  const f1 = graph.fragments.find((f) => f.id === 'F1');
+/** Reads the ordering rule from the clue printed in F1. Uses only fragments the walk unlocked,
+ *  and needs every fragment of the case: a locked fragment cannot supply a group. */
+function assemble(graph: CaseGraph, unlocked: ReadonlySet<string>): string | null {
+  const open = graph.fragments.filter((f) => unlocked.has(f.id));
+  if (open.length !== graph.fragments.length) return null;
+  const f1 = open.find((f) => f.id === 'F1');
   if (!f1) return null;
-  const parts = graph.fragments.map((f) => ({ f, g: groupOf(f) }));
+  const parts = open.map((f) => ({ f, g: groupOf(f) }));
   if (parts.some((p) => p.g === null)) return null;
   let ordered = parts;
   if (/back to front/i.test(f1.value)) ordered = [...parts].reverse();
@@ -96,7 +99,7 @@ export function solve(graph: CaseGraph): SolverReport {
   }
 
   if (report.softLocks.length > 0) fail(`premature gates: ${report.softLocks.join(',')}`);
-  const code = assemble(graph);
+  const code = assemble(graph, unlocked);
   // Final state: assembling the code lets the player dial, which leads to an ending.
   const finalTransitions = code === graph.relayCode && graph.endings.length > 0 ? ['dial'] : [];
   report.states.push({ id: `S${step}`, transitions: finalTransitions });

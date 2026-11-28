@@ -144,3 +144,20 @@ describe('property: filtered streams are clean', () => {
     );
   });
 });
+
+describe('CodeRabbit follow-ups (PR #4)', () => {
+  it('rewrites an email whose local part has !, keeping the local part', () => {
+    expect(filterToken('alice!@a.io', [])).toBe('alice!@thehum.invalid');
+  });
+  it('rewrites a URL whose userinfo looks like our host but whose hostname is external', () => {
+    expect(filterToken('http://archive.thehum.invalid:@a.io/', [])).toBe('http://archive.thehum.invalid/');
+    expect(filterToken('http://archive.thehum.invalid@a.io/x', [])).not.toContain('a.io');
+  });
+  it('keeps URLs whose hostname is already ours, and a sentence period after a bare host', () => {
+    expect(rewriteUrls('http://archive.thehum.invalid:80/x')).toBe('http://archive.thehum.invalid:80/x');
+    expect(rewriteUrls('See www.foo.org.')).toBe('See http://archive.thehum.invalid.');
+  });
+  it('redacts a denylist entry that contains a symbol separator', () => {
+    expect(replaceDenylist('meet A+B today', ['A+B'])).toBe('meet [REDACTED] today');
+  });
+});

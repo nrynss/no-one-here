@@ -315,6 +315,27 @@ describe('CastClient', () => {
     c.dispose();
     await expect(p).rejects.toThrow('disposed');
   });
+  it('dispose rejects classify and generate calls still waiting for ready', async () => {
+    const f = fakeWorker(() => {});
+    const c = new CastClient(f.w);
+    const contract = { factKey: 'greeting', keywords: ['hi'], phrases: [], phoneticCodes: [] };
+    const a = c.classify('hi', 'greeting', contract);
+    const b = (async () => { for await (const t of c.generate(opts)) void t; })();
+    c.dispose();
+    await expect(a).rejects.toThrow('disposed');
+    await expect(b).rejects.toThrow('disposed');
+    expect(f.sent.some((r) => r.type === 'classify' || r.type === 'generate')).toBe(false);
+  });
+  it('a call made after ready resolved but before dispose does not send', async () => {
+    const f = fakeWorker(() => {});
+    const c = new CastClient(f.w);
+    const contract = { factKey: 'greeting', keywords: ['hi'], phrases: [], phoneticCodes: [] };
+    f.w.onmessage?.({ data: { type: 'ready' } });
+    const a = c.classify('hi', 'greeting', contract);
+    c.dispose();
+    await expect(a).rejects.toThrow('disposed');
+    expect(f.sent.some((r) => r.type === 'classify')).toBe(false);
+  });
   it('dispose posts dispose and terminates', () => {
     const f = fakeWorker(() => {});
     new CastClient(f.w).dispose();

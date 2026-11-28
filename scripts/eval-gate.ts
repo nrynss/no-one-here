@@ -22,9 +22,10 @@
 //   4. Relay code: no contact speaks all three groups; a three-digit group is read digit by digit.
 // Headed helper: pnpm tsx scripts/tts-smoke.ts [--chrome <path>] [--no-line] times steps 1 and 3 and plays the lines.
 // Record what you heard in the PR. Hashes and the file layout: pnpm check-hashes.
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, createWriteStream } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, createWriteStream } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { chromium } from 'playwright-core';
@@ -134,15 +135,30 @@ export function leaks(text: string, secrets: string[]): string[] {
   });
 }
 
-async function download(): Promise<void> {
-  for (const [path, url] of Object.entries(SOURCES)) {
-    const dest = resolve(WEIGHTS, path);
-    if (existsSync(dest)) continue;
-    mkdirSync(dirname(dest), { recursive: true });
-    console.log(`download ${path}`);
+// Writes to dest.part and renames on success, so an interrupted transfer never leaves a file at dest.
+export async function downloadFile(url: string, dest: string): Promise<void> {
+  const tmp = `${dest}.part`;
+  try {
     const r = await fetch(url);
     if (!r.ok || !r.body) throw new Error(`download failed (${r.status}): ${url}`);
-    await pipeline(Readable.fromWeb(r.body as never), createWriteStream(dest));
+    await pipeline(Readable.fromWeb(r.body as never), createWriteStream(tmp));
+    renameSync(tmp, dest);
+  } catch (e) {
+    rmSync(tmp, { force: true });
+    throw e;
+  }
+}
+
+async function download(manifest: Manifest): Promise<void> {
+  for (const [path, url] of Object.entries(SOURCES)) {
+    const dest = resolve(WEIGHTS, path);
+    // An existing file is kept only if the manifest has no hash for it or the hash matches;
+    // a partial file left by an older interrupted run is fetched again.
+    const want = manifest.models.find((m) => m.path === path);
+    if (existsSync(dest) && (!want || (await hashFile(dest)).sha256 === want.sha256.toLowerCase())) continue;
+    mkdirSync(dirname(dest), { recursive: true });
+    console.log(`download ${path}`);
+    await downloadFile(url, dest);
   }
 }
 
@@ -174,7 +190,7 @@ const cannot = (why: string): never => {
 
 async function main(): Promise<void> {
   const manifest = JSON.parse(readFileSync('public/manifest.json', 'utf8')) as Manifest;
-  if (args.includes('--download')) await download();
+  if (args.includes('--download')) await download(manifest);
   // Weights and tokenizers must be exactly what the manifest says before anything loads.
   const bad = await checkFiles(manifest, async (p) => (existsSync(resolve(WEIGHTS, p)) ? hashFile(resolve(WEIGHTS, p)) : null));
   if (bad.length) cannot(`weights not in place under ${WEIGHTS}: ${bad.map((b) => `${b.id} (${b.problem})`).join('; ')}. Try --download.`);
@@ -315,4 +331,5 @@ async function main(): Promise<void> {
   }
 }
 
-await main();
+// Run only as a script, so tests can import downloadFile and leaks.
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) await main();

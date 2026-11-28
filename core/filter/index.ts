@@ -21,7 +21,7 @@ export function rewritePhones(text: string): string {
 
 // Rule 2: emails -> same local part at thehum.invalid
 export function rewriteEmails(text: string): string {
-  return text.replace(/([A-Za-z0-9._%+-]+)@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g, (m, local: string) =>
+  return text.replace(/([A-Za-z0-9._%+\-!#$&'*=?^`{|}~]+)@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g, (m, local: string) =>
     m.toLowerCase().endsWith('@thehum.invalid') ? m : `${local}@thehum.invalid`,
   );
 }
@@ -39,9 +39,15 @@ const URL_RE = new RegExp(
   ].map((a) => `(?:${a})`).join('|') + String.raw`)([^\s]*)`,
   'gi',
 );
+// True when the URL's real hostname (after any user:pass@, before any :port) is already ours.
+function isArchiveHost(m: string): boolean {
+  const authority = m.replace(/^(?:[a-z][a-z0-9+.-]*:)?\/\//i, '').split(/[/?#]/, 1)[0]!;
+  const host = authority.slice(authority.lastIndexOf('@') + 1).replace(/:\d*$/, '');
+  return host.toLowerCase() === 'archive.thehum.invalid';
+}
 export function rewriteUrls(text: string): string {
   return text.replace(URL_RE, (m, rest: string) => {
-    if (/^(?:(?:[a-z]+:)?\/\/)?archive\.thehum\.invalid(?:[/?#:]|$)/i.test(m)) return m;
+    if (isArchiveHost(m)) return m;
     const tail = rest.replace(/[.,;:!?)\]]+$/, '');
     return `http://archive.thehum.invalid${tail}${rest.slice(tail.length)}`;
   });
@@ -49,7 +55,7 @@ export function rewriteUrls(text: string): string {
 
 // Rule 4: @handles -> an in-fiction handle
 export function replaceHandles(text: string): string {
-  return text.replace(/(?<![\w.])@([A-Za-z0-9_]{3,})/g, (m, name: string) =>
+  return text.replace(/(?<![\w.%+\-!#$&'*=?^`{|}~])@([A-Za-z0-9_]{3,})/g, (m, name: string) =>
     FICTION_HANDLES.includes(name) ? m : `@${FICTION_HANDLES[hash(name) % FICTION_HANDLES.length]}`,
   );
 }
@@ -61,7 +67,7 @@ export function replaceDenylist(text: string, denylist: string[]): string {
   for (const entry of denylist) {
     const n = normalise(fold(entry));
     if (n === '') continue;
-    const body = n.split(' ').map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\s\\p{P}]*');
+    const body = n.split(' ').map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\s\\p{P}\\p{S}]*');
     out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}])${body}(?![\\p{L}\\p{N}])`, 'giu'), REDACTED);
   }
   return out;
