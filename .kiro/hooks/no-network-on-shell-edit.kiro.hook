@@ -1,0 +1,7 @@
+{
+  "name": "no-network-on-shell-edit",
+  "version": "1.0.0",
+  "description": "Run the shell tests and the off-origin guard tests when shell/ is saved",
+  "when": { "type": "fileEdited", "patterns": ["shell/**/*"] },
+  "then": { "type": "runCommand", "command": "pnpm test shell/ scripts/off-origin.test.ts" }
+}
