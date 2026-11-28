@@ -25,7 +25,7 @@ The window has a **title bar** (24 px): "THE HUM — CLIENT v2.4.1" left-aligned
 
 A **menu bar** (20 px) sits below the title bar: FILE · CONNECT · ARCHIVE · HELP — all in-fiction, all producing period-accurate dropdown menus with grayed-out items. HELP opens a small in-client modal with period-accurate keyboard shortcuts (via Chaaya Shortcuts).
 
-Below the menu bar is the **panel area** (636 px tall) and below that a **status strip** (20 px).
+Below the menu bar is the **panel area** (608 px tall) and below that a **status strip** (28 px; see §8). 24 + 20 + 608 + 28 = 680.
 
 ### 1.2 Panel layout
 
@@ -51,15 +51,15 @@ The panel area is divided into a fixed three-column grid with a draggable divide
 └──────────────────────────────────────────────────────────────────┘
 ```
 
-- **CommsPane** spans the full left-column height (636 px).
-- **InboxPane** occupies the top half of the centre column (318 px; draggable divider between Inbox and Archive).
-- **ArchivePane** occupies the bottom half of the centre column (318 px).
-- **DialerPane** spans the full right-column height (636 px).
+- **CommsPane** spans the full left-column height (608 px).
+- **InboxPane** occupies the top half of the centre column (304 px; draggable divider between Inbox and Archive).
+- **ArchivePane** occupies the bottom half of the centre column (304 px).
+- **DialerPane** spans the full right-column height (608 px).
 - The left-column divider is draggable between 240 px and 400 px. Its position is saved in `localStorage` and restored on load.
-- The InboxPane/ArchivePane divider is draggable between 160 px and 476 px.
+- The InboxPane/ArchivePane divider is draggable between 160 px and 448 px.
 - Dividers are 4 px wide, styled as a beveled inset groove, cursor `col-resize` / `row-resize`.
 
-**InstallerPane** is a full-window overlay (1 024 × 636 px, covering the panel area) that sits above the panel layout in z-order. It is removed from the DOM once the installer completes — not hidden.
+**InstallerPane** is a full-window overlay (1 024 × 608 px, covering the panel area) that sits above the panel layout in z-order. It is removed from the DOM once the installer completes — not hidden.
 
 ### 1.3 Panel chrome
 

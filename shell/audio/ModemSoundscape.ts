@@ -107,10 +107,35 @@ export class ModemSoundscape {
   }
 }
 
-/** Short low tone for a failed check (installer step 4). */
-export function errorTone(make: () => Ctx = () => new AudioContext()): void {
+let shared: Ctx | undefined;
+
+/** Create or resume the one shared AudioContext. Call it from a user gesture. */
+export function unlockAudio(make: () => Ctx = () => new AudioContext()): Ctx | undefined {
   try {
-    const ctx = make();
+    if (!shared || shared.state === 'closed') shared = make();
+    void shared.resume?.();
+    return shared;
+  } catch {
+    return undefined; // no audio available
+  }
+}
+
+/** Close the shared context (page hide, tests). A later unlockAudio makes a new one. */
+export function closeAudio(): void {
+  const ctx = shared;
+  shared = undefined;
+  void ctx?.close?.();
+}
+
+/**
+ * Short low tone for a failed check (installer step 4).
+ * shortcut: before the first user gesture the shared context may be suspended, so the
+ * tone can be silent; once the player presses a key or clicks, later tones sound.
+ */
+export function errorTone(make?: () => Ctx): void {
+  const ctx = unlockAudio(make);
+  if (!ctx) return;
+  try {
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
     osc.frequency.value = 120;
@@ -118,7 +143,7 @@ export function errorTone(make: () => Ctx = () => new AudioContext()): void {
     osc.connect(g).connect(ctx.destination);
     osc.start();
     osc.stop(ctx.currentTime + 0.2);
-    osc.onended = () => void ctx.close?.();
+    osc.onended = () => g.disconnect();
   } catch {
     /* no audio available */
   }

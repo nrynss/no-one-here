@@ -2,7 +2,7 @@
  * eslint-plugin-thehum
  * Enforces No One Here house rules:
  *   - no CSS framework imports
- *   - only approved fonts (VT323, Fixedsys Excelsior) in .svelte files
+ *   - only approved fonts in the <style> blocks of .svelte files
  */
 
 const BANNED_CSS_FRAMEWORKS = [
@@ -43,27 +43,48 @@ const noCssFrameworks = {
   },
 };
 
+// Generic keywords are allowed beside the named fonts.
+const GENERIC_FAMILIES = ['monospace', 'sans-serif', 'serif', 'inherit', 'initial', 'unset'];
+const ALLOWED_FAMILIES = new Set(
+  [...APPROVED_FONTS, 'Courier New', 'Courier', 'Arial', 'Tahoma', 'Verdana', ...GENERIC_FAMILIES].map((f) => f.toLowerCase()),
+);
+// `font:` shorthand puts the family list after the size (and optional /line-height).
+const SIZE_PREFIX = /^.*?\b\d*\.?\d+(?:px|em|rem|pt|%)(?:\/\S+)?\s+/;
+
+/**
+ * Returns the family names that are not approved in one <style> block's text.
+ * shortcut: regex over the raw CSS, not a CSS parser. It does not see var(--x) values,
+ * comments containing "font:", or fonts set from JS or in theme.css / index.html.
+ */
+export function unapprovedFamilies(css) {
+  const bad = [];
+  for (const m of css.matchAll(/(?<![\w-])(font-family|font)\s*:\s*([^;}]+)/g)) {
+    let value = m[2].trim();
+    if (m[1] === 'font') value = value.replace(SIZE_PREFIX, '');
+    for (const raw of value.split(',')) {
+      const name = raw.trim().replace(/^['"]|['"]$/g, '');
+      if (name && !name.startsWith('var(') && !ALLOWED_FAMILIES.has(name.toLowerCase())) bad.push(name);
+    }
+  }
+  return bad;
+}
+
 /** @type {import('eslint').Rule.RuleModule} */
 const approvedFontsOnly = {
   meta: {
-    type: 'suggestion',
+    type: 'problem',
     docs: {
-      description: 'Enforce only approved fonts in .svelte files',
+      description: 'Enforce the approved font list in <style> blocks of .svelte files',
     },
     schema: [],
   },
   create(context) {
-    const filename = context.filename ?? context.getFilename?.() ?? '';
-    if (!filename.endsWith('.svelte')) return {};
     return {
-      Literal(node) {
-        const val = String(node.value);
-        // Only check string literals that look like font-family values
-        const looksLikeFont = APPROVED_FONTS.some((f) => val.includes(f));
-        if (!looksLikeFont && val.match(/[A-Z][a-z]+ [A-Z][a-z]+/)) {
+      SvelteStyleElement(node) {
+        for (const name of unapprovedFamilies(context.sourceCode.getText(node))) {
           context.report({
             node,
-            message: `Font '${val}' is not in the approved list: ${APPROVED_FONTS.join(', ')}.`,
+            message: `Font '${name}' is not in the approved list (design.md): ${[...ALLOWED_FAMILIES].join(', ')}.`,
           });
         }
       },

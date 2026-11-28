@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { flushSync, mount, tick, unmount } from 'svelte';
 import InstallerPane from './panels/InstallerPane.svelte';
 import StatusBar from './StatusBar.svelte';
 import App from './App.svelte';
 import { detectOs, modemLabel, padLine, verifyExchange } from './panels/installer-steps.js';
-import { HANDSHAKE, ModemSoundscape } from './audio/ModemSoundscape.js';
+import { HANDSHAKE, HANDSHAKE_SECONDS, ModemSoundscape, closeAudio, errorTone } from './audio/ModemSoundscape.js';
 
 describe('installer steps', () => {
   it('maps user agents and connection types to fiction', () => {
@@ -68,6 +69,24 @@ describe('StatusBar', () => {
     unmount(r);
     vi.useRealTimers();
   });
+
+  it('ticks the session clock by itself', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(100_000);
+    document.body.innerHTML = '';
+    const r = mount(StatusBar, { target: document.body, props: { ready: true, sessionStart: 100_000 } });
+    await vi.advanceTimersByTimeAsync(1300);
+    expect(document.body.textContent).toMatch(/SESSION: 00:00:0[0-1]/);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(document.body.textContent).toMatch(/SESSION: 00:00:0[5-7]/);
+    unmount(r);
+    vi.useRealTimers();
+  });
+
+  it('is 28 px tall (shell-ux §8)', () => {
+    // jsdom does not apply component CSS, so check the stylesheet source.
+    expect(readFileSync('shell/StatusBar.svelte', 'utf8')).toMatch(/\.status\s*\{[^}]*height: 28px/);
+  });
 });
 
 describe('App frame', () => {
@@ -81,14 +100,76 @@ describe('App frame', () => {
   });
 });
 
+function fakeCtx() {
+  const stops: ReturnType<typeof vi.fn>[] = [];
+  const node = () => ({ type: '', frequency: { setValueAtTime() {}, linearRampToValueAtTime() {}, value: 0 }, gain: { setValueAtTime() {}, value: 0 }, connect: (n: unknown) => n, disconnect: vi.fn(), start: vi.fn(), stop: vi.fn() });
+  const made: ReturnType<typeof node>[] = [];
+  const track = () => {
+    const n = node();
+    made.push(n);
+    stops.push(n.stop);
+    return n;
+  };
+  const ctx = {
+    state: 'suspended',
+    currentTime: 0,
+    sampleRate: 8000,
+    destination: {},
+    resume: vi.fn(),
+    close: vi.fn(),
+    createOscillator: vi.fn(track),
+    createGain: vi.fn(track),
+    createBuffer: () => ({ getChannelData: () => new Float32Array(16000) }),
+    createBufferSource: vi.fn(track),
+    createBiquadFilter: () => ({ frequency: {}, connect: (n: unknown) => n }),
+  };
+  return { ctx, made };
+}
+
 describe('ModemSoundscape', () => {
-  it('schedules the handshake, then stops cleanly', () => {
-    const osc = () => ({ type: '', frequency: { setValueAtTime() {}, linearRampToValueAtTime() {}, value: 0 }, connect: (n: unknown) => n, start() {}, stop() {} });
-    const gain = () => ({ gain: { setValueAtTime() {}, value: 0 }, connect: (n: unknown) => n, disconnect() {} });
-    const ctx = { currentTime: 0, sampleRate: 8000, destination: {}, resume() {}, createOscillator: vi.fn(osc), createGain: gain, createBuffer: () => ({ getChannelData: () => new Float32Array(16000) }), createBufferSource: () => ({ connect: (n: unknown) => n, start() {}, stop() {} }), createBiquadFilter: () => ({ frequency: {}, connect: (n: unknown) => n }) };
+  it('starts the hiss after the handshake, and stop() stops, disconnects and clears the timer', () => {
+    vi.useFakeTimers();
+    const { ctx, made } = fakeCtx();
     const m = new ModemSoundscape(() => ctx as never);
     m.play();
     expect(ctx.createOscillator).toHaveBeenCalledTimes(HANDSHAKE.length);
+    expect(ctx.createBufferSource).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(HANDSHAKE_SECONDS * 1000 + 100);
+    expect(ctx.createBufferSource).toHaveBeenCalledTimes(1);
+    const hiss = ctx.createBufferSource.mock.results[0]!.value;
+    expect(hiss.start).toHaveBeenCalled();
+    const master = made[0]!; // first node made is the master gain
     m.stop();
+    expect(hiss.stop).toHaveBeenCalled();
+    expect(master.disconnect).toHaveBeenCalled();
+    for (const r of ctx.createOscillator.mock.results) expect(r.value.stop).toHaveBeenCalled();
+    m.stop(); // safe twice
+    vi.useRealTimers();
+  });
+
+  it('stop() before the hiss clears the timer so the hiss never starts', () => {
+    vi.useFakeTimers();
+    const { ctx } = fakeCtx();
+    const m = new ModemSoundscape(() => ctx as never);
+    m.play();
+    m.stop();
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(10_000);
+    expect(ctx.createBufferSource).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+});
+
+describe('errorTone', () => {
+  it('reuses one resumed context across tones and closes it on closeAudio', () => {
+    const { ctx } = fakeCtx();
+    const make = vi.fn(() => ctx as never);
+    errorTone(make);
+    errorTone(make);
+    expect(make).toHaveBeenCalledTimes(1);
+    expect(ctx.resume).toHaveBeenCalled();
+    expect(ctx.createOscillator).toHaveBeenCalledTimes(2);
+    closeAudio();
+    expect(ctx.close).toHaveBeenCalledTimes(1);
   });
 });

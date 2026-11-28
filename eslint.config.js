@@ -1,15 +1,17 @@
 import svelteParser from 'svelte-eslint-parser';
 import theHumPlugin from './eslint-plugin-thehum/index.js';
+import * as tsParser from './eslint-plugin-thehum/ts-parser.js';
 
 export default [
   {
-    // TS files are type-checked by tsc; exclude them from ESLint
-    // (typescript-eslint does not yet support TypeScript 7).
-    // .svelte files are excluded too: no Svelte parser is installed, so ESLint cannot read them.
-    // shortcut: thehum rules do not run on .svelte; add svelte-eslint-parser to lint them.
-    ignores: ['node_modules/**', 'dist/**', '.wrangler/**', 'coverage/**', '**/*.ts', '**/*.svelte'],
+    // .ts files are type-checked by tsc, not ESLint (typescript-eslint does not support TypeScript 7).
+    ignores: ['node_modules/**', 'dist/**', '.wrangler/**', 'coverage/**', '**/*.ts'],
   },
-  { files: ['**/*.svelte'], languageOptions: { parser: svelteParser } },
+  {
+    // <script lang="ts"> is parsed by our own acorn-based parser, not typescript-eslint.
+    files: ['**/*.svelte'],
+    languageOptions: { parser: svelteParser, parserOptions: { parser: tsParser } },
+  },
   {
     files: ['**/*.js', '**/*.svelte'],
     plugins: {
@@ -17,7 +19,7 @@ export default [
     },
     rules: {
       'thehum/no-css-frameworks': 'error',
-      'thehum/approved-fonts-only': 'warn',
+      'thehum/approved-fonts-only': 'error',
     },
   },
 ];
