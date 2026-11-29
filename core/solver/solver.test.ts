@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { generate } from '../case/generator.js';
 import { solve, UnsolvableCaseError } from './index.js';
+import { solveWithLadder } from './ladder.js';
 
 describe('solver', () => {
   it('passes seeds 0-99', () => {
@@ -52,5 +53,11 @@ describe('solver', () => {
     const gate = g.gates.find((x) => x.unlocksFragment === 'F3')!;
     g.gates = g.gates.filter((x) => x !== gate);
     expect(() => solve(g)).toThrow(UnsolvableCaseError);
+  });
+});
+
+describe('nudge ladder (rule 8)', () => {
+  it('every seed 0..99 opens all fragments from text no contract matches, in 5 turns (1 + 1 + 3)', () => {
+    for (let s = 0; s < 100; s++) expect(solveWithLadder(generate(s)).turns).toBeLessThanOrEqual(5);
   });
 });
