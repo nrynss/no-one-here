@@ -10,7 +10,7 @@ import { TurnLock } from './turn-lock.js';
 import { closeLine, dialerHint, mediumLine, nudge } from './nudges.js';
 import { pick } from './interrupts.js';
 
-function rig(script: string[][], opts: { cast?: CastEngine; fallbackMs?: number; stallMs?: number; lock?: TurnLock; speakEnds?: () => Promise<void> } = {}) {
+function rig(script: string[][], opts: { cast?: CastEngine; fallbackMs?: number; stallMs?: number; lock?: TurnLock; speakEnds?: () => Promise<void>; lines?: string[] } = {}) {
   const graph = generate(0); // WAKEFIELD: ally torch042, F1 fax 314, F2 chat 971, F3 archive 086
   const core = new GameCore(graph, newSave(graph), undefined, DENYLIST);
   const cast = new MockCastEngine(script);
@@ -39,6 +39,7 @@ function rig(script: string[][], opts: { cast?: CastEngine; fallbackMs?: number;
         spoken.push(all);
         await opts.speakEnds?.();
       },
+      ...(opts.lines ? { speakLine: async (v: string, t: string) => void opts.lines!.push(`${v}|${t}`) } : {}),
     },
     ui,
     denylist: DENYLIST,
@@ -53,6 +54,16 @@ function rig(script: string[][], opts: { cast?: CastEngine; fallbackMs?: number;
 }
 
 describe('Bridge', () => {
+  it('an authored line goes to speakLine (the audio pack) whole, not through speak', async () => {
+    const lines: string[] = [];
+    const r = rig([], { lines });
+    const c = r.graph.contacts[0]!;
+    r.bridge.say(c, 'authored line');
+    await new Promise((res) => setTimeout(res, 0));
+    expect(lines).toEqual([`${c.voiceId}|authored line`]);
+    expect(r.spoken).toEqual([]);
+  });
+
   it('shows typing, streams filtered tokens to the pane and the voice together, then hides typing', async () => {
     const r = rig([['hi. call ', '212-867-', '5309 now, ', 'or mail bob@gmail.com ', 'at openai ok']]);
     await r.bridge.onPlayerInput('hi torch042, i am here');

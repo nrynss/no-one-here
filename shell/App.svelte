@@ -191,7 +191,7 @@
   };
   const silent = { speak: async () => {} };
   let cast: CastEngine = offlineCast;
-  let tts: { speak(v: string, t: AsyncIterable<string>): Promise<void> } = silent;
+  let tts: { speak(v: string, t: AsyncIterable<string>): Promise<void>; speakLine?(v: string, t: string): Promise<void> } = silent;
 
   const lock = new TurnLock();
   let wasBusy = false;

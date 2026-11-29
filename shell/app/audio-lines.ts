@@ -1,0 +1,34 @@
+// Every authored line the game voices for case 0 (Wakefield). The audio pack renders exactly these.
+// A line missing here is still spoken, just by live Kokoro. Keep in step with bridge.ts (interrupt,
+// climb, afterFragment, sayCloseLine) and App.svelte (the reveal and Long Night).
+import interrupts from '../../core/case/seeds/wakefield/interrupts.json' with { type: 'json' };
+import nudges from '../../core/case/seeds/wakefield/nudges.json' with { type: 'json' };
+import { voiceForRole } from '../../core/case/seeds/wakefield/cards.js';
+import { generate } from '../../core/case/generator.js';
+import { readback, REVEAL_LINES } from './script.js';
+
+export interface FixedLine {
+  role: string;
+  voiceId: string;
+  text: string;
+}
+
+/** `longNight` is the text of endings/long-night.txt as endings.ts flattens it (it needs Vite to load). */
+export function fixedLines(longNight: string): FixedLine[] {
+  const out: FixedLine[] = [];
+  const add = (role: string, text: string | undefined): void => {
+    if (text) out.push({ role, voiceId: voiceForRole(role), text });
+  };
+  for (const [role, e] of Object.entries(interrupts)) e.lines.forEach((t) => add(role, t));
+  for (const [role, gates] of Object.entries(nudges.ladder)) {
+    for (const rungs of Object.values(gates)) for (const r of rungs) if ('text' in r) add(role, r.text);
+  }
+  for (const [role, m] of Object.entries(nudges.medium)) Object.values(m).forEach((t) => add(role, t));
+  for (const [role, t] of Object.entries(nudges.dialer)) add(role, t);
+  add('voice', nudges.close.voice);
+  add('voice', readback(generate(0).relayCode));
+  REVEAL_LINES.forEach((t) => add('voice', t));
+  add('voice', longNight);
+  const seen = new Set<string>();
+  return out.filter((l) => !seen.has(`${l.voiceId}\n${l.text}`) && !!seen.add(`${l.voiceId}\n${l.text}`));
+}

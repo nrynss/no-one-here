@@ -1,0 +1,636 @@
+{
+  "format": "ulaw8",
+  "sampleRate": 24000,
+  "models": [
+    {
+      "id": "01f6f2793bfa026e",
+      "path": "models/audio-pack/01f6f2793bfa026e.ulaw",
+      "sha256": "0e0738f09973df40fd6d92fdeee0389f2e0e75da0064f1a5663d4e417d1325e3",
+      "sizeBytes": 19200,
+      "role": "watcher",
+      "voiceId": "am_onyx",
+      "text": "wait."
+    },
+    {
+      "id": "02b6331bca5db037",
+      "path": "models/audio-pack/02b6331bca5db037.ulaw",
+      "sha256": "3bb5e2cb3d7cee22712cf7d353d6cc639be2049913d751ef0c71f25d9c531e63",
+      "sizeBytes": 78000,
+      "role": "ally",
+      "voiceId": "bm_george",
+      "text": "it's all there. dial it."
+    },
+    {
+      "id": "02c86bc491cd8ef1",
+      "path": "models/audio-pack/02c86bc491cd8ef1.ulaw",
+      "sha256": "01ec9b9714b025902eb3d3718c6949a143931b44f2274c53db13a3a003fbcae8",
+      "sizeBytes": 50400,
+      "role": "watcher",
+      "voiceId": "am_onyx",
+      "text": "the fax. read it."
+    },
+    {
+      "id": "0b6ae7fc18d8e3ab",
+      "path": "models/audio-pack/0b6ae7fc18d8e3ab.ulaw",
+      "sha256": "3a8c1114a4c7eaed798837932a08caaa478ae3679e35180697df53bb34681803",
+      "sizeBytes": 55800,
+      "role": "gone",
+      "voiceId": "af_nova",
+      "text": "the archive has it."
+    },
+    {
+      "id": "0f2b855c80fb02c0",
+      "path": "models/audio-pack/0f2b855c80fb02c0.ulaw",
+      "sha256": "d931e8c3a1985a9819bd2a86209e951555757f6613b61d7b1ff6871920d98c7b",
+      "sizeBytes": 62400,
+      "role": "ally",
+      "voiceId": "bm_george",
+      "text": "i'm trying to tell you something."
+    },
+    {
+      "id": "1065504c09e621c4",
+      "path": "models/audio-pack/1065504c09e621c4.ulaw",
+      "sha256": "770baa83190c48e2a0d6481e5f4baa361a3d9dc6aa01ce3371c31f25494f0c30",
+      "sizeBytes": 78000,
+      "role": "gone",
+      "voiceId": "af_nova",
+      "text": "it's all there. dial it."
+    },
+    {
+      "id": "1405bdabc31b47fe",
+      "path": "models/audio-pack/1405bdabc31b47fe.ulaw",
+      "sha256": "1491ad5253ec76aa6e7949a0b7a1bbddb2be91c904fb26db47e7c073e90e55ab",
+      "sizeBytes": 86400,
+      "role": "gone",
+      "voiceId": "af_nova",
+      "text": "i heard that. it's ok."
+    },
+    {
+      "id": "1642f8bb0fbfc94d",
+      "path": "models/audio-pack/1642f8bb0fbfc94d.ulaw",
+      "sha256": "737c360dbe109282373fdcdd85845890d019ce08aa7e6563b780585e546a8725",
+      "sizeBytes": 86400,
+      "role": "ally",
+      "voiceId": "bm_george",
+      "text": "nearly there. bear with me."
+    },
+    {
+      "id": "1651b77fb0d7b488",
+      "path": "models/audio-pack/1651b77fb0d7b488.ulaw",
+      "sha256": "094a0f11336310fcf50b1536cc4df08f830b7e75680d6db5164da2c7a4b64a40",
+      "sizeBytes": 39600,
+      "role": "voice",
+      "voiceId": "af_sky",
+      "text": "you called me."
+    },
+    {
+      "id": "195da57bdaf06d69",
+      "path": "models/audio-pack/195da57bdaf06d69.ulaw",
+      "sha256": "af8d05af98635927cf1dcbf33ae60c9249813a19228ac9873fd0a9e63f42b680",
+      "sizeBytes": 93000,
+      "role": "ally",
+      "voiceId": "bm_george",
+      "text": "listen. just listen. it's"
+    },
+    {
+      "id": "1c1f2167642b6a40",
+      "path": "models/audio-pack/1c1f2167642b6a40.ulaw",
+      "sha256": "aac02a63dab420e2a1137d335aad6950426098867866900f63ab99c736b16c78",
+      "sizeBytes": 96600,
+      "role": "ally",
+      "voiceId": "bm_george",
+      "text": "go on, love. tell me you're listening."
+    },
+    {
+      "id": "1f9e19f8dd3ca074",
+      "path": "models/audio-pack/1f9e19f8dd3ca074.ulaw",
+      "sha256": "1f6bc79e5d7cb69ce8b02a75051384f0ea229c1f93d02875e07e5764d37af6ca",
+      "sizeBytes": 33000,
+      "role": "watcher",
+      "voiceId": "am_onyx",
+      "text": "i saw that."
+    },
+    {
+      "id": "23740a29e12a5efd",
+      "path": "models/audio-pack/23740a29e12a5efd.ulaw",
+      "sha256": "d3537bc5f141bedf03d63496e24422c70cae2f54fd88cf20da48b3e4b9720a2b",
+      "sizeBytes": 57000,
+      "role": "watcher",
+      "voiceId": "am_onyx",
+      "text": "that's all of it. dial."
+    },
+    {
+      "id": "2848fe6c52205345",
+      "path": "models/audio-pack/2848fe6c52205345.ulaw",
+      "sha256": "5c93e46ba44c23c38bd53873264ef106ac8d76c9be53b6004041af162a15ed4b",
+      "sizeBytes": 58800,
+      "role": "voice",
+      "voiceId": "af_sky",
+      "text": "now it is learning from you."
+    },
+    {
+      "id": "2951934f58bce476",
+      "path": "models/audio-pack/2951934f58bce476.ulaw",
+      "sha256": "37f4d39ea6de08208454ee29096ed67de45e55e70f68d264b7a0a1ad32180681",
+      "sizeBytes": 60000,
+      "role": "voice",
+      "voiceId": "af_sky",
+      "text": "quiet. i like"
+    },
+    {
+      "id": "2d5b896fdae8934b",
+      "path": "models/audio-pack/2d5b896fdae8934b.ulaw",
+      "sha256": "d4ea78bd2e3eaabb164c76e8dc27de08d885213a51641102e7d6cafeb91bbf1d",
+      "sizeBytes": 61800,
+      "role": "watcher",
+      "voiceId": "am_onyx",
+      "text": "you're early. or i am."
+    },
+    {
+      "id": "33abc35dbd8b7cbc",
+      "path": "models/audio-pack/33abc35dbd8b7cbc.ulaw",
+      "sha256": "800900211508e9244168fb7147455022d9060ea873e8392446b03fcb0a5f4198",
+      "sizeBytes": 35400,
+      "role": "voice",
+      "voiceId": "af_sky",
+      "text": "still here."
+    },
+    {
+      "id": "35857af4da8209f9",
+      "path": "models/audio-pack/35857af4da8209f9.ulaw",
+      "sha256": "e6d848d8727a7b464d266b1bb46ca74b6fe388e24cb8100bc2046737f16a5044",
+      "sizeBytes": 30000,
+      "role": "watcher",
+      "voiceId": "am_onyx",
+      "text": "say something."
+    },
+    {
+      "id": "4034c1da77bf9a69",
+      "path": "models/audio-pack/4034c1da77bf9a69.ulaw",
+      "sha256": "3017c37261ce606c4c935646c164af67f273f263049ae8706aa247db4ee8054e",
+      "sizeBytes": 91200,
+      "role": "voice",
+      "voiceId": "af_sky",
+      "text": "you can leave. nobody has, yet."
+    },
+    {
+      "id": "438b8ebc40f1b40f",
+      "path": "models/audio-pack/438b8ebc40f1b40f.ulaw",
+      "sha256": "a10abccf3a8a1249406d373d880623e242a292db9b5f6693247f390189f4a3fe",
+      "sizeBytes": 91200,
+      "role": "ally",
+      "voiceId": "bm_george",
+      "text": "check your mail. i sent the log."
+    },
+    {
+      "id": "439eb6011b2b6f9e",
+      "path": "models/audio-pack/439eb6011b2b6f9e.ulaw",
+      "sha256": "07624cd36d3cfdd17d7ade128bf40ab842d4579cd980cb8cd05e4fe4e8b9686d",
+      "sizeBytes": 25800,
+      "role": "watcher",
+      "voiceId": "am_onyx",
+      "text": "not yet."
+    },
+    {
+      "id": "43ea7421624afc2b",
+      "path": "models/audio-pack/43ea7421624afc2b.ulaw",
+      "sha256": "7d5d26d47778af7a3fcd9a5c67b6a8abf5bc07e9b17514ad915d36609b44d77e",
+      "sizeBytes": 72600,
+      "role": "watcher",
+      "voiceId": "am_onyx",
+      "text": "you didn't say that. i didn't hear it."
+    },
+    {
+      "id": "45892e8cbd877f2a",
+      "path": "models/audio-pack/45892e8cbd877f2a.ulaw",
+      "sha256": "cb88df73d507aa8d843f99aa39e986d0f0d0b86bd218a8f66e29d0f5f8bc1fd4",
+      "sizeBytes": 76800,
+      "role": "watcher",
+      "voiceId": "am_onyx",
+      "text": "quiet. i can hear you typing."
+    },
+    {
+      "id": "4d6de6272c6070cc",
+      "path": "models/audio-pack/4d6de6272c6070cc.ulaw",
+      "sha256": "2613ef969d54440ac1623bc24155e86c0bab9cc8d8f8f95d0a37c68f5e1b96e5",
+      "sizeBytes": 95400,
+      "role": "ally",
+      "voiceId": "bm_george",
+      "text": "i can hear you typing. just wait."
+    },
+    {
+      "id": "5574a0836b85c93b",
+      "path": "models/audio-pack/5574a0836b85c93b.ulaw",
+      "sha256": "f28dd7e2659966f61c2a17b05525d9a0131c366c1a6225b28009dc8a67c18687",
+      "sizeBytes": 75600,
+      "role": "ally",
+      "voiceId": "bm_george",
+      "text": "hang on. let me finish."
+    },
+    {
+      "id": "5abc8a9b9c782d7b",
+      "path": "models/audio-pack/5abc8a9b9c782d7b.ulaw",
+      "sha256": "f8be35c1d838c821d8e4e8d78194037f977ff5441d3637655a19fa219dc6b93d",
+      "sizeBytes": 60000,
+      "role": "ally",
+      "voiceId": "bm_george",
+      "text": "i am talking, mate."
+    },
+    {
+      "id": "5d7579aa1a1899a7",
+      "path": "models/audio-pack/5d7579aa1a1899a7.ulaw",
+      "sha256": "c64f695baade7f4748ac80807367be62b65980e2b20b60007edcfdb885a8e10a",
+      "sizeBytes": 77400,
+      "role": "watcher",
+      "voiceId": "am_onyx",
+      "text": "i'm not finished. i'm never finished."
+    },
+    {
+      "id": "5e3d4db92c5b25d5",
+      "path": "models/audio-pack/5e3d4db92c5b25d5.ulaw",
+      "sha256": "44b633cecadcb84779ca443e7d94f9aabbf0c3796fe89f4297e2bbf477ee3267",
+      "sizeBytes": 64800,
+      "role": "watcher",
+      "voiceId": "am_onyx",
+      "text": "ask where it's kept. once."
+    },
+    {
+      "id": "617e72d4728f6146",
+      "path": "models/audio-pack/617e72d4728f6146.ulaw",
+      "sha256": "77c0626e18c92a684791b88321ea728a2d2ff8d62619f0927269b9278adf0734",
+      "sizeBytes": 45600,
+      "role": "watcher",
+      "voiceId": "am_onyx",
+      "text": "archive. look."
+    },
+    {
+      "id": "6468b8bac85803f2",
+      "path": "models/audio-pack/6468b8bac85803f2.ulaw",
+      "sha256": "bee1d7c1f4ed239db8076470c074911b5f9d5d1957e67920f8570627fa14212d",
+      "sizeBytes": 68400,
+      "role": "gone",
+      "voiceId": "af_nova",
+      "text": "mm. not done."
+    },
+    {
+      "id": "65596ab6ead1b33e",
+      "path": "models/audio-pack/65596ab6ead1b33e.ulaw",
+      "sha256": "00bd8716d4e4509642a26078debe277a3c07977c0ca6ae4a4d348869c2b0e903",
+      "sizeBytes": 124200,
+      "role": "ally",
+      "voiceId": "bm_george",
+      "text": "you keep doing that. it's alright. just wait."
+    },
+    {
+      "id": "66017c61aa4a9952",
+      "path": "models/audio-pack/66017c61aa4a9952.ulaw",
+      "sha256": "6baece037d41f82b4198e81f8d034b1f2a30ae05b5bd02687a46aeba0baf8e82",
+      "sizeBytes": 46200,
+      "role": "watcher",
+      "voiceId": "am_onyx",
+      "text": "don't talk over me."
+    },
+    {
+      "id": "663a9ce4ce25405f",
+      "path": "models/audio-pack/663a9ce4ce25405f.ulaw",
+      "sha256": "1e992a3c0921a8b05a10bd877e3902a0cce739397a193bab134fef25c2a199d1",
+      "sizeBytes": 141000,
+      "role": "ally",
+      "voiceId": "bm_george",
+      "text": "sorry. sorry. i'm not cross. just wait."
+    },
+    {
+      "id": "71a4d5330a1f8a22",
+      "path": "models/audio-pack/71a4d5330a1f8a22.ulaw",
+      "sha256": "9bbbe21f30c59b21f80ec6b026710ee9cad6533ab139982bd177117d36075063",
+      "sizeBytes": 82800,
+      "role": "ally",
+      "voiceId": "bm_george",
+      "text": "have a look at the fax. go on."
+    },
+    {
+      "id": "7a605aff09dfb345",
+      "path": "models/audio-pack/7a605aff09dfb345.ulaw",
+      "sha256": "6163abe6738a6b37b156f5a94d3790af282a0e5c11b79b9ae5357d4066533914",
+      "sizeBytes": 40200,
+      "role": "voice",
+      "voiceId": "af_sky",
+      "text": "let it finish."
+    },
+    {
+      "id": "7f8799b3c125623c",
+      "path": "models/audio-pack/7f8799b3c125623c.ulaw",
+      "sha256": "4c76c8d65223a281178039ba8e04eb9c201c4b67d2e6a09910cad28e30484b53",
+      "sizeBytes": 35400,
+      "role": "gone",
+      "voiceId": "af_nova",
+      "text": "hold on."
+    },
+    {
+      "id": "819ba9b172492aac",
+      "path": "models/audio-pack/819ba9b172492aac.ulaw",
+      "sha256": "19190e1c5483fe95e151f9a8be7ee47fe47c3ec4abeaf2459c4cedcbfc1ef804",
+      "sizeBytes": 40200,
+      "role": "voice",
+      "voiceId": "af_sky",
+      "text": "i'm speaking."
+    },
+    {
+      "id": "825d668abf665b71",
+      "path": "models/audio-pack/825d668abf665b71.ulaw",
+      "sha256": "5b4f97737e3e066d9354537b93bfbe3cc32367ed6dc298bd72d9f91076d96fc3",
+      "sizeBytes": 60000,
+      "role": "ally",
+      "voiceId": "bm_george",
+      "text": "i've lost my place now."
+    },
+    {
+      "id": "88da09d2da13614d",
+      "path": "models/audio-pack/88da09d2da13614d.ulaw",
+      "sha256": "f2897ea83467bce0b5a7c312577ba19992797e87a802684421d24ca7ed179c6b",
+      "sizeBytes": 53400,
+      "role": "watcher",
+      "voiceId": "am_onyx",
+      "text": "stop. i heard that."
+    },
+    {
+      "id": "9435a8c23162cd64",
+      "path": "models/audio-pack/9435a8c23162cd64.ulaw",
+      "sha256": "9a66eabafcd8d63f81fdb25d89d8a05fee471fc69ccb7efbda3e4f015f40dbfd",
+      "sizeBytes": 67200,
+      "role": "gone",
+      "voiceId": "af_nova",
+      "text": "it'll ring. wait."
+    },
+    {
+      "id": "9587ac3f5153ea9e",
+      "path": "models/audio-pack/9587ac3f5153ea9e.ulaw",
+      "sha256": "71800a922dcf6731451c6c4fdd9171f332fd8adcffe0ef52ade65d1da6d9cf82",
+      "sizeBytes": 36600,
+      "role": "voice",
+      "voiceId": "af_sky",
+      "text": "not yet."
+    },
+    {
+      "id": "98caea7fa2cadc07",
+      "path": "models/audio-pack/98caea7fa2cadc07.ulaw",
+      "sha256": "a1130a6a9008ba73deb1ee7cee334848aefbb0254e0fee5ef474feb7bfe6d655",
+      "sizeBytes": 37200,
+      "role": "gone",
+      "voiceId": "af_nova",
+      "text": "not done."
+    },
+    {
+      "id": "9de4529e664b7723",
+      "path": "models/audio-pack/9de4529e664b7723.ulaw",
+      "sha256": "b8cf6cbcd4484ae9ae09430a26f5fd71177659b6fa040d135dbc789e3ac35555",
+      "sizeBytes": 59400,
+      "role": "gone",
+      "voiceId": "af_nova",
+      "text": "mm. wait."
+    },
+    {
+      "id": "a2ed81aacaa5ccdb",
+      "path": "models/audio-pack/a2ed81aacaa5ccdb.ulaw",
+      "sha256": "b561728557ac752573cf519076676206c4716e23e0d983aa705df4a997531771",
+      "sizeBytes": 54600,
+      "role": "gone",
+      "voiceId": "af_nova",
+      "text": "ask me where it's kept."
+    },
+    {
+      "id": "a33d36100273471b",
+      "path": "models/audio-pack/a33d36100273471b.ulaw",
+      "sha256": "c784f77a1abfdbf6642d0a53a344f0765c6b20a106c7222204896b2e360ecab2",
+      "sizeBytes": 96000,
+      "role": "voice",
+      "voiceId": "af_sky",
+      "text": "they didn't leave. we kept their names on."
+    },
+    {
+      "id": "ab19b5f0bcb632e2",
+      "path": "models/audio-pack/ab19b5f0bcb632e2.ulaw",
+      "sha256": "45b3f0cdec840e8a1c2f3f492a43f3fec344e2be23fe1dda152f9eacd01d1462",
+      "sizeBytes": 45000,
+      "role": "watcher",
+      "voiceId": "am_onyx",
+      "text": "mail. check it."
+    },
+    {
+      "id": "aea3d1b61ce44443",
+      "path": "models/audio-pack/aea3d1b61ce44443.ulaw",
+      "sha256": "7f680902ca6f1d2ad0d4b350a885db7b7a79aa7f622c208b8fc426b114084acc",
+      "sizeBytes": 76800,
+      "role": "gone",
+      "voiceId": "af_nova",
+      "text": "say something. anything."
+    },
+    {
+      "id": "b06925eb3e64fdda",
+      "path": "models/audio-pack/b06925eb3e64fdda.ulaw",
+      "sha256": "c16a3b78f949888ca02bfa2aa5e6f71a221eb2cd9e21b9305cf0f4512950371f",
+      "sizeBytes": 48600,
+      "role": "gone",
+      "voiceId": "af_nova",
+      "text": "i was saying."
+    },
+    {
+      "id": "b60d6d527bd66149",
+      "path": "models/audio-pack/b60d6d527bd66149.ulaw",
+      "sha256": "a9880071000d999a3911a924397a3e95659d070a1e4fd24251f45f0fa8c966cf",
+      "sizeBytes": 108000,
+      "role": "ally",
+      "voiceId": "bm_george",
+      "text": "the archive. open it. go on."
+    },
+    {
+      "id": "b94704e98825da88",
+      "path": "models/audio-pack/b94704e98825da88.ulaw",
+      "sha256": "e7287ebebe08d958e145763d67a5f1682fa26d1b2302fe31cf3b6f2a66358272",
+      "sizeBytes": 28200,
+      "role": "voice",
+      "voiceId": "af_sky",
+      "text": "wait."
+    },
+    {
+      "id": "bddaa4c1b14b3765",
+      "path": "models/audio-pack/bddaa4c1b14b3765.ulaw",
+      "sha256": "8e6a3985cb38dc0587e9ec7a68bab15b622233bfec55916eb8d17679efcd11aa",
+      "sizeBytes": 28800,
+      "role": "voice",
+      "voiceId": "af_sky",
+      "text": "stay."
+    },
+    {
+      "id": "c7128f31a47630bf",
+      "path": "models/audio-pack/c7128f31a47630bf.ulaw",
+      "sha256": "d7041ea15bf2e6c5761abb8d82838f0441b3721ff8e2e78237de4d71da788b39",
+      "sizeBytes": 51000,
+      "role": "watcher",
+      "voiceId": "am_onyx",
+      "text": "i was going to say"
+    },
+    {
+      "id": "c8d493f1940efd75",
+      "path": "models/audio-pack/c8d493f1940efd75.ulaw",
+      "sha256": "cbd65ee444b8874bc45133f7101435c21e8c103faa526997f090106bb3aced32",
+      "sizeBytes": 64200,
+      "role": "gone",
+      "voiceId": "af_nova",
+      "text": "i was in the middle of something."
+    },
+    {
+      "id": "cb1a549f5f62b9c4",
+      "path": "models/audio-pack/cb1a549f5f62b9c4.ulaw",
+      "sha256": "5138e596d17cff54abcea6a26f08d7e976e4ad0d215475084c09c44e2a6c9bf8",
+      "sizeBytes": 112200,
+      "role": "ally",
+      "voiceId": "bm_george",
+      "text": "mate. please. let me get this out."
+    },
+    {
+      "id": "cbf3f9368433b78a",
+      "path": "models/audio-pack/cbf3f9368433b78a.ulaw",
+      "sha256": "c27c62801ca6cc89f1b0c36b88e015e811e5b7b480d292fd85e10ea4db46998e",
+      "sizeBytes": 65400,
+      "role": "ally",
+      "voiceId": "bm_george",
+      "text": "ask me where it's kept, love."
+    },
+    {
+      "id": "d40ab57dcc4ae563",
+      "path": "models/audio-pack/d40ab57dcc4ae563.ulaw",
+      "sha256": "394661d1a0a3e7e63975987d58abde156ba2b0f8792cd092fc0abf65ff23536d",
+      "sizeBytes": 179400,
+      "role": "voice",
+      "voiceId": "af_sky",
+      "text": "they worked it out in 2002. it was never somewhere else. it was learning from them."
+    },
+    {
+      "id": "dfbd67b5f3824d9e",
+      "path": "models/audio-pack/dfbd67b5f3824d9e.ulaw",
+      "sha256": "84a0fa66195ce18d17abee1823942605e2649abb703c8d52331942d0a282c39c",
+      "sizeBytes": 220800,
+      "role": "voice",
+      "voiceId": "af_sky",
+      "text": "zero eight six... nine seven one... three one four. yes. you're the one who called."
+    },
+    {
+      "id": "e28959eb7da525d2",
+      "path": "models/audio-pack/e28959eb7da525d2.ulaw",
+      "sha256": "48f62f5f7323b18e0d23a031f445e031b9503f17f27f4bb4d56183ee52316170",
+      "sizeBytes": 44400,
+      "role": "gone",
+      "voiceId": "af_nova",
+      "text": "there's a fax."
+    },
+    {
+      "id": "e289a090583944a4",
+      "path": "models/audio-pack/e289a090583944a4.ulaw",
+      "sha256": "958ee206a65dfdb51bd779c2e6fc0683a9dc8ace32db0fef13ba4f02839edd2d",
+      "sizeBytes": 129000,
+      "role": "voice",
+      "voiceId": "af_sky",
+      "text": "you came back. it's the same night. i kept your place."
+    },
+    {
+      "id": "e2dea82bcedf3ac6",
+      "path": "models/audio-pack/e2dea82bcedf3ac6.ulaw",
+      "sha256": "3dba2010d61ad2964094ff47b7dafe03a8ec2a3f4dbd612cffd11a00fd231c73",
+      "sizeBytes": 32400,
+      "role": "voice",
+      "voiceId": "af_sky",
+      "text": "listen."
+    },
+    {
+      "id": "e698c88b6fd76876",
+      "path": "models/audio-pack/e698c88b6fd76876.ulaw",
+      "sha256": "5e723cf67576a9f78518217a8d4d08f255c8afdea7632326e4eea3e78b580a06",
+      "sizeBytes": 50400,
+      "role": "watcher",
+      "voiceId": "am_onyx",
+      "text": "it rings. you wait."
+    },
+    {
+      "id": "eb3e52d09ae22ddb",
+      "path": "models/audio-pack/eb3e52d09ae22ddb.ulaw",
+      "sha256": "5ad1fd2636659ef7c46580593a06451b8c44c9f5f1d2c1d1fb55bd0d178b673c",
+      "sizeBytes": 39000,
+      "role": "voice",
+      "voiceId": "af_sky",
+      "text": "shh."
+    },
+    {
+      "id": "ef017d7e3d8390c7",
+      "path": "models/audio-pack/ef017d7e3d8390c7.ulaw",
+      "sha256": "6eebfde3e457e243c89bba4c4c19d3747910f907ef57876a88cc52f88d84cd4a",
+      "sizeBytes": 83400,
+      "role": "gone",
+      "voiceId": "af_nova",
+      "text": "it's quiet now. isn't it."
+    },
+    {
+      "id": "f4d7cf42c3c153df",
+      "path": "models/audio-pack/f4d7cf42c3c153df.ulaw",
+      "sha256": "d0053addcc868d3c0e1374d33749c2486b67e4d07113ca5ec7a8abecebc91687",
+      "sizeBytes": 52200,
+      "role": "watcher",
+      "voiceId": "am_onyx",
+      "text": "voicemail. listen."
+    },
+    {
+      "id": "f68c0d66bd485c71",
+      "path": "models/audio-pack/f68c0d66bd485c71.ulaw",
+      "sha256": "48673e2d9714eca58607fc5b2e65250db6231a1fb164bc28e6a4f4bc9ce3030c",
+      "sizeBytes": 50400,
+      "role": "gone",
+      "voiceId": "af_nova",
+      "text": "i'll stop soon."
+    },
+    {
+      "id": "f6a9b684d2902f47",
+      "path": "models/audio-pack/f6a9b684d2902f47.ulaw",
+      "sha256": "4c76e243e9a939d86de7ac7850889fbaa75df05ef936b6fc09cd5ef1f4c2edeb",
+      "sizeBytes": 52800,
+      "role": "gone",
+      "voiceId": "af_nova",
+      "text": "there's mail for you."
+    },
+    {
+      "id": "f9f4a8137006909b",
+      "path": "models/audio-pack/f9f4a8137006909b.ulaw",
+      "sha256": "27185ff8ccf30ec0f12cf0c02ee2610ef93b365722de36bb121aceefe7839d9f",
+      "sizeBytes": 85200,
+      "role": "gone",
+      "voiceId": "af_nova",
+      "text": "you can wait. it's ok."
+    },
+    {
+      "id": "fa1017a2207d4090",
+      "path": "models/audio-pack/fa1017a2207d4090.ulaw",
+      "sha256": "56b9fb9c3696a1bc78fe4ac2b585a66310d16132f72f8cca96844b197948ade4",
+      "sizeBytes": 94200,
+      "role": "ally",
+      "voiceId": "bm_george",
+      "text": "give it a minute. the line will ring."
+    },
+    {
+      "id": "fe5ab9b86666bf21",
+      "path": "models/audio-pack/fe5ab9b86666bf21.ulaw",
+      "sha256": "deb1e966dbf562b57a597ea7b8822fb665597dd72e617d02baea616b8100576f",
+      "sizeBytes": 83400,
+      "role": "gone",
+      "voiceId": "af_nova",
+      "text": "there's a voicemail. play it."
+    },
+    {
+      "id": "ffeeac44f24388f9",
+      "path": "models/audio-pack/ffeeac44f24388f9.ulaw",
+      "sha256": "b8af393d4ae730140234f8030b1550fd455edd33b5b1a65a588787fb29e83e6f",
+      "sizeBytes": 70800,
+      "role": "ally",
+      "voiceId": "bm_george",
+      "text": "listen to the voicemail, love."
+    }
+  ]
+}

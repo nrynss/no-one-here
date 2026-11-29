@@ -52,3 +52,7 @@ Secrets are set with `wrangler secret put AUTH_SECRET` and `wrangler secret put 
 
 1. `pnpm solve` against seed 0. Commit the new `eval-report.json`.
 2. CI green on `main`.
+
+## Audio pack (fixed contact lines)
+
+`public/audio-pack.json` lists 70 pre-rendered lines (interruptions, nudges, mail and dialer hints, the reveal, Long Night). The files are `models/audio-pack/<key>.ulaw` (8-bit mu-law, 24 kHz, about 4.6 MiB in all) and are not in git. `pnpm audio-pack` renders them into `.cache/weights/models/audio-pack/` with the same Kokoro voices and text rewrite as live speech; the telephone filter is applied at playback. `pnpm upload-r2` and `pnpm check-hashes` cover them. The Worker already serves `/models/*` from R2. A line that is not in the pack, or a file that fails to load or verify, is spoken live. Re-run `pnpm audio-pack` whenever a fixed line changes; a test fails when the manifest is stale.

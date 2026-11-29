@@ -32,6 +32,8 @@ export interface UiPort {
 
 export interface Voice {
   speak(voiceId: string, tokens: AsyncIterable<string>): Promise<void>;
+  /** One whole authored line: played from the audio pack when it holds the line, else spoken live. */
+  speakLine?(voiceId: string, text: string): Promise<void>;
 }
 
 export interface BridgeDeps {
@@ -439,7 +441,8 @@ export class Bridge {
         .then(async () => {
           touchQueued(); // this line's turn starts now, not when it was queued
           try {
-            await this.d.tts.speak(speaker.voiceId, (async function* () { yield voiced; })());
+            const { tts } = this.d;
+            await (tts.speakLine ? tts.speakLine(speaker.voiceId, voiced) : tts.speak(speaker.voiceId, (async function* () { yield voiced; })()));
           } finally {
             touchQueued();
           }
