@@ -33,16 +33,17 @@
   --s3: 0.75rem;
   --s4: 1rem;
   --s6: 1.5rem;
-  --bevel-w: 1px;
   --gutter: 0.5rem;
   --row-h: 1.75rem;
   --cam-h: 11.25rem;
-  --ui-scale: 1;
 }
 
 /* Root size steps: 16 / 20 / 24 / 32 px. Whole steps keep the pixel font crisp. */
+/* Base values live on `html`, the same selector the media steps use. In :root they would out-rank the steps. */
 html {
   font-size: 16px;
+  --bevel-w: 1px;
+  --ui-scale: 1;
 }
 @media (min-width: 1600px) and (min-height: 900px) {
   html {
