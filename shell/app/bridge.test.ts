@@ -4,7 +4,7 @@ import { GameCore } from '../../core/contracts/index.js';
 import { MockCastEngine } from '../../cast/mock.js';
 import type { CastEngine, GenerateOpts } from '../../cast/harness.js';
 import { newSave } from './session.js';
-import { Bridge, BEAT1_WAITING, BEAT1_WHO, FALLBACK_LINE, type UiPort } from './bridge.js';
+import { AUTHORED_FIRST, Bridge, BEAT1_WAITING, BEAT1_WHO, FALLBACK_LINE, VOICE_FIRST, type UiPort } from './bridge.js';
 import { DENYLIST } from './denylist.js';
 import { TurnLock } from './turn-lock.js';
 import { closeLine, dialerHint, mediumLine, nudge } from './nudges.js';
@@ -63,6 +63,34 @@ function rig(script: string[][], opts: { cast?: CastEngine; fallbackMs?: number;
 }
 
 describe('Bridge', () => {
+  it("the voice's first reply is the authored line, voiced whole; later replies come from the model", async () => {
+    const lines: string[] = [];
+    const r = rig([['model one'], ['model two']], { lines });
+    const voice = { ...r.graph.contacts.find((c) => c.id === 'voice')!, authorisedFragment: r.graph.fragments[0] };
+    const unlocked = [...r.core.state.unlockedFragments];
+    await r.bridge.scheduleNextContact(voice);
+    expect(lines).toEqual([`${voice.voiceId}|${VOICE_FIRST}`]);
+    expect(r.cast.calls).toHaveLength(0);
+    expect(r.text[voice.handle]).toBe('you called.');
+    expect(r.core.state.unlockedFragments).toEqual(unlocked); // it grants nothing
+    await r.bridge.scheduleNextContact(voice);
+    expect(r.cast.calls).toHaveLength(1);
+    expect(r.text[voice.handle]).toBe('you called.model one');
+  });
+
+  it("the voice's first reply stays generated when it carries the echo or a cut-off line", async () => {
+    const lines: string[] = [];
+    const r = rig([['echo text'], ['cut text here'], ['later']], { lines });
+    const voice = r.graph.contacts.find((c) => c.id === 'voice')!;
+    await r.bridge.scheduleNextContact({ ...voice, authorisedFragment: { id: 'ECHO', medium: 'chat', value: 'x', verified: false } });
+    await r.bridge.scheduleNextContact(voice, 3);
+    // An ordinary turn after a generated first turn is not the authored line either.
+    await r.bridge.scheduleNextContact({ ...voice, authorisedFragment: r.graph.fragments[0] });
+    expect(r.cast.calls).toHaveLength(3);
+    expect(lines).toEqual([]);
+    expect(AUTHORED_FIRST).toEqual({ voice: VOICE_FIRST });
+  });
+
   it('an authored line goes to speakLine (the audio pack) whole, not through speak', async () => {
     const lines: string[] = [];
     const r = rig([], { lines });

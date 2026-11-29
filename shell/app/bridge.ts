@@ -78,6 +78,10 @@ function mediumOf(graph: CaseGraph, f: Fragment): Medium | null {
 // Beat 1 script (shell-ux, bible Part 3 beat 1). Pre-authored: no inference.
 export const BEAT1_WHO = 'who is this?';
 export const BEAT1_WAITING = "we've been waiting.";
+/** The voice's first reply is authored: the 350M model cannot hold its card on a first turn (PR #47). */
+export const VOICE_FIRST = 'you called.';
+/** Roles whose first reply is authored, not generated. eval-gate --first skips exactly these. */
+export const AUTHORED_FIRST: Readonly<Record<string, string>> = { voice: VOICE_FIRST };
 
 /** A queue one side pushes to and the other reads as an async iterable. */
 export function channel<T>(): { push(v: T): void; close(): void; iterable: AsyncIterable<T> } {
@@ -121,6 +125,8 @@ export class Bridge {
   private interruptedThisWindow = false; // at most one interruption per busy window
   private scareBeat = false; // echo, disappearance or reveal: interruptions stay in tier 1
   private speaking: string | null = null; // handle of the contact who spoke last
+  // shortcut: memory only, so after a reload the voice's next reply is authored once more; move to SaveState if that reads wrong.
+  private readonly firstDone = new Set<string>(); // roles whose authored first reply has been said
 
   constructor(private readonly d: BridgeDeps) {
     this.sleep = d.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
@@ -281,6 +287,17 @@ export class Bridge {
   async scheduleNextContact(contact: ScheduledContact, truncateAt?: number): Promise<void> {
     const { ui, cast, tts } = this.d;
     const handle = contact.handle;
+    // An authored first reply, through the same path as Beat 1 and the nudges: the lock, its own voice, no model.
+    // Not when this turn must carry text the model would say: the echo, a cut-off line, or a chat fragment with no other home.
+    const firstLine = AUTHORED_FIRST[contact.id];
+    const f = contact.authorisedFragment;
+    if (firstLine && !this.firstDone.has(contact.id)) {
+      this.firstDone.add(contact.id); // a generated first turn still counts: later turns are never the authored line
+      if (truncateAt === undefined && f?.id !== ECHO_ID && (!f || mediumOf(this.d.graph, f) !== null)) {
+        ui.hideTyping(handle);
+        return this.authored(contact, firstLine, firstLine);
+      }
+    }
     this.speaking = handle;
     const release = this.d.lock?.enter(handle);
     this.streaming = true;

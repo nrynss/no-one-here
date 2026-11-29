@@ -122,3 +122,7 @@ Stack: Svelte 5 and Vite, TypeScript, Cloudflare Workers and R2. Specs are in `.
 ## CI gate
 
 Every PR must pass: `pnpm tsc --noEmit`, `pnpm lint`, `pnpm test`, `pnpm solve`.
+
+### eval-gate (local GPU)
+
+`pnpm eval-gate [--lines N] [--first]` runs the real cast model in Chrome with WebGPU and checks every contact's lines (register, card words, token budget, fragment leaks, filter). `--first` samples each contact's first reply, before any player turn. It skips only contacts whose first reply is authored text, not model output: today that is the voice ("you called.", `AUTHORED_FIRST` in `shell/app/bridge.ts`). The skip is printed in the output. Nothing else is skipped.

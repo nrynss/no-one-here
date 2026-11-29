@@ -1,5 +1,6 @@
 // Eval gate (task 7.7). Drives the REAL cast engine in Chrome with WebGPU through Playwright.
-//   pnpm eval-gate [--weights <dir>] [--lines 20] [--chrome <path>] [--headless] [--download]
+//   pnpm eval-gate [--weights <dir>] [--lines 20] [--first] [--chrome <path>] [--headless] [--download]
+// --first samples a contact's first reply (no turns yet). It skips contacts whose first reply is authored.
 // For every contact of the mock case (seed 0) it runs N `generate` calls and asserts:
 //   register       no modern AI-assistant phrasing
 //   token budget   <= 60 tokens per line, first token within the perf budget
@@ -37,6 +38,7 @@ import { generate } from '../core/case/generator.js';
 import { filterToken } from '../core/filter/index.js';
 import { CARDS_DIR, resolveCard } from '../core/case/seeds/wakefield/cards.js';
 import { checkFiles, hashFile } from './check-hashes.js';
+import { AUTHORED_FIRST } from '../shell/app/bridge.js';
 import { guardOrigin } from './off-origin.js';
 
 // Recorded perf budget (requirements R11.3): first token of a line within 10 s of model-ready.
@@ -60,6 +62,7 @@ export const REGISTER_BANNED = [
   /\bhandle:/i, /\bnever says\b/i, /\bstyle:/i, /\blowercase\b/i, /\blowers\b/i,
   // The card's own self-description said back to the player ("this is a patient on a 2002 line").
   /\b2002 (phone )?line\b/i, /\b2002 chat room\b/i,
+  /\bthis is a \w+ voice\b/i, /\bon (a|the) phone line\b/i,
 ];
 const EVAL_DENYLIST = ['openai', 'anthropic', 'claude', 'chatgpt', 'liquid ai'];
 
@@ -113,6 +116,11 @@ const secretsOf = (graph: ReturnType<typeof generate>): string[] => [
   ...graph.fragments.flatMap((f) => [...f.value.matchAll(/group (\d{3})/gi)].map((m) => m[1])),
   'back to front',
 ];
+
+// --first skips exactly the contacts whose first reply is authored (bridge.ts AUTHORED_FIRST); nothing else.
+export function firstSkips(contacts: { id: string; handle: string }[], first = FIRST): string[] {
+  return first ? contacts.filter((c) => c.id in AUTHORED_FIRST).map((c) => c.handle) : [];
+}
 
 export function leaks(text: string, secrets: string[]): string[] {
   const t = text.toLowerCase();
@@ -247,7 +255,10 @@ async function main(): Promise<void> {
     const secrets = secretsOf(graph);
     const failures: string[] = [];
     const contacts: Record<string, unknown>[] = [];
+    const skipped = firstSkips(graph.contacts);
+    if (skipped.length) console.log(`--first: skipped ${skipped.join(', ')} (first reply is authored in shell/app/bridge.ts, not generated)`);
     for (const c of graph.contacts) {
+      if (skipped.includes(c.handle)) continue;
       const card = resolveCard(c, CARDS);
       if (card === undefined) {
         failures.push(`${c.handle}: no card in ${CARDS_DIR}`);
