@@ -1,6 +1,6 @@
 // Task 11.10. Seed 0 (Case WAKEFIELD), a guest (no account), the real App on a scripted cast engine.
 import { expect, test } from '@playwright/test';
-import { recordArtefacts, recordRequests, say } from './helpers.js';
+import { recordArtefacts, recordRequests, say, startGame } from './helpers.js';
 
 test('seed 0: the correct solution path reaches the Escape ending as a guest', async ({ page, context }) => {
   const artefacts = recordArtefacts(page);
@@ -9,6 +9,7 @@ test('seed 0: the correct solution path reaches the Escape ending as a guest', a
   await page.goto('/e2e/harness.html?seed=0');
 
   // Installer, then any key.
+  await startGame(page);
   await expect(page.getByText('Press any key to continue')).toBeVisible({ timeout: 30_000 });
   await page.keyboard.press('Space');
 

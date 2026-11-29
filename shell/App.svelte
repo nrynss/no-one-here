@@ -10,6 +10,7 @@
   import DialerPane from './panels/DialerPane.svelte';
   import InboxPane from './panels/InboxPane.svelte';
   import InstallerPane from './panels/InstallerPane.svelte';
+  import LandingPane from './panels/LandingPane.svelte';
   import HelpPanel from './panels/HelpPanel.svelte';
   import SurveillancePanel from './panels/SurveillancePanel.svelte';
   import ReadingBackground from './reading/ReadingBackground.svelte';
@@ -67,6 +68,8 @@
   const save = (): boolean => (saveEnabled ? persist(core.state) : true);
   const longNight = start.kind === 'long-night';
 
+  // A new case opens on the landing page. A save, or a closed case, goes straight on: those players have seen it.
+  let entered = $state(start.kind !== 'new');
   let installed = $state(resumed);
   let progress = $state(0);
   let model = $state('');
@@ -473,7 +476,7 @@
 
 <main class="client">
   <header class="title">THE HUM — CLIENT v2.4.1</header>
-  <nav class="menu">
+  <nav class="menu" inert={!entered}>
     <span class="file">FILE
       <button type="button" onclick={() => exportJson(core.state)}>[EXPORT SAVE]</button>
       <button type="button" onclick={() => fileInput?.click()}>[IMPORT SAVE]</button>
@@ -486,7 +489,7 @@
   <input class="hidden" type="file" accept="application/json,.json" bind:this={fileInput} onchange={onImport} aria-label="Import save file" />
   <div class="panels">
     {#each slots as s}
-      <section class="slot slot-{s.id}" data-slot={s.id} tabindex={s.id === 'archive' ? -1 : undefined}>
+      <section class="slot slot-{s.id}" data-slot={s.id} tabindex={s.id === 'archive' ? -1 : undefined} inert={!entered}>
         <h2>{s.title}</h2>
         <div class="body" data-slot-body={s.id}>
           {#if s.id === 'comms'}
@@ -515,7 +518,7 @@
       </section>
     {/each}
     <!-- Bottom of the dialer column: the camera feed (Beat 7) and, after the reveal, the close button. -->
-    <div class="dock" data-slot="surveillance">
+    <div class="dock" data-slot="surveillance" inert={!entered}>
       <div class="surveillance">
         <SurveillancePanel
           open={cameraOpen}
@@ -532,7 +535,9 @@
     {#if installed && !readingGone}
       <div class="reading-layer"><ReadingBackground {ready} {fadeMs} {onfaded} /></div>
     {/if}
-    {#if !installed}
+    {#if !entered}
+      <LandingPane onstart={() => (entered = true)} />
+    {:else if !installed}
       <InstallerPane onevent={onInstaller} />
     {/if}
   </div>
