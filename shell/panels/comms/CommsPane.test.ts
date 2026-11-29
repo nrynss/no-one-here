@@ -84,8 +84,8 @@ describe('thread', () => {
     pane.showTyping('torch042');
     flushSync();
     expect(target.querySelector('.typing')?.textContent).toContain('torch042 is typing');
-    // Typing is a cue only: it no longer locks the box.
-    expect(target.querySelector('textarea')?.readOnly).toBe(false);
+    // While a contact types the box is shut, so there is no gap before the turn lock takes over.
+    expect(target.querySelector('textarea')?.readOnly).toBe(true);
     expect(target.querySelector('textarea')?.getAttribute('aria-disabled')).toBe('true');
 
     pane.appendToken('torch042', 'hel');
@@ -164,14 +164,29 @@ describe('input', () => {
     expect(document.activeElement).toBe(ta);
   });
 
-  it('still submits while a reply is typing (typing is a cue, not a lock)', () => {
+  it('does not submit while a reply is typing, and submits again once it stops', () => {
     const onsubmit = vi.fn();
     const { pane, target } = setup({ onsubmit });
     const ta = type(target, 'hi');
     pane.showTyping('torch042');
     flushSync();
     ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(onsubmit).not.toHaveBeenCalled();
+    pane.hideTyping('torch042');
+    flushSync();
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     expect(onsubmit).toHaveBeenCalledWith('hi', 'torch042');
+  });
+
+  it('notify shows one line that a click clears, and sending clears it too', () => {
+    const { pane, target } = setup();
+    pane.notify('✉ NEW MAIL — see INBOX');
+    flushSync();
+    const n = target.querySelector('.notice') as HTMLButtonElement;
+    expect(n.textContent).toContain('NEW MAIL');
+    n.click();
+    flushSync();
+    expect(target.querySelector('.notice')).toBeNull();
   });
 
   it('contact buttons are keyboard reachable and Enter on a focused one selects it', () => {

@@ -26,10 +26,12 @@ export interface VoicemailDeps {
   fetchFn?: typeof fetch;
   /** The shared AudioContext (unlockAudio()); undefined when audio is not available. */
   ctx: Pick<AudioContext, 'decodeAudioData' | 'createBufferSource' | 'destination' | 'resume' | 'state'> | undefined;
+  /** Called when the recording has played to its end (the turn lock's hold ends here). Not called when playback never starts. */
+  onEnd?: () => void;
 }
 
 /** Plays the recording. Never throws: the transcript in the inbox and the chat line carry the clue without sound. */
-export async function playVoicemail(path: string, { fetchFn = fetch, ctx }: VoicemailDeps): Promise<boolean> {
+export async function playVoicemail(path: string, { fetchFn = fetch, ctx, onEnd }: VoicemailDeps): Promise<boolean> {
   if (!ctx || !isAssetPath(path)) return false;
   try {
     const res = await fetchFn(path, { credentials: 'omit', redirect: 'error' });
@@ -39,6 +41,7 @@ export async function playVoicemail(path: string, { fetchFn = fetch, ctx }: Voic
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.connect(ctx.destination);
+    if (onEnd) src.onended = onEnd;
     src.start();
     return true;
   } catch {

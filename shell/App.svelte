@@ -10,10 +10,12 @@
   import DialerPane from './panels/DialerPane.svelte';
   import InboxPane from './panels/InboxPane.svelte';
   import InstallerPane from './panels/InstallerPane.svelte';
+  import HelpPanel from './panels/HelpPanel.svelte';
   import SurveillancePanel from './panels/SurveillancePanel.svelte';
   import ReadingBackground from './reading/ReadingBackground.svelte';
   import StatusBar from './StatusBar.svelte';
   import { Bridge, type UiPort } from './app/bridge.js';
+  import { TurnLock } from './app/turn-lock.js';
   import { cardFor } from './app/cards.js';
   import { ESCAPE, LONG_NIGHT } from './app/endings.js';
   import { revealThreadFor } from './app/artefacts.js';
@@ -37,6 +39,7 @@
     reload = () => location.reload(),
     onarchive,
     onhelp,
+    onbridge,
   }: {
     engineFactory?: EngineFactory;
     seed?: number;
@@ -46,6 +49,8 @@
     reload?: () => void;
     onarchive?: () => void;
     onhelp?: () => void;
+    /** Test hook: hands out the bridge so e2e can open busy windows. Nothing in the game uses it. */
+    onbridge?: (b: Bridge) => void;
   } = $props();
 
   // Presentational state only (Svelte runes). Game state lives in GameCore.
@@ -72,6 +77,11 @@
   let archiveReq = $state<{ id: number; url: string; announce?: boolean } | null>(null);
   let digits = $state<(string | null)[]>(dialDigits(graph, core.state.unlockedFragments));
   let cameraOpen = $state(false);
+  let helpOpen = $state(false);
+  let locked = $state(false); // the turn lock: a contact is typing or speaking
+  let activeSpeaker = $state('');
+  let mailRequest = $state<{ n: number; id: string } | null>(null);
+  const groupsFilled = $derived([0, 1, 2].filter((g) => digits.slice(g * 3, g * 3 + 3).every((d) => d !== null)).length);
   let showClose = $state(start.state.endingReached === 'unfinished'); // the reveal already happened
   let ending = $state<'none' | 'dimming' | 'held' | 'silence'>('none');
   let comms = $state<unknown>();
@@ -100,6 +110,7 @@
   }
 
   const pane = () => comms as unknown as {
+    notify(text: string): void;
     showTyping(h: string): void;
     hideTyping(h: string): void;
     appendToken(h: string, t: string): void;
@@ -115,19 +126,36 @@
   }
 
   function place(f: Fragment, ask = true): void {
-    if (f.medium === 'email') emails.push(emailFor(f));
-    else if (f.medium === 'fax') faxes.push(faxFor(f, graph.seed));
+    if (f.medium === 'email') {
+      const m = emailFor(f);
+      emails.push(m);
+      if (ask) newMail(m.id);
+    } else if (f.medium === 'fax') {
+      faxes.push(faxFor(f, graph.seed));
+      if (ask) pane().notify('✉ NEW FAX — open the FAX tab');
+    }
     else if (f.medium === 'archive') archiveReq = { id: (archiveReq?.id ?? 0) + 1, url: archiveUrlFor(f, graph.seed), announce: true };
     if (f.id === 'F1') void sitePointerMail(graph.seed).then((m) => m && emails.push(m));
     // F2 is a voicemail. The transcript is always in the inbox; the sound plays only when it first arrives.
     const vm = voicemailFor(graph.seed, f);
     if (vm) {
       emails.push(VOICEMAIL_EMAIL);
-      if (ask) void playVoicemail(vm, { ctx: unlockAudio() });
+      if (ask) {
+        // The box stays shut while the recording plays. Releasing twice is safe (end of play, or no play at all).
+        const release = bridge.hold(graph.contacts[0]!.handle);
+        void playVoicemail(vm, { ctx: unlockAudio(), onEnd: release }).then((played) => played || release());
+        newMail(VOICEMAIL_EMAIL.id);
+      }
     }
     digits = dialDigits(graph, core.state.unlockedFragments);
     // Beat 7: the camera is asked for when the code is whole, before the dial.
     if (ask && allDigits(digits) && !cameraOpen) cameraOpen = true;
+  }
+
+  /** A message just arrived: open it in the INBOX and say so in the comms pane. */
+  function newMail(id: string): void {
+    mailRequest = { n: (mailRequest?.n ?? 0) + 1, id };
+    pane().notify('✉ NEW MAIL — see INBOX');
   }
 
   const ui: UiPort = {
@@ -135,7 +163,7 @@
     hideTyping: (h) => pane().hideTyping(h),
     appendToken: (h, t) => pane().appendToken(h, t),
     endMessage: (h) => pane().endMessage(h),
-    addMessage: (m) => (ensureContact(m.handle), select(m.handle), pane().addMessage(m)),
+    addMessage: (m) => (m.fromPlayer || (ensureContact(m.handle), select(m.handle)), pane().addMessage(m)),
     setPresence: (handle, online, lastSeen) => {
       const c = contacts.find((x) => x.handle === handle);
       if (c) {
@@ -160,7 +188,17 @@
   let cast: CastEngine = offlineCast;
   let tts: { speak(v: string, t: AsyncIterable<string>): Promise<void> } = silent;
 
+  const lock = new TurnLock();
+  lock.onChange((busy, handle) => {
+    locked = busy;
+    activeSpeaker = busy ? (handle ?? '') : '';
+    // The microphone is shut while a contact talks, and opened again on every idle.
+    if (busy) engines?.stt.pause?.();
+    else engines?.stt.resume?.();
+  });
+
   const bridge = new Bridge({
+    lock,
     graph,
     core,
     ui,
@@ -175,6 +213,8 @@
     onSave: () => void save(),
     sleep,
   });
+
+  onbridge?.(bridge);
 
   function onInstaller(e: { type: 'installer-complete' }): void {
     if (e.type !== 'installer-complete') return;
@@ -195,6 +235,7 @@
   }
 
   function onTranscript(text: string): void {
+    if (lock.busy) return; // a line heard while a contact talks is dropped, like a typed one
     ui.addMessage({ handle: 'YOU', time: timeLabel(new Date()), text, fromPlayer: true });
     select(activeHandle);
     void bridge.onPlayerInput(text);
@@ -226,10 +267,18 @@
   async function onanswer(): Promise<void> {
     // The voice reads the code back as words, group by group; see script.ts for why.
     ensureContact(voice.handle);
-    bridge.say(voice, readback(graph.relayCode));
-    for (const line of REVEAL_LINES) {
-      await sleep(3000);
-      bridge.say(voice, line);
+    // One hold across the whole reveal, so the box stays shut in the gaps between lines.
+    const holdReveal = bridge.hold(voice.handle);
+    bridge.setScareBeat(true);
+    try {
+      bridge.say(voice, readback(graph.relayCode));
+      for (const line of REVEAL_LINES) {
+        await sleep(3000);
+        bridge.say(voice, line);
+      }
+    } finally {
+      holdReveal();
+      bridge.setScareBeat(false);
     }
     // The last community thread surfaces (Beat 9), in the archive pane, from its authored file.
     const thread = revealThreadFor(graph.seed);
@@ -237,6 +286,7 @@
     await sleep(2000);
     core.setEnding('unfinished'); // stays so unless the player closes the case
     save();
+    bridge.sayCloseLine();
     showClose = true;
   }
 
@@ -275,10 +325,9 @@
   }
 
   onMount(() => {
-    void readSignals(
-      { navigator: navigator as never, screen, document, matchMedia: window.matchMedia?.bind(window) },
-      graph.seed,
-    ).then((s) => (signals = s));
+    void readSignals({ navigator: navigator as never, screen, document, matchMedia: window.matchMedia?.bind(window) }).then(
+      (s) => (signals = s),
+    );
 
     const hide = () => document.visibilityState === 'hidden' && save();
     document.addEventListener('visibilitychange', hide);
@@ -291,6 +340,8 @@
     const off = () => {
       document.removeEventListener('visibilitychange', hide);
       window.removeEventListener('beforeunload', closing);
+      engines?.stt.resume?.(); // never leave the microphone paused behind us
+      lock.dispose();
       engines?.dispose();
     };
     // A resumed game puts every unlocked fragment back in its panel (chat text is not saved).
@@ -311,8 +362,13 @@
         tts = engines.tts;
         let done = 0;
         const parts = [engines.cast.ready(), engines.tts.ready(), engines.stt.ready()];
-        // shortcut: the workers post no byte counts yet, so the bar steps once per worker.
-        for (const p of parts) void p.catch(() => {}).then(() => (progress = ++done / parts.length));
+        model = `voice 0/${parts.length}`;
+        // shortcut: the workers post no byte counts yet, so the bar and its text step once per worker.
+        for (const p of parts)
+          void p.catch(() => {}).then(() => {
+            progress = ++done / parts.length;
+            model = `voice ${done}/${parts.length}`;
+          });
         await Promise.allSettled(parts);
       }
       model = '';
@@ -320,6 +376,11 @@
     })();
     return off;
   });
+
+  function openArchive(): void {
+    onarchive?.();
+    document.querySelector<HTMLElement>('[data-slot="archive"]')?.focus();
+  }
 
   const slots = [
     { id: 'comms', title: '☎ COMMS' },
@@ -338,13 +399,13 @@
       {#if importError}<span role="alert">{importError}</span>{/if}
     </span>
     <button type="button" class="link" disabled={!engines || micState !== 'off'} onclick={enableMic}>CONNECT{micState === 'off' ? ' (VOICE MODEM)' : ''}</button>
-    <button type="button" class="link" onclick={onarchive}>ARCHIVE</button>
-    <button type="button" class="link" onclick={onhelp}>HELP</button>
+    <button type="button" class="link" onclick={openArchive}>ARCHIVE</button>
+    <button type="button" class="link" onclick={() => ((helpOpen = !helpOpen), onhelp?.())}>HELP</button>
   </nav>
   <input class="hidden" type="file" accept="application/json,.json" bind:this={fileInput} onchange={onImport} aria-label="Import save file" />
   <div class="panels">
     {#each slots as s}
-      <section class="slot slot-{s.id}" data-slot={s.id}>
+      <section class="slot slot-{s.id}" data-slot={s.id} tabindex={s.id === 'archive' ? -1 : undefined}>
         <h2>{s.title}</h2>
         <div class="body" data-slot-body={s.id}>
           {#if s.id === 'comms'}
@@ -354,12 +415,15 @@
               bind:activeHandle
               inputVisible={readingGone}
               {micState}
+              {locked}
+              {activeSpeaker}
+              onattempt={() => bridge.onAttempt(activeSpeaker)}
               onsubmit={(text) => void bridge.onPlayerInput(text)}
             />
           {:else if s.id === 'inbox'}
-            <InboxPane {emails} {faxes} onviewattachment={(url) => (archiveReq = { id: (archiveReq?.id ?? 0) + 1, url })} />
+            <InboxPane {emails} {faxes} openRequest={mailRequest} onviewattachment={(url) => (archiveReq = { id: (archiveReq?.id ?? 0) + 1, url })} />
           {:else if s.id === 'dialer'}
-            <DialerPane {digits} offline={!ready} {onanswer} />
+            <DialerPane {digits} offline={!ready} {groupsFilled} {onanswer} />
           {:else}
             <ArchivePane request={archiveReq} />
           {/if}
@@ -388,6 +452,7 @@
       <InstallerPane onevent={onInstaller} />
     {/if}
   </div>
+  {#if helpOpen}<HelpPanel onclose={() => (helpOpen = false)} />{/if}
   <StatusBar {progress} {model} {ready} {sessionStart} />
   {#if ending !== 'none'}
     <div class="ending" data-ending={ending} aria-live="polite">

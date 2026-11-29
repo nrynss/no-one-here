@@ -51,6 +51,12 @@
       errorTone();
       return { result: '3D acceleration unavailable — archive mode  ⚠', cls: 'alert' };
     });
+    // One in-fiction line before the browser's own position prompt, so the prompt has a reason.
+    const why = 'local exchange check needs your approximate position. nothing is stored.';
+    await typeOut(why);
+    if (dead) return;
+    typing = null;
+    lines.push({ text: why, cls: 'dim' });
     await step('Verifying local exchange', async () => {
       const city = await verifyExchange(nav.geolocation);
       return city ? { result: `Exchange verified — ${city}  ✓` } : { result: 'Exchange lookup failed — routing blind  ✓', cls: 'dim' };
