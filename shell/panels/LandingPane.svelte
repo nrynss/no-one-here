@@ -14,10 +14,18 @@
     done = true;
     onstart?.();
   }
+  // Enter starts the game from the page or the START button. On the README link it must open the link instead.
+  function onkey(e: KeyboardEvent): void {
+    if (e.key !== 'Enter') return;
+    const t = e.target;
+    if (t instanceof Element && t !== document.body && t !== go) return;
+    e.preventDefault();
+    start();
+  }
   onMount(() => go?.focus({ preventScroll: true }));
 </script>
 
-<svelte:window onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), start())} />
+<svelte:window onkeydown={onkey} />
 
 <!-- Shown once, before the installer. No motion: it is cut in and cut out. Text lives in landing-text.ts. -->
 <section class="landing" aria-label="About this game">

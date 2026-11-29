@@ -16,13 +16,13 @@ export const LANDING = {
     'When all nine digits are in, press DIAL. If you would rather talk than type, press [ MIC ] and speak.',
   ],
   needs: [
-    'Chrome on a desktop or laptop, with WebGPU. Without it the game runs in archive mode, with written replies only.',
+    'Chrome or Edge on a desktop or laptop, with WebGPU. Without it the game runs in archive mode, with written replies only.',
     'A first download of about 0.9 GB. Your browser keeps it after that.',
     'About 30 to 60 minutes. Sound on. Headphones are best.',
     'The microphone and your location are optional. Your browser asks first, and you can say no. Play stays the same.',
   ],
   honest:
-    'It runs in your browser tab. Nothing you type, say or show leaves it. The game will act as if it knows where you are and who you are. ' +
+    'It runs in your browser tab. The code is written so that nothing you type, say or show leaves it. The game will act as if it knows where you are and who you are. ' +
     'Often it does not. The README says exactly what the code reads.',
   readmeUrl: 'https://github.com/nrynss/no-one-here#honest-limits',
   readmeLabel: 'README: what the game really reads',
