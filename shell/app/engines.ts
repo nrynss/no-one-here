@@ -1,6 +1,7 @@
 // The real workers and audio, built in the browser only. Tests give the App their own.
 import { CastClient, type WorkerLike } from '../../cast/cast-client.js';
 import { SttClient, type SttWorkerLike } from '../../cast/stt-client.js';
+import { AudioPack } from '../../cast/audio-pack.js';
 import { TtsClient, type TtsWorkerLike } from '../../cast/tts-client.js';
 import type { CastEngine } from '../../cast/harness.js';
 import type { Contact } from '../../core/case/types.js';
@@ -10,7 +11,7 @@ import workletUrl from '../audio/MicProcessor.worklet.ts?worker&url';
 
 export interface Engines {
   cast: CastEngine;
-  tts: { ready(): Promise<void>; speak(voiceId: string, t: AsyncIterable<string>): Promise<void>; setContacts(c: Pick<Contact, 'id' | 'voiceId'>[]): void };
+  tts: { ready(): Promise<void>; speak(voiceId: string, t: AsyncIterable<string>): Promise<void>; speakLine?(voiceId: string, text: string): Promise<void>; setContacts(c: Pick<Contact, 'id' | 'voiceId'>[]): void };
   stt: { ready(): Promise<void>; enable(): Promise<void>; disable(): void; pause?(): void; resume?(): void };
   dispose(): void;
 }
@@ -29,7 +30,7 @@ export const createEngines: EngineFactory = (denylist, onTranscript) => {
   const tts = new TtsClient(ttsWorker, { process: (pcm, r) => get().process(pcm, r), play: (b) => get().play(b),
     // Read only after a chunk has played, so the line (and the AudioContext) exists by then.
     get now() { return line?.now ?? 0; },
-  });
+  }, new AudioPack((u, i) => fetch(u, i)));
   const stt = new SttClient(
     sttWorker,
     { workletUrl, getUserMedia: (c) => navigator.mediaDevices.getUserMedia(c), createContext: () => new AudioContext() },

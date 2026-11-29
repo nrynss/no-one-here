@@ -14,6 +14,7 @@
     "coverage": "vitest run --coverage",
     "solve": "tsx scripts/solve.ts",
     "geo": "tsx scripts/build-geo.ts",
+    "audio-pack": "tsx scripts/build-audio-pack.ts",
     "eval-gate": "tsx scripts/eval-gate.ts",
     "check-hashes": "tsx scripts/check-hashes.ts",
     "check-asset-size": "tsx scripts/check-asset-size.ts",

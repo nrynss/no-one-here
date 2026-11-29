@@ -165,10 +165,12 @@ async function main(): Promise<number> {
     console.error('Set CLOUDFLARE_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY.');
     return 2;
   }
-  const manifest = JSON.parse(await readFile('public/manifest.json', 'utf8')) as { models: Entry[] };
+  // The model files and the audio pack (public/audio-pack.json) go up together.
+  const models: Entry[] = [];
+  for (const f of ['public/manifest.json', 'public/audio-pack.json']) models.push(...((JSON.parse(await readFile(f, 'utf8')) as { models: Entry[] }).models));
   const t = await run(
     { accountId, accessKeyId, secretAccessKey, bucket: opt('--bucket', 'no-one-here-assets'), dir: opt('--dir', '.'), dryRun: a.includes('--dry-run') },
-    manifest.models,
+    models,
   );
   return t.failed || t.missing ? 1 : 0;
 }

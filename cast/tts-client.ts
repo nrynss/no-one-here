@@ -1,5 +1,6 @@
 import type { Contact } from '../core/case/types.js';
 import type { TtsRequest, TtsResponse } from './tts-protocol.js';
+import { PACK_SAMPLE_RATE, type AudioPack } from './audio-pack.js';
 import type { AudioBufferLike } from '../shell/audio/TelephoneFilter.js';
 
 // The slice of Worker this client needs, so tests can pass a fake.
@@ -33,6 +34,7 @@ export class TtsClient {
   constructor(
     private readonly worker: TtsWorkerLike,
     private readonly line: LineLike,
+    private readonly pack?: Pick<AudioPack, 'get'>,
   ) {
     let resolve!: () => void;
     let reject!: (e: Error) => void;
@@ -90,6 +92,24 @@ export class TtsClient {
     }
     this.worker.postMessage({ type: 'end', id });
     await done;
+    await this.untilHeard();
+  }
+
+  // One whole authored line. A line in the audio pack plays from its file with no synthesis; a miss or any
+  // pack failure speaks it live. Both end the same way: when the last sound has played (the turn lock waits on it).
+  async speakLine(voiceId: string, text: string): Promise<void> {
+    const pcm = (await this.pack?.get(voiceId, text).catch(() => null)) ?? null;
+    if (!pcm) return this.speak(voiceId, (async function* () { yield text; })());
+    this.chain = this.chain
+      .then(async () => {
+        this.playEnd = await this.line.play(this.line.process(pcm, PACK_SAMPLE_RATE));
+      })
+      .catch(() => {});
+    await this.untilHeard();
+  }
+
+  // Resolves when everything queued on the line has finished playing.
+  private async untilHeard(): Promise<void> {
     await this.chain; // every chunk is queued on the line now
     const now = this.line.now;
     const left = this.playEnd > 0 && now !== undefined ? this.playEnd - now : 0;

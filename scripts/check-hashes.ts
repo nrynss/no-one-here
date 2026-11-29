@@ -1,5 +1,6 @@
 // Verifies every public/manifest.json entry against the files on disk: SHA-256 and size.
 // Usage: tsx scripts/check-hashes.ts [--dir <weights dir>] [--manifest <file>] [--format-only]
+// Default manifests: public/manifest.json and public/audio-pack.json (the pre-rendered fixed lines).
 //   --dir          where manifest paths are resolved (default .cache/weights)
 //   --format-only  only check that every sha256 is a real 64-hex value (no files needed; for CI)
 // Exit 0 when everything matches, 1 otherwise. G13 hooks call this.
@@ -13,6 +14,8 @@ export interface Problem {
   id: string;
   problem: string;
 }
+
+export const MANIFESTS = ['public/manifest.json', 'public/audio-pack.json'];
 
 const HEX64 = /^[0-9a-f]{64}$/;
 
@@ -55,7 +58,9 @@ async function main(): Promise<number> {
     const i = args.indexOf(name);
     return i >= 0 && args[i + 1] ? args[i + 1] : dflt;
   };
-  const manifest = JSON.parse(readFileSync(opt('--manifest', 'public/manifest.json'), 'utf8')) as Manifest;
+  // Without --manifest, both the model manifest and the audio pack manifest are checked as one.
+  const files = args.includes('--manifest') ? [opt('--manifest', '')] : MANIFESTS;
+  const manifest: Manifest = { models: files.flatMap((f) => (JSON.parse(readFileSync(f, 'utf8')) as Manifest).models) };
   const dir = resolve(opt('--dir', '.cache/weights'));
   let problems = checkFormat(manifest);
   if (!args.includes('--format-only')) {
