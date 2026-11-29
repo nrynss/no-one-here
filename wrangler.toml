@@ -12,12 +12,14 @@ bucket_name = "no-one-here-assets"
 
 [[kv_namespaces]]
 binding = "KV"
-id = "placeholder_kv_namespace_id"
+id = "50aec2455218482bb49e8309f748959f"
 
 [assets]
 binding = "ASSETS"
 directory = "./dist"
 not_found_handling = "single-page-application"
+# html_handling = "none": the shell fetches /artefacts/*.html with redirect:"error"; the default auto-trailing-slash answers 307.
+html_handling = "none"
 # Without this, a navigation to /auth/verify?token=... gets index.html and never reaches the Worker.
 # /artefacts is not listed: public/artefacts is served by assets directly.
 run_worker_first = ["/auth/*", "/save", "/models/*"]
