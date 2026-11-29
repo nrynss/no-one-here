@@ -57,6 +57,15 @@
       "text": "it's all there. dial it."
     },
     {
+      "id": "1142983895519fd6",
+      "path": "models/audio-pack/1142983895519fd6.ulaw",
+      "sha256": "2e0f81d466d083537807605976a446c68499cd551a0d4b2249eb3f500aac11f3",
+      "sizeBytes": 40800,
+      "role": "ally",
+      "voiceId": "bm_george",
+      "text": "who is this?"
+    },
+    {
       "id": "1405bdabc31b47fe",
       "path": "models/audio-pack/1405bdabc31b47fe.ulaw",
       "sha256": "1491ad5253ec76aa6e7949a0b7a1bbddb2be91c904fb26db47e7c073e90e55ab",
@@ -208,6 +217,15 @@
       "role": "watcher",
       "voiceId": "am_onyx",
       "text": "quiet. i can hear you typing."
+    },
+    {
+      "id": "49c235bf6c4e5d44",
+      "path": "models/audio-pack/49c235bf6c4e5d44.ulaw",
+      "sha256": "e75f66fb1ec9cd78d4a106d0da2789792fcf3f629d72a294bceb37a6e4dc4809",
+      "sizeBytes": 45600,
+      "role": "ally",
+      "voiceId": "bm_george",
+      "text": "we've been waiting."
     },
     {
       "id": "4d6de6272c6070cc",

@@ -23,6 +23,9 @@ function once(fn?: () => void): (() => void) | undefined {
   return fn && (() => (called ? undefined : ((called = true), fn())));
 }
 
+/** How often a line that is still playing tells the caller it is alive. Well under the turn lock's 30 s stall. */
+export const ALIVE_MS = 5000;
+
 interface Pending {
   resolve(): void;
   reject(e: Error): void;
@@ -37,6 +40,7 @@ export class TtsClient {
   private disposed = false;
   private playEnd = 0; // context-clock time the last queued chunk ends
   private readonly starts = new Map<string, () => void>(); // per speak: called once, when its first sound starts
+  private readonly alives = new Map<string, () => void>(); // per speak: called when a chunk of it arrives
 
   constructor(
     private readonly worker: TtsWorkerLike,
@@ -54,6 +58,7 @@ export class TtsClient {
       const m = e.data;
       if (m.type === 'ready') resolve();
       else if (m.type === 'audioChunk') {
+        this.alives.get(m.id)?.(); // synthesis is making progress
         // Playback is queued in arrival order; the line keeps the chunks gapless.
         this.chain = this.chain
           .then(async () => {
@@ -87,20 +92,35 @@ export class TtsClient {
   // Voices a token stream as it arrives. Resolves when the last chunk has finished playing
   // (or, with a line that has no clock, when the worker has sent every sentence).
   // `onStart` is called once: when the first sound of this line starts, or when the line ends without sound.
-  async speak(voiceId: string, tokenStream: AsyncIterable<string>, start?: () => void): Promise<void> {
+  // `alive` is called when a chunk arrives and every ALIVE_MS while sound is playing: the caller's stall watchdog.
+  async speak(voiceId: string, tokenStream: AsyncIterable<string>, start?: () => void, alive?: () => void): Promise<void> {
     const onStart = once(start);
+    const stopAlive = this.keepAlive(alive);
     try {
       await this.readyPromise;
       const id = String(this.nextId++);
       if (onStart) this.starts.set(id, onStart);
+      if (alive) this.alives.set(id, alive);
       try {
         await this.speakOne(id, voiceId, tokenStream);
       } finally {
         this.starts.delete(id);
+        this.alives.delete(id);
       }
     } finally {
+      stopAlive();
       onStart?.(); // a no-op when it already fired; else the caller must not keep its text hidden
     }
+  }
+
+  // While queued sound is still playing the line is alive, even when no new chunk arrives (synthesis ran ahead of playback).
+  // A dead worker plays nothing and sends nothing, so the watchdog still fires for it.
+  private keepAlive(alive?: () => void): () => void {
+    if (!alive) return () => {};
+    const t = setInterval(() => {
+      if (this.line.now !== undefined && this.playEnd > this.line.now) alive();
+    }, ALIVE_MS);
+    return () => clearInterval(t);
   }
 
   private async speakOne(id: string, voiceId: string, tokenStream: AsyncIterable<string>): Promise<void> {
@@ -121,11 +141,11 @@ export class TtsClient {
 
   // One whole authored line. A line in the audio pack plays from its file with no synthesis; a miss or any
   // pack failure speaks it live. Both end the same way: when the last sound has played (the turn lock waits on it).
-  async speakLine(voiceId: string, text: string, start?: () => void): Promise<void> {
+  async speakLine(voiceId: string, text: string, start?: () => void, alive?: () => void): Promise<void> {
     const onStart = once(start);
     const pcm = (await this.pack?.get(voiceId, text).catch(() => null)) ?? null;
     if (this.disposed) return onStart?.(); // the page is closing: do not build a new telephone line
-    if (!pcm) return this.speak(voiceId, (async function* () { yield text; })(), onStart);
+    if (!pcm) return this.speak(voiceId, (async function* () { yield text; })(), onStart, alive);
     this.chain = this.chain
       .then(async () => {
         const buf = this.line.process(pcm, PACK_SAMPLE_RATE);
@@ -133,9 +153,11 @@ export class TtsClient {
         this.later(this.playEnd - buf.duration, onStart);
       })
       .catch(() => {});
+    const stopAlive = this.keepAlive(alive);
     try {
       await this.untilHeard();
     } finally {
+      stopAlive();
       onStart?.();
     }
   }

@@ -32,9 +32,9 @@ export interface UiPort {
 
 export interface Voice {
   /** `onStart` fires once, when the first sound starts (or when the voice ends with none). */
-  speak(voiceId: string, tokens: AsyncIterable<string>, onStart?: () => void): Promise<void>;
+  speak(voiceId: string, tokens: AsyncIterable<string>, onStart?: () => void, alive?: () => void): Promise<void>;
   /** One whole authored line: played from the audio pack when it holds the line, else spoken live. */
-  speakLine?(voiceId: string, text: string, onStart?: () => void): Promise<void>;
+  speakLine?(voiceId: string, text: string, onStart?: () => void, alive?: () => void): Promise<void>;
 }
 
 export interface BridgeDeps {
@@ -302,7 +302,7 @@ export class Bridge {
       held = '';
       openGate();
     };
-    const spoken = (async () => tts.speak(contact.voiceId, out.iterable, reveal))()
+    const spoken = (async () => tts.speak(contact.voiceId, out.iterable, reveal, () => release?.touch()))()
       .catch(() => {}) // the text is the caption: no voice, still a message
       .finally(reveal);
     // Authored lines (nudges, interruptions) wait for this voice to end; they never talk over it.
@@ -420,12 +420,13 @@ export class Bridge {
     ui.showTyping(handle);
     await this.sleep(1200);
     ui.hideTyping(handle);
-    ui.addMessage({ handle, time: timeLabel(this.now()), text: BEAT1_WHO, fromPlayer: false });
+    // Voiced like every other line (from the audio pack, so no model load is waited on); the text shows with the voice.
+    await this.authored(this.ally, BEAT1_WHO, BEAT1_WHO);
     await new Promise<string>((r) => (this.waiter = r));
     ui.showTyping(handle);
     await this.sleep(2500); // "a long pause"
     ui.hideTyping(handle);
-    ui.addMessage({ handle, time: timeLabel(this.now()), text: BEAT1_WAITING, fromPlayer: false });
+    await this.authored(this.ally, BEAT1_WAITING, BEAT1_WAITING); // done before Beat 2 so the two voices never cross
     core.enterBeat(2);
     this.inBeat1 = false;
     this.d.onSave();
@@ -456,12 +457,12 @@ export class Bridge {
    * One authored line: a hold, the message, the voice. Never mid-stream: CommsPane.appendToken extends the
    * last message, so a line added while a contact is streaming would swallow its next tokens.
    */
-  private authored(speaker: Contact, text: string, voiced: string): void {
+  private authored(speaker: Contact, text: string, voiced: string): Promise<void> {
     this.speaking = speaker.handle;
     const release = this.d.lock?.enter(speaker.handle);
     if (release) this.queuedHolds.add(release);
     const touchQueued = (): void => this.queuedHolds.forEach((h) => h.touch()); // a line waiting behind others is alive
-    const run = (): void => {
+    const run = (): Promise<void> => {
       // The message shows when this line's voice starts (after the earlier voices and the pack lookup).
       let called = false;
       let capTimer: ReturnType<typeof setTimeout> | undefined;
@@ -480,7 +481,7 @@ export class Bridge {
           capTimer = setTimeout(showMessage, REVEAL_CAP_MS);
           try {
             const { tts } = this.d;
-            await (tts.speakLine ? tts.speakLine(speaker.voiceId, voiced, showMessage) : tts.speak(speaker.voiceId, (async function* () { yield voiced; })(), showMessage));
+            await (tts.speakLine ? tts.speakLine(speaker.voiceId, voiced, showMessage, touchQueued) : tts.speak(speaker.voiceId, (async function* () { yield voiced; })(), showMessage, touchQueued));
           } finally {
             showMessage(); // no sound, a failure or a silent voice: the text still shows
             touchQueued();
@@ -488,14 +489,18 @@ export class Bridge {
         })
         .catch(() => {});
       this.voiceTail = p;
-      void this.bounded(p).then(() => {
+      return this.bounded(p).then(() => {
         showMessage(); // a queue that never drains must not hide this text for good
         if (release) this.queuedHolds.delete(release);
         release?.();
       });
     };
-    if (this.streaming) this.queued.push(run);
-    else run();
+    // Resolves when this line has been voiced. A line parked behind a streaming message does not wait for it.
+    if (this.streaming) {
+      this.queued.push(() => void run());
+      return Promise.resolve();
+    }
+    return run();
   }
 
   private flush(): void {

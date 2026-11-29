@@ -10,7 +10,7 @@ import { TurnLock } from './turn-lock.js';
 import { closeLine, dialerHint, mediumLine, nudge } from './nudges.js';
 import { pick } from './interrupts.js';
 
-function rig(script: string[][], opts: { cast?: CastEngine; fallbackMs?: number; stallMs?: number; lock?: TurnLock; speakEnds?: () => Promise<void>; startGate?: () => Promise<void>; lines?: string[] } = {}) {
+function rig(script: string[][], opts: { cast?: CastEngine; fallbackMs?: number; stallMs?: number; lock?: TurnLock; speakEnds?: (alive?: () => void) => Promise<void>; startGate?: () => Promise<void>; lines?: string[] } = {}) {
   const graph = generate(0); // WAKEFIELD: ally torch042, F1 fax 314, F2 chat 971, F3 archive 086
   const core = new GameCore(graph, newSave(graph), undefined, DENYLIST);
   const cast = new MockCastEngine(script);
@@ -33,7 +33,7 @@ function rig(script: string[][], opts: { cast?: CastEngine; fallbackMs?: number;
     core,
     cast: opts.cast ?? cast,
     tts: {
-      speak: async (_v, s, onStart) => {
+      speak: async (_v, s, onStart, alive) => {
         let all = '';
         let started = false;
         for await (const t of s) {
@@ -46,7 +46,7 @@ function rig(script: string[][], opts: { cast?: CastEngine; fallbackMs?: number;
         }
         spoken.push(all);
         if (!started) onStart?.();
-        await opts.speakEnds?.();
+        await opts.speakEnds?.(alive);
       },
       ...(opts.lines ? { speakLine: async (v: string, t: string, onStart?: () => void) => { await opts.startGate?.(); onStart?.(); opts.lines!.push(`${v}|${t}`); } } : {}),
     },
@@ -172,8 +172,7 @@ describe('Bridge', () => {
   it('Beat 1 is scripted: no model call, the handle never reaches the core', async () => {
     const r = rig([['x']]);
     const run = r.bridge.runBeat1();
-    await Promise.resolve();
-    await Promise.resolve();
+    await settle(); // the first line is voiced before the handle prompt
     await r.bridge.onPlayerInput('xX_hello_Xx'); // the handle
     await run;
     expect(r.text.torch042).toBe(BEAT1_WHO + BEAT1_WAITING);
@@ -200,8 +199,7 @@ describe('Bridge', () => {
     expect(r.core.state.shownFacts).toEqual([]);
     expect(r.core.state.unlockedFragments).toEqual([]);
     expect(r.cast.calls).toHaveLength(0);
-    await Promise.resolve();
-    await Promise.resolve();
+    await settle();
     await r.bridge.onPlayerInput('handle');
     await run;
     await r.bridge.onPlayerInput('hi torch042'); // Beat 2 has begun: now it counts
@@ -417,6 +415,59 @@ describe('Bridge with a turn lock', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  // The live stall: the voice outlasts the last token by more than 30 s. The voice's alive calls must keep the hold.
+  const longVoice = () => {
+    let first = true; // only the first voice is long; a nudge that follows the input is quick
+    return (alive?: () => void) =>
+      new Promise<void>((res) => {
+        if (!first) return res();
+        first = false;
+        let n = 0;
+        const t = setInterval(() => {
+          alive?.();
+          if (++n === 8) (clearInterval(t), res()); // 8 x 6 s = 48 s of sound
+        }, 6_000);
+      });
+  };
+  it('a voice that runs 48 s after the last token keeps the lock shut while it reports alive, then frees it', async () => {
+    vi.useFakeTimers();
+    try {
+      const lock = new TurnLock({ warn: () => {} });
+      const r = rig([['hi. ']], { lock, speakEnds: longVoice() });
+      void r.bridge.onPlayerInput('hi torch042, i am here');
+      await vi.advanceTimersByTimeAsync(45_000);
+      expect(lock.busy).toBe(true);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(lock.busy).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('an authored line that plays 48 s keeps its hold while it reports alive', async () => {
+    vi.useFakeTimers();
+    try {
+      const lock = new TurnLock({ warn: () => {} });
+      const r = rig([['x']], { lock, speakEnds: longVoice() });
+      r.bridge.say(r.graph.contacts[0]!, 'a long authored line');
+      await vi.advanceTimersByTimeAsync(45_000);
+      expect(lock.busy).toBe(true);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(lock.busy).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('Beat 1 voices both of its lines and the text shows with the voice', async () => {
+    const lines: string[] = [];
+    const r = rig([['x']], { lines });
+    const run = r.bridge.runBeat1();
+    await settle();
+    await r.bridge.onPlayerInput('handle');
+    await run;
+    expect(lines.map((l) => l.split('|')[1])).toEqual([BEAT1_WHO, BEAT1_WAITING]);
+    expect(lines.every((l) => l.startsWith(r.graph.contacts[0]!.voiceId + '|'))).toBe(true);
   });
 
   it('four queued 10 s lines keep the lock shut until the last one ends', async () => {
