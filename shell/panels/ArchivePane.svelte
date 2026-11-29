@@ -151,7 +151,7 @@
   <div class="chrome">
     <button type="button" class="nav" class:dim={!canBack(history)} disabled={!canBack(history)} aria-label="Back" onclick={back}>◄</button>
     <button type="button" class="nav" class:dim={!canForward(history)} disabled={!canForward(history)} aria-label="Forward" onclick={forward}>►</button>
-    <div class="url" data-testid="url-bar" role="textbox" aria-readonly="true" aria-label="Address">{current}</div>
+    <div class="url" data-testid="url-bar" role="textbox" aria-readonly="true" aria-label="Address" title={current}>{current}</div>
     <button type="button" class="nav src" onclick={() => (viewSource = !viewSource)}>{viewSource ? '[RENDERED]' : '[SRC]'}</button>
   </div>
 
@@ -170,7 +170,10 @@
     {:else if viewSource}
       <pre class="source" data-testid="source">{#each segments as seg, i (i)}<span class={seg.kind}>{seg.text}</span>{/each}</pre>
     {:else}
-      <iframe class="page" title="Archive page" sandbox="allow-same-origin" {srcdoc} onload={onFrameLoad}></iframe>
+      <!-- The wrapper is the size the pane gives; the frame is laid out 1/scale larger and scaled down to fit, so the period page grows with the root step. -->
+      <div class="viewport">
+        <iframe class="page" title="Archive page" sandbox="allow-same-origin" {srcdoc} onload={onFrameLoad}></iframe>
+      </div>
     {/if}
   </div>
 </section>
@@ -183,26 +186,32 @@
     min-height: 0;
     background: var(--panel-bg);
     color: var(--text);
-    border: 1px solid var(--panel-edge);
-    font-family: 'Courier New', 'Courier', monospace;
+    font: 1rem/1.4 'Courier New', 'Courier', monospace;
   }
   .chrome {
     display: flex;
     align-items: stretch;
-    gap: 4px;
-    padding: 3px;
-    border-bottom: 1px solid var(--panel-edge);
+    gap: var(--s1);
+    padding: var(--s1);
+    border-bottom: var(--bevel-w) solid var(--panel-edge);
   }
   .nav {
+    min-height: var(--row-h);
     background: var(--panel-bg);
     color: var(--text);
-    border: 1px solid;
+    border: var(--bevel-w) solid;
     border-color: var(--bevel-hi) var(--bevel-lo) var(--bevel-lo) var(--bevel-hi);
     border-radius: 0;
-    font-family: 'Courier New', 'Courier', monospace;
-    font-size: 11px;
-    padding: 0 6px;
+    font: 0.875rem 'Courier New', 'Courier', monospace;
+    padding: 0 var(--s2);
     cursor: pointer;
+  }
+  .nav:hover:not(:disabled) {
+    background: var(--panel-edge);
+  }
+  .nav:active:not(:disabled) {
+    border-color: var(--bevel-lo) var(--bevel-hi) var(--bevel-hi) var(--bevel-lo);
+    padding-top: 1px;
   }
   .nav.dim,
   .nav:disabled {
@@ -217,21 +226,21 @@
     text-overflow: ellipsis;
     background: var(--bg);
     color: var(--text);
-    border: 1px solid;
+    border: var(--bevel-w) solid;
     border-color: var(--bevel-lo) var(--bevel-hi) var(--bevel-hi) var(--bevel-lo);
-    font-size: 11px;
-    line-height: 18px;
-    padding: 0 4px;
+    font-size: 0.875rem;
+    line-height: calc(var(--row-h) - 2 * var(--bevel-w));
+    padding: 0 var(--s2);
     user-select: text;
   }
   .banner {
-    height: 20px;
-    line-height: 20px;
     box-sizing: border-box;
-    border: 1px solid var(--verified);
+    min-height: var(--row-h);
+    line-height: calc(var(--row-h) - 2 * var(--bevel-w));
+    border: var(--bevel-w) solid var(--verified);
     color: var(--verified);
-    font-size: 11px;
-    padding: 0 6px;
+    font-size: 0.875rem;
+    padding: 0 var(--s2);
   }
   .body {
     flex: 1;
@@ -239,22 +248,33 @@
     display: flex;
     flex-direction: column;
     background: var(--bg);
+    overflow-x: hidden;
   }
-  .page {
+  .viewport {
+    position: relative;
     flex: 1;
-    width: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+  /* Scaled with transform: the zoom property is not standard everywhere. */
+  .page {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: calc(100% / var(--ui-scale));
+    height: calc(100% / var(--ui-scale));
+    transform: scale(var(--ui-scale));
+    transform-origin: 0 0;
     border: 0;
-    background: #ffffff;
   }
   .source {
     flex: 1;
     margin: 0;
     overflow: auto;
-    padding: 4px;
+    padding: var(--s1);
     background: var(--bg);
     color: var(--text);
-    font-family: 'Courier New', 'Courier', monospace;
-    font-size: 11px;
+    font: 0.875rem/1.4 'Courier New', 'Courier', monospace;
     white-space: pre-wrap;
     word-break: break-all;
   }
@@ -268,8 +288,7 @@
     color: var(--text-dim);
   }
   .note {
-    padding: 8px;
-    font-size: 12px;
+    padding: var(--s2);
     color: var(--text-dim);
   }
 </style>

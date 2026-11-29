@@ -1,5 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import ArchivePane from './ArchivePane.svelte';
 import { reactiveProps } from './dialer/props.svelte';
 
@@ -195,5 +197,22 @@ describe('ArchivePane', () => {
       await mountDefault();
       expect(frame()!.getAttribute('srcdoc')).toContain('<h1>Real</h1>');
     });
+  });
+});
+
+describe('ArchivePane layout', () => {
+  it('puts the full URL in a title, and the frame in a sized wrapper', async () => {
+    await render();
+    expect(document.body.querySelector('[data-testid=url-bar]')!.getAttribute('title')).toBe('http://archive.thehum.invalid/index.html');
+    expect(frame()!.parentElement!.classList.contains('viewport')).toBe(true);
+    expect(frame()!.getAttribute('srcdoc')).toContain('pre{white-space:pre-wrap}');
+  });
+
+  it('scales the frame with transform on a sized wrapper, never zoom, and has no white background of its own', () => {
+    const src = readFileSync(join(__dirname, 'ArchivePane.svelte'), 'utf8');
+    expect(src).toMatch(/transform:\s*scale\(var\(--ui-scale\)\)/);
+    expect(src).toMatch(/width:\s*calc\(100% \/ var\(--ui-scale\)\)/);
+    expect(src).not.toMatch(/\bzoom\s*:/);
+    expect(src).not.toMatch(/#fff(fff)?\b/i);
   });
 });

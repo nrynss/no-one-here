@@ -44,6 +44,43 @@ describe('DialerPane', () => {
     expect(document.body.textContent).toContain('RELAY CONSOLE OFFLINE');
   });
 
+  it('labels the three slot groups and lets the caller rename them', () => {
+    render({ digits: Array(9).fill(null) });
+    const labels = () => [...document.body.querySelectorAll('.glabel')].map((e) => e.textContent);
+    expect(labels()).toEqual(['FAX', 'LINE', 'SITE']);
+    expect(document.body.querySelectorAll('.group')).toHaveLength(3);
+    expect(document.body.querySelectorAll('.group:nth-child(2) .slot')).toHaveLength(3);
+    unmount(cmp!);
+    document.body.innerHTML = '';
+    render({ digits: Array(9).fill(null), groupLabels: ['A', 'B', 'C'] });
+    expect(labels()).toEqual(['A', 'B', 'C']);
+  });
+
+  it('switches the console text from OFFLINE to ONLINE with the group count', () => {
+    const props = reactiveProps<{ digits: Array<string | null>; ready: boolean; groupsFilled: number }>({
+      digits: Array(9).fill(null),
+      ready: false,
+      groupsFilled: 0,
+    });
+    render(props);
+    const text = () => document.body.querySelector('.console')!.textContent!.replace(/\s+/g, ' ').trim();
+    expect(text()).toBe('RELAY CONSOLE OFFLINE — case files restoring…');
+    props.ready = true;
+    flushSync();
+    expect(text()).toBe('RELAY CONSOLE ONLINE — 0 of 3 groups');
+    props.groupsFilled = 2;
+    flushSync();
+    expect(text()).toBe('RELAY CONSOLE ONLINE — 2 of 3 groups');
+    props.groupsFilled = 9;
+    flushSync();
+    expect(text()).toBe('RELAY CONSOLE ONLINE — 3 of 3 groups');
+  });
+
+  it('without ready it follows offline, so the current App wiring switches too', () => {
+    render({ digits: Array(9).fill(null), offline: false });
+    expect(document.body.querySelector('.console')!.textContent).toContain('ONLINE — 0 of 3 groups');
+  });
+
   it('does nothing when DIAL is pressed while disabled', () => {
     const ondial = vi.fn();
     const play = vi.fn();

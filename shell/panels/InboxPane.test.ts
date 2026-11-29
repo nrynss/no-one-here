@@ -1,5 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import InboxPane from './InboxPane.svelte';
 import type { EmailItem, FaxItem } from './inbox/types';
 
@@ -114,5 +116,27 @@ describe('InboxPane', () => {
     click(rows[1]);
     expect(q('.fax img')).toBeNull();
     expect(q('[data-testid=fax-viewer]')!.textContent).toContain('NO IMAGE');
+  });
+});
+
+describe('InboxPane layout', () => {
+  it('rows hold from, date and the full subject as a title (two-line row)', () => {
+    render({ emails, faxes });
+    const row = q('.row')!;
+    expect([...row.children].map((c) => c.classList[0])).toEqual(['dot', 'from', 'date', 'subject']);
+    expect(row.querySelector('.subject')!.getAttribute('title')).toBe('re: exchange logs');
+  });
+
+  it('the fax tab gets the faxtab class so the scan fills the body, and the img is contained', () => {
+    render({ emails, faxes });
+    expect(q('[role=tabpanel]')!.classList.contains('faxtab')).toBe(false);
+    click(tab('FAX'));
+    expect(q('[role=tabpanel]')!.classList.contains('faxtab')).toBe(true);
+    click(document.body.querySelectorAll('.row')[0]);
+    expect(q('[data-testid=fax-viewer] .fax img')).not.toBeNull();
+    const src = readFileSync(join(__dirname, 'InboxPane.svelte'), 'utf8');
+    expect(src).toMatch(/object-fit:\s*contain/);
+    expect(src).not.toMatch(/image-rendering:\s*pixelated/);
+    expect(src).toMatch(/\.viewer\s*\{[^}]*min-height:\s*40%/);
   });
 });

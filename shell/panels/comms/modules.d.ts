@@ -10,6 +10,9 @@ declare module '*/CommsPane.svelte' {
     activeHandle?: string;
     inputVisible?: boolean;
     micState?: 'off' | 'idle' | 'listening';
+    locked?: boolean;
+    activeSpeaker?: string;
+    onattempt?: () => void;
     onsubmit?: (text: string, handle: string) => void;
     onselect?: (handle: string) => void;
   };

@@ -84,7 +84,7 @@
     </button>
   </div>
 
-  <div id="inbox-panel" role="tabpanel" aria-labelledby={'inbox-tab-' + tab} class="tabpanel">
+  <div id="inbox-panel" role="tabpanel" aria-labelledby={'inbox-tab-' + tab} class="tabpanel" class:faxtab={tab === 'fax'}>
   {#if tab === 'inbox'}
     <ul class="list" aria-label="Messages">
       {#each emails as m (m.id)}
@@ -92,8 +92,8 @@
           <button type="button" class="row" class:open={m.id === openEmail} onclick={() => showEmail(m.id)}>
             <span class="dot" aria-label={isUnread('e:' + m.id, m.unread) ? 'unread' : undefined}>{isUnread('e:' + m.id, m.unread) ? '●' : ' '}</span>
             <span class="from">{m.from}</span>
-            <span class="subject">{m.subject}{#if m.attachments?.length}<span class="att" title="Attachment"> [ATT]</span>{/if}</span>
             <span class="date">{m.date}</span>
+            <span class="subject" title={m.subject}>{m.subject}{#if m.attachments?.length}<span class="att" title="Attachment"> [ATT]</span>{/if}</span>
           </button>
         </li>
       {/each}
@@ -120,8 +120,8 @@ SUBJECT: {email.subject}</pre>
           <button type="button" class="row" class:open={f.id === openFax} onclick={() => showFax(f.id)}>
             <span class="dot" aria-label={isUnread('f:' + f.id, f.unread) ? 'unread' : undefined}>{isUnread('f:' + f.id, f.unread) ? '●' : ' '}</span>
             <span class="from">{f.sender}</span>
-            <span class="subject">{f.title}</span>
             <span class="date">{f.date}</span>
+            <span class="subject" title={f.title}>{f.title}</span>
           </button>
         </li>
       {/each}
@@ -150,33 +150,38 @@ SUBJECT: {email.subject}</pre>
     min-height: 0;
     background: var(--panel-bg);
     color: var(--text);
-    border: 1px solid var(--panel-edge);
-    font-family: 'Courier New', 'Courier', monospace;
-    font-size: 12px;
+    font: 1rem/1.4 'Courier New', 'Courier', monospace;
   }
   .tabs {
     display: flex;
-    gap: 2px;
-    padding: 2px 2px 0;
+    gap: var(--s1);
+    padding: var(--s1) var(--s1) 0;
   }
   .tab {
-    font-family: 'Fixedsys Excelsior', 'Courier New', monospace;
-    font-size: 12px;
-    color: var(--text);
-    border: 1px solid;
+    min-height: var(--row-h);
+    font: 1.25rem/1 'VT323', 'Courier New', monospace;
+    color: var(--text-dim);
+    border: var(--bevel-w) solid;
     border-radius: 0;
-    padding: 2px 10px;
+    padding: 0 var(--s3);
     cursor: pointer;
     background: var(--bg);
     border-color: var(--bevel-lo) var(--bevel-hi) var(--bevel-hi) var(--bevel-lo);
   }
+  .tab:hover {
+    color: var(--text);
+  }
   .tab.active {
+    color: var(--text);
     background: var(--panel-bg);
     border-color: var(--bevel-hi) var(--bevel-lo) var(--bevel-lo) var(--bevel-hi);
   }
+  .tab:active {
+    padding-top: 1px;
+  }
   .badge {
     color: var(--accent);
-    margin-left: 4px;
+    margin-left: var(--s1);
   }
   .tabpanel {
     display: flex;
@@ -188,26 +193,40 @@ SUBJECT: {email.subject}</pre>
     list-style: none;
     margin: 0;
     padding: 0;
-    height: 160px;
-    flex: none;
+    flex: 1 1 0;
+    min-height: 0;
     overflow-y: auto;
-    border-bottom: 1px solid var(--panel-edge);
+    border-bottom: var(--bevel-w) solid var(--panel-edge);
+  }
+  /* Fax tab: the list stays short so the scan gets the body. */
+  .faxtab .list {
+    flex: 0 1 auto;
+    max-height: 30%;
   }
   .row {
     display: grid;
-    grid-template-columns: 14px 200px 1fr auto;
-    gap: 6px;
-    align-items: center;
+    grid-template-columns: 1rem minmax(0, 1fr) auto;
+    column-gap: var(--s2);
+    align-items: baseline;
     width: 100%;
-    height: 20px;
-    padding: 0 4px;
+    min-height: calc(var(--row-h) * 2);
+    box-sizing: border-box;
+    padding: var(--s1) var(--s2);
     text-align: left;
     background: transparent;
     color: var(--text);
     border: 0;
+    border-bottom: var(--bevel-w) solid var(--bevel-lo);
     border-radius: 0;
     font: inherit;
     cursor: pointer;
+  }
+  .row:hover {
+    background: var(--panel-edge);
+  }
+  .row:active {
+    background: var(--bevel-lo);
+    padding-top: calc(var(--s1) + 1px);
   }
   .row.open {
     background: var(--bevel-lo);
@@ -221,61 +240,86 @@ SUBJECT: {email.subject}</pre>
     white-space: nowrap;
     text-overflow: ellipsis;
   }
+  .subject {
+    grid-column: 2 / 4;
+  }
   .date {
+    font-size: 0.8125rem;
     color: var(--text-dim);
   }
   .att {
     color: var(--text-dim);
   }
   .viewer {
-    flex: 1;
-    min-height: 0;
+    flex: 0 0 40%;
+    min-height: 40%;
     overflow-y: auto;
-    padding: 6px;
+    padding: var(--s2);
     background: var(--bg);
+  }
+  .faxtab .viewer {
+    flex: 1 1 0;
+    padding: 0;
+    overflow: hidden;
   }
   .headers,
   .text {
-    margin: 0 0 8px;
+    margin: 0 0 var(--s2);
     font-family: 'Courier New', 'Courier', monospace;
+    font-size: 1rem;
     white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   .headers {
+    font-size: 0.8125rem;
     color: var(--text-dim);
-  }
-  .text {
-    font-size: 12px;
   }
   .attachment {
     display: flex;
-    gap: 8px;
+    gap: var(--s2);
     align-items: center;
-    padding: 3px 6px;
-    border: 1px solid var(--panel-edge);
+    min-height: var(--row-h);
+    padding: var(--s1) var(--s2);
+    border: var(--bevel-w) solid var(--panel-edge);
   }
   .view {
     background: transparent;
     color: var(--accent);
-    border: 0;
+    border: var(--bevel-w) solid;
+    border-color: var(--bevel-hi) var(--bevel-lo) var(--bevel-lo) var(--bevel-hi);
+    border-radius: 0;
+    padding: 0 var(--s2);
     font: inherit;
     cursor: pointer;
+  }
+  .view:hover {
+    background: var(--panel-edge);
+  }
+  .view:active {
+    border-color: var(--bevel-lo) var(--bevel-hi) var(--bevel-hi) var(--bevel-lo);
+    padding-top: 1px;
   }
   .fax {
     position: relative;
     width: 100%;
+    height: 100%;
   }
   .fax img {
     display: block;
     width: 100%;
-    height: auto;
+    height: 100%;
+    object-fit: contain;
+    image-rendering: auto;
   }
   .scan {
     position: absolute;
     inset: 0;
     pointer-events: none;
-    background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0.15) 0, rgba(0, 0, 0, 0.15) 2px, transparent 2px, transparent 4px);
+    --scan: color-mix(in srgb, var(--bg) 15%, transparent);
+    background: repeating-linear-gradient(to bottom, var(--scan) 0, var(--scan) 2px, transparent 2px, transparent 4px);
   }
   .missing {
+    margin: var(--s2);
     color: var(--alert);
   }
 </style>
