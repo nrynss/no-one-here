@@ -29,3 +29,12 @@ test('Enter also starts', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(page.getByLabel('Client installer')).toBeVisible();
 });
+
+test('focus cannot leave the landing page: covered menu and panels are inert', async ({ page }) => {
+  await page.goto('/e2e/harness.html');
+  await expect(page.getByRole('region', { name: 'About this game' })).toBeVisible();
+  for (const key of ['Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Tab', 'Tab', 'Tab', 'Tab']) {
+    await page.keyboard.press(key);
+    expect(await page.evaluate(() => !!document.activeElement?.closest('.landing') || document.activeElement === document.body)).toBe(true);
+  }
+});

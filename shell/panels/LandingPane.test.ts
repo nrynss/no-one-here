@@ -135,6 +135,23 @@ describe('landing skip', () => {
   });
 });
 
+describe('landing: covered controls are inert', () => {
+  it('menu, panels and dock are inert while the landing shows, and not after START', async () => {
+    const { default: App } = await import('../App.svelte');
+    document.body.innerHTML = '';
+    const app = mount(App, { target: document.body, props: { sleep: async () => {} } });
+    await tick();
+    const covered = () => [...document.querySelectorAll('nav.menu, section.slot, .dock')];
+    expect(covered().length).toBe(6);
+    for (const el of covered()) expect((el as HTMLElement).inert).toBe(true);
+    expect(document.querySelector('.landing')!.closest('[inert]')).toBeNull(); // the landing itself stays usable
+    (document.querySelector('.landing button') as HTMLButtonElement).click();
+    await tick();
+    for (const el of covered()) expect((el as HTMLElement).inert).toBe(false);
+    unmount(app);
+  });
+});
+
 describe('landing house rules', () => {
   const src = readFileSync('shell/panels/LandingPane.svelte', 'utf8');
   it('uses no animation, no transition, no raw colour', () => {

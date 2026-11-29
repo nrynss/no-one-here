@@ -476,7 +476,7 @@
 
 <main class="client">
   <header class="title">THE HUM — CLIENT v2.4.1</header>
-  <nav class="menu">
+  <nav class="menu" inert={!entered}>
     <span class="file">FILE
       <button type="button" onclick={() => exportJson(core.state)}>[EXPORT SAVE]</button>
       <button type="button" onclick={() => fileInput?.click()}>[IMPORT SAVE]</button>
@@ -489,7 +489,7 @@
   <input class="hidden" type="file" accept="application/json,.json" bind:this={fileInput} onchange={onImport} aria-label="Import save file" />
   <div class="panels">
     {#each slots as s}
-      <section class="slot slot-{s.id}" data-slot={s.id} tabindex={s.id === 'archive' ? -1 : undefined}>
+      <section class="slot slot-{s.id}" data-slot={s.id} tabindex={s.id === 'archive' ? -1 : undefined} inert={!entered}>
         <h2>{s.title}</h2>
         <div class="body" data-slot-body={s.id}>
           {#if s.id === 'comms'}
@@ -518,7 +518,7 @@
       </section>
     {/each}
     <!-- Bottom of the dialer column: the camera feed (Beat 7) and, after the reveal, the close button. -->
-    <div class="dock" data-slot="surveillance">
+    <div class="dock" data-slot="surveillance" inert={!entered}>
       <div class="surveillance">
         <SurveillancePanel
           open={cameraOpen}
