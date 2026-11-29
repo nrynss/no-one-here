@@ -1,0 +1,37 @@
+<!doctype html><meta charset="utf-8"><title>noise probe</title>
+<script type="module">
+  // Real TelephoneFilter and ModemSoundscape on a real AudioContext. The destination is an
+  // AnalyserNode that feeds the real destination, so the test reads the level the speakers get.
+  import { TelephoneFilter } from '../shell/audio/TelephoneFilter.ts';
+  import { ModemSoundscape } from '../shell/audio/ModemSoundscape.ts';
+  const ctx = new AudioContext({ sampleRate: 48000 });
+  const an = ctx.createAnalyser();
+  an.fftSize = 4096;
+  an.connect(ctx.destination);
+  const proxy = new Proxy(ctx, {
+    get(t, k) {
+      if (k === 'destination') return an;
+      const v = t[k];
+      return typeof v === 'function' ? v.bind(t) : v;
+    },
+  });
+  const buf = new Float32Array(4096);
+  window.rms = () => {
+    an.getFloatTimeDomainData(buf);
+    let s = 0;
+    for (const x of buf) s += x * x;
+    const r = Math.sqrt(s / buf.length);
+    return r > 0 ? 20 * Math.log10(r) : -200;
+  };
+  window.ctx = ctx;
+  window.line = new TelephoneFilter(proxy);
+  window.modem = new ModemSoundscape(() => proxy);
+  // A 440 Hz tone at speech level through the line.
+  window.speak = (sec) => {
+    const n = 24000 * sec;
+    const pcm = new Float32Array(n);
+    for (let i = 0; i < n; i++) pcm[i] = 0.14 * Math.sin((2 * Math.PI * 440 * i) / 24000);
+    return window.line.play(window.line.process(pcm, 24000));
+  };
+  window.ready = true;
+</script>

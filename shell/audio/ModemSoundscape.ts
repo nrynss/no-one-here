@@ -24,6 +24,9 @@ export const HANDSHAKE: readonly Tone[] = [
   { at: 5.0, len: 0.9, f0: 1500, f1: 1700, type: 'sawtooth', gain: 0.03 },
 ];
 export const HANDSHAKE_SECONDS = 6;
+// The hiss bed fades to silence this long after it starts, then stays silent until stop().
+export const HISS_FADE_AFTER = 4; // seconds after the hiss starts (about 10 s after play())
+export const HISS_FADE_SECONDS = 2;
 
 export class ModemSoundscape {
   private ctx?: Ctx;
@@ -104,6 +107,15 @@ export class ModemSoundscape {
     src.connect(filter).connect(vol).connect(this.master);
     src.start();
     lfo.start();
+    // Fade out. The LFO is stopped with the fade so it cannot lift the gain again.
+    const now = ctx.currentTime;
+    const off = now + HISS_FADE_AFTER + HISS_FADE_SECONDS;
+    vol.gain.setValueAtTime(0.02, now + HISS_FADE_AFTER);
+    vol.gain.linearRampToValueAtTime(0, off);
+    depth.gain.setValueAtTime(0.008, now + HISS_FADE_AFTER);
+    depth.gain.linearRampToValueAtTime(0, off);
+    src.stop(off);
+    lfo.stop(off);
   }
 }
 

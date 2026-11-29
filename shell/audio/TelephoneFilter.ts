@@ -2,7 +2,7 @@
 // Group 8; later groups use it, they do not rewrite it.
 //
 // Graph:  chunk source -> input -> bandpass (300-3400 Hz) -> compressor -> destination
-//         looped white noise -> hiss gain (0.03) -> bandpass            (line noise, also band-limited)
+//         looped white noise -> hiss gain (0.01) -> bandpass            (line noise, also band-limited)
 
 // The slice of the Web Audio API this file uses, so tests can pass a fake.
 export interface AudioNodeLike {
@@ -37,7 +37,8 @@ export interface AudioContextLike {
 
 export const LOW_HZ = 300;
 export const HIGH_HZ = 3400;
-export const HISS_GAIN = 0.03;
+export const HISS_GAIN = 0.01;
+const HISS_TAIL = 0.3; // seconds of line noise after the last chunk
 const NOISE_SECONDS = 2;
 const NOISE_RATE = 24000;
 
@@ -48,6 +49,7 @@ export class TelephoneFilter {
   private readonly hissGain: AudioNodeLike & { gain: AudioParamLike };
   private hiss: BufferSourceLike | null = null;
   private nextStart = 0;
+  private hissEnd = 0; // context time the current hiss source is scheduled to stop
 
   constructor(private readonly ctx: AudioContextLike) {
     this.input = ctx.createGain();
@@ -78,7 +80,7 @@ export class TelephoneFilter {
     return this.ctx.currentTime;
   }
 
-  // Starts the looped line noise. Safe to call twice.
+  // Starts the looped line noise. Safe to call twice. play() uses it and schedules the stop.
   open(): void {
     if (this.hiss) return;
     const buf = this.ctx.createBuffer(1, NOISE_SECONDS * NOISE_RATE, NOISE_RATE);
@@ -101,6 +103,8 @@ export class TelephoneFilter {
   // Returns the time the buffer ends.
   async play(buf: AudioBufferLike): Promise<number> {
     if (this.ctx.state === 'suspended') await this.ctx.resume();
+    // The hiss lives only while a voice plays. A source that already stopped is replaced by a fresh one.
+    if (this.hiss && this.ctx.currentTime >= this.hissEnd) this.hiss = null;
     this.open();
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
@@ -108,6 +112,9 @@ export class TelephoneFilter {
     const at = Math.max(this.ctx.currentTime, this.nextStart);
     src.start(at);
     this.nextStart = at + buf.duration;
+    // A later stop() replaces an earlier one, so the hiss ends 0.3 s after the last chunk.
+    this.hissEnd = this.nextStart + HISS_TAIL;
+    this.hiss?.stop(this.hissEnd);
     return this.nextStart;
   }
 }
