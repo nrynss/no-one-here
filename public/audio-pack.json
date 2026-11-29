@@ -111,6 +111,15 @@
       "text": "go on, love. tell me you're listening."
     },
     {
+      "id": "1cd177d732e73333",
+      "path": "models/audio-pack/1cd177d732e73333.ulaw",
+      "sha256": "5d483358b8e85a0a69ee6eaf8cf299f0336d87503c1ebcd929d14df56281345e",
+      "sizeBytes": 36000,
+      "role": "voice",
+      "voiceId": "af_sky",
+      "text": "you called."
+    },
+    {
       "id": "1f9e19f8dd3ca074",
       "path": "models/audio-pack/1f9e19f8dd3ca074.ulaw",
       "sha256": "1f6bc79e5d7cb69ce8b02a75051384f0ea229c1f93d02875e07e5764d37af6ca",
