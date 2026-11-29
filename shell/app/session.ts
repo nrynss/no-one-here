@@ -93,8 +93,11 @@ export async function closeCase(seed: number, opts: { store?: Store; account?: b
   }
 }
 
-export function startSeed(search: string, random: () => number = () => crypto.getRandomValues(new Uint32Array(1))[0]!): number {
+/**
+ * The case for a new live session. Seed 0 (WAKEFIELD) unless `?seed=N` says otherwise: only seed 0 has
+ * authored cards, a fax image and archive pages. A saved game still resumes whatever seed it was (see chooseStart).
+ */
+export function startSeed(search: string): number {
   const q = new URLSearchParams(search).get('seed');
-  if (q !== null && /^\d{1,9}$/.test(q)) return Number(q);
-  return random() % 1_000_000_000;
+  return q !== null && /^\d{1,9}$/.test(q) ? Number(q) : 0;
 }

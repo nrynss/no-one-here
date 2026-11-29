@@ -4,7 +4,7 @@ import { generate } from '../../core/case/generator.js';
 import { deserialise } from '../../core/save/index.js';
 import { allDigits, dialDigits, readback } from './script.js';
 import { rewritePhones, filterToken } from '../../core/filter/index.js';
-import { readSignals } from './signals.js';
+import { browserSeed, readSignals, SIGNAL_SEED_KEY } from './signals.js';
 import { chooseStart, closeCase, CLOSED_KEY, newSave, persist, SAVE_KEY, startSeed } from './session.js';
 import { CARDS, cardFor } from './cards.js';
 
@@ -36,26 +36,54 @@ describe('dialDigits', () => {
 });
 
 describe('signals', () => {
-  it('uses real values when present and invents the same ones for a seed when missing', async () => {
+  const mem = () => {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), m };
+  };
+  it('uses real values when present', async () => {
     const real = await readSignals(
       { navigator: { hardwareConcurrency: 12, deviceMemory: 16, language: 'fr-FR', connection: { effectiveType: '4g' }, getBattery: async () => ({ level: 0.5 }) }, screen: { width: 2560, height: 1440 } },
-      7,
+      mem(),
     );
     expect(real).toMatchObject({ cores: 12, deviceMemory: 16, language: 'fr-FR', connection: '4g', battery: 0.5, screen: { w: 2560, h: 1440 } });
-    const a = await readSignals({}, 7);
-    const b = await readSignals({}, 7);
+  });
+  it('invents the same values all session: the seed is kept in one storage key', async () => {
+    const store = mem();
+    const a = await readSignals({}, store);
+    const b = await readSignals({}, store);
     expect(a).toEqual(b);
+    expect([...store.m.keys()]).toEqual([SIGNAL_SEED_KEY]);
     expect(a.cores).toBeGreaterThan(0);
     expect(a.screen.w).toBeGreaterThan(0);
   });
+  it('does not use the case seed: the browser seed decides, so two browsers differ', async () => {
+    const seeds = new Set<number>();
+    for (let i = 0; i < 20; i++) seeds.add(browserSeed(mem(), () => i * 7919 + 3));
+    expect(seeds.size).toBe(20);
+    const invent = async (n: number) => readSignals({}, { getItem: () => String(n), setItem() {} });
+    const all = await Promise.all([1, 2, 3, 4, 5, 6].map(invent));
+    const distinct = new Set(all.map((s) => `${s.connection}${s.deviceMemory}${s.cores}${s.screen.w}${s.battery}`));
+    expect(distinct.size).toBeGreaterThan(1);
+  });
+  it('the old case-seed argument is ignored, never used as the seed', async () => {
+    localStorage.clear();
+    const a = await readSignals({}, 7 as never);
+    expect(localStorage.getItem(SIGNAL_SEED_KEY)).not.toBeNull();
+    const b = await readSignals({}, 7 as never);
+    expect(a).toEqual(b);
+  });
+  it('a blocked store still gives values', async () => {
+    const blocked = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } };
+    expect((await readSignals({}, blocked)).cores).toBeGreaterThan(0);
+  });
   it('a battery API that throws does not break the read', async () => {
-    const s = await readSignals({ navigator: { getBattery: async () => { throw new Error('x'); } } }, 1);
+    const s = await readSignals({ navigator: { getBattery: async () => { throw new Error('x'); } } }, mem());
     expect(s.battery).toBeGreaterThan(0);
   });
   it('reads without any network call', async () => {
     const f = vi.fn();
     vi.stubGlobal('fetch', f);
-    await readSignals({}, 3);
+    await readSignals({}, mem());
     expect(f).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
@@ -112,9 +140,25 @@ describe('save and endings', () => {
     localStorage.setItem(SAVE_KEY, '{nope');
     expect(chooseStart(5, localStorage).kind).toBe('new');
   });
-  it('seed comes from ?seed= or a random draw', () => {
-    expect(startSeed('?seed=0', () => 5)).toBe(0);
-    expect(startSeed('?seed=abc', () => 12)).toBe(12);
+  it('a new live session starts at seed 0; ?seed=N still works; junk falls back to 0', () => {
+    expect(startSeed('')).toBe(0);
+    expect(startSeed('?seed=5')).toBe(5);
+    expect(startSeed('?seed=abc')).toBe(0);
+    expect(startSeed('?seed=1234567890')).toBe(0); // more than 9 digits
+  });
+  it('a saved random-seed game still resumes; nothing is cleared', () => {
+    localStorage.clear();
+    persist(newSave(generate(5)));
+    const s = chooseStart(startSeed(''), localStorage);
+    expect(s.kind).toBe('resume');
+    expect(s.graph.seed).toBe(5);
+    expect(localStorage.getItem(SAVE_KEY)).not.toBeNull();
+  });
+  it('with no save the default start is the WAKEFIELD case', () => {
+    localStorage.clear();
+    const s = chooseStart(startSeed(''), localStorage);
+    expect(s.kind).toBe('new');
+    expect(s.graph.seed).toBe(0);
   });
 });
 

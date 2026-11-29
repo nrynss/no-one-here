@@ -7,6 +7,8 @@ import { newSave } from './session.js';
 import { Bridge, BEAT1_WAITING, BEAT1_WHO, FALLBACK_LINE, type UiPort } from './bridge.js';
 import { DENYLIST } from './denylist.js';
 import { TurnLock } from './turn-lock.js';
+import { closeLine, dialerHint, mediumLine, nudge } from './nudges.js';
+import { pick } from './interrupts.js';
 
 function rig(script: string[][], opts: { cast?: CastEngine; fallbackMs?: number; stallMs?: number; lock?: TurnLock; speakEnds?: () => Promise<void> } = {}) {
   const graph = generate(0); // WAKEFIELD: ally torch042, F1 fax 314, F2 chat 971, F3 archive 086
@@ -55,9 +57,9 @@ describe('Bridge', () => {
     const r = rig([['hi. call ', '212-867-', '5309 now, ', 'or mail bob@gmail.com ', 'at openai ok']]);
     await r.bridge.onPlayerInput('hi torch042, i am here');
     expect(r.log.indexOf('typing:torch042')).toBeLessThan(r.log.indexOf('tok:torch042'));
-    expect(r.log.at(-2)).toBe('untyping:torch042');
-    expect(r.log.at(-1)).toBe('end:torch042');
-    const shown = r.text.torch042!;
+    const end = r.log.indexOf('end:torch042');
+    expect(r.log[end - 1]).toBe('untyping:torch042');
+    const shown = r.text.torch042!.replace(mediumLine('ally', 'fax')!, ''); // the scripted "look at the fax" line follows the model's
     expect(shown).not.toMatch(/212|867|5309|gmail|openai/i); // split across tokens, still caught
     await new Promise((res) => setTimeout(res, 0));
     expect(r.spoken[0]).toBe(shown); // the voice hears exactly what the pane shows
@@ -133,8 +135,9 @@ describe('Bridge', () => {
     const r = rig([['x'], ['y'], long, ['z']]);
     await r.bridge.onPlayerInput('hi torch042'); // F1
     await r.bridge.onPlayerInput('anything'); // F2
+    const before = r.text.torch042!.length; // the medium lines said so far are scripted and whole
     await r.bridge.onPlayerInput('still there?'); // no unlock, 2 fragments out: the cut-off
-    expect(r.text.torch042!.length).toBeLessThan(40);
+    expect(r.text.torch042!.length - before).toBeLessThan(40);
     const flips = r.log.filter((l) => l.startsWith('presence:torch042:false'));
     expect(flips).toHaveLength(1);
     expect(r.log.indexOf(flips[0]!)).toBeGreaterThan(r.log.lastIndexOf('end:torch042') - 1);
@@ -198,7 +201,7 @@ describe('Bridge', () => {
     const r = rig([], { cast: stalls, stallMs: 20 });
     await r.bridge.onPlayerInput('hello');
     expect(r.text.torch042).toContain('one');
-    expect(r.log.at(-2)).toBe('untyping:torch042');
+    expect(r.log[r.log.indexOf('end:torch042') - 1]).toBe('untyping:torch042');
     await r.bridge.onPlayerInput('anything');
     expect(r.text.torch042).toContain('second reply works');
   });
@@ -263,6 +266,7 @@ describe('Bridge with a turn lock', () => {
     expect(r.core.state.shownFacts).not.toContain('anyone there');
     d.end();
     await run;
+    for (let i = 0; i < 6; i++) await tick(); // the scripted "check the fax" line plays out too
     expect(lock.busy).toBe(false);
   });
 
@@ -348,9 +352,249 @@ describe('Bridge with a turn lock', () => {
     const bad = { generate() { throw new Error('no worker'); } } as unknown as CastEngine;
     const r = rig([], { cast: bad, lock });
     await r.bridge.onPlayerInput('hi torch042, i am here');
+    for (let i = 0; i < 6; i++) await new Promise((res) => setTimeout(res, 0));
     expect(lock.busy).toBe(false);
     expect(r.text.torch042).toContain(FALLBACK_LINE); // read as a failed stream
     r.bridge.say(r.graph.contacts[1]!, 'later line');
     expect(r.log).toContain(`msg:${r.graph.contacts[1]!.handle}`); // not stuck in the queue
+  });
+});
+
+const settle = async (n = 8) => {
+  for (let i = 0; i < n; i++) await new Promise((res) => setTimeout(res, 0));
+};
+
+describe('Bridge nudge ladder', () => {
+  // WAKEFIELD: F1 fax, F2 voicemail (chat), F3 archive. Two fragments out puts the next gate at G3.
+  // The turn after F2 is the disappearance: the ally is cut off (that miss is the absence rung) and the watcher is next.
+  const atG3 = async (opts: Parameters<typeof rig>[1] = {}) => {
+    const r = rig([['a'], ['b'], ['this is a very long sentence the ally never gets to finish'], ['d'], ['e'], ['f']], opts);
+    await r.bridge.onPlayerInput('hi torch042');
+    await r.bridge.onPlayerInput('anything');
+    await r.bridge.onPlayerInput('still there?');
+    await settle();
+    return r;
+  };
+
+  it('rung 1 is absence: the cue shows, then goes, with no message and no model call', async () => {
+    const r = rig([['a'], ['b']]);
+    await r.bridge.onPlayerInput('hi torch042'); // F1
+    await r.bridge.onPlayerInput('anything'); // F2
+    r.core.state.contactStates.ally = { online: true, lastSeen: null, disappeared: false };
+    await settle();
+    // the cut-off beat is still ahead; skip it by marking it done so this turn is a plain miss
+    r.core.state.shownFacts.push('beat:disappearance');
+    const calls = r.cast.calls.length;
+    const msgs = r.log.filter((l) => l.startsWith('msg:')).length;
+    const from = r.log.length;
+    await r.bridge.onPlayerInput('zzz');
+    expect(r.cast.calls.length).toBe(calls);
+    expect(r.log.slice(from)).toEqual(['typing:torch042', 'untyping:torch042']); // the cue, then gone
+    expect(r.log.filter((l) => l.startsWith('msg:')).length).toBe(msgs);
+  });
+
+  it('rung 2 is one in-voice line from nudges.json, through say()', async () => {
+    const r = await atG3();
+    await r.bridge.onPlayerInput('zzz'); // the watcher is the speaker now; the cut-off turn was rung 1
+    await settle();
+    const line = nudge('watcher', 'G3', 2);
+    expect(line).toEqual({ kind: 'line', text: expect.any(String) });
+    expect(r.text.spectre).toContain((line as { text: string }).text);
+    expect(r.spoken).toContain((line as { text: string }).text);
+    expect(r.core.state.unlockedFragments).toEqual(['F1', 'F2']);
+  });
+
+  it('rung 3 delivers the real fragment through the authorised path', async () => {
+    const r = await atG3();
+    for (let i = 0; i < 2; i++) await r.bridge.onPlayerInput('zzz');
+    expect(r.core.state.unlockedFragments).toEqual(['F1', 'F2', 'F3']);
+    expect(r.log).toContain('deliver:F3');
+    expect(r.cast.calls.at(-1)!.authorisedFragment?.id).toBe('F3');
+  });
+
+  it('a line the lock dropped does not count', async () => {
+    const lock = new TurnLock();
+    const r = await atG3({ lock });
+    const hold = lock.enter('spectre');
+    for (let i = 0; i < 5; i++) await r.bridge.onPlayerInput('zzz'); // all dropped
+    hold();
+    await r.bridge.onPlayerInput('zzz'); // the first real miss after the cut-off: rung 2, not the fragment
+    await settle();
+    expect(r.core.state.unlockedFragments).toEqual(['F1', 'F2']);
+    expect(r.log).not.toContain('deliver:F3');
+  });
+
+  it('the first line is the greeting: no dead end at gate 1', async () => {
+    const r = rig([['a']]);
+    await r.bridge.onPlayerInput('what is going on');
+    expect(r.core.state.unlockedFragments).toEqual(['F1']);
+  });
+
+  it('after each fragment lands the ally names where to look; the last also gets the dialer hint', async () => {
+    const r = rig([['a'], ['b'], ['c']]);
+    await r.bridge.onPlayerInput('hi torch042');
+    await settle();
+    expect(r.text.torch042).toContain(mediumLine('ally', 'fax')!);
+    await r.bridge.onPlayerInput('anything');
+    await settle();
+    expect(r.text.torch042).toContain(mediumLine('ally', 'voicemail')!);
+    expect(r.text.torch042).not.toContain(dialerHint('ally')!);
+    await r.bridge.onPlayerInput('site');
+    await settle();
+    expect(r.core.state.unlockedFragments).toHaveLength(3);
+    const all = r.core.state.contactStates.ally!.disappeared ? r.text.spectre! : r.text.torch042!;
+    expect(all).toContain(mediumLine(r.core.activeContact()!.id as 'ally', 'archive')!);
+    expect(all).toContain(dialerHint(r.core.activeContact()!.id as 'ally')!);
+  });
+
+  it('sayCloseLine: the voice says its line, voiced', async () => {
+    const r = rig([]);
+    r.bridge.sayCloseLine();
+    await settle();
+    expect(r.text['the-voice']).toBe(closeLine());
+    expect(r.spoken).toContain(closeLine());
+  });
+});
+
+describe('Bridge interruptions', () => {
+  const streaming = () => {
+    const gate = deferredP();
+    const cast: CastEngine = {
+      ready: async () => {},
+      async *generate() {
+        yield 'one. ';
+        await gate.p;
+        yield 'two.';
+      },
+      dispose() {},
+    };
+    return { cast, gate };
+  };
+  function deferredP() {
+    let end!: () => void;
+    const p = new Promise<void>((r) => (end = r));
+    return { p, end };
+  }
+
+  it('is queued while the message streams, shown after endMessage, voiced after the model voice', async () => {
+    const { cast, gate } = streaming();
+    const lock = new TurnLock();
+    const r = rig([], { cast, lock });
+    const run = r.bridge.onPlayerInput('hi torch042');
+    await settle();
+    expect(r.bridge.onAttempt('torch042')).toBe(true);
+    const line = pick('ally', 1)!;
+    expect(r.text.torch042 ?? '').not.toContain(line); // not in the pane while tokens are still coming
+    gate.end();
+    await run;
+    await settle();
+    expect(r.log.indexOf('end:torch042')).toBeLessThan(r.log.indexOf('msg:torch042'));
+    expect(r.text.torch042).toContain('one. two.'); // the message was not swallowed
+    expect(r.spoken.indexOf('one. two.')).toBeLessThan(r.spoken.indexOf(line));
+  });
+
+  it('at most one per busy window; a new window gets the next line', async () => {
+    const lock = new TurnLock();
+    const r = rig([], { lock });
+    const h = lock.enter('torch042');
+    expect(r.bridge.onAttempt('torch042')).toBe(true);
+    expect(r.bridge.onAttempt('torch042')).toBe(false);
+    await settle();
+    h();
+    await settle(12); // the interruption's own hold ends: window over
+    expect(lock.busy).toBe(false);
+    const h2 = lock.enter('torch042');
+    expect(r.bridge.onAttempt('torch042')).toBe(true);
+    h2();
+    await settle(12);
+    expect(r.text.torch042).toContain(pick('ally', 1)!);
+    expect(r.text.torch042).toContain(pick('ally', 2)!);
+  });
+
+  it('silence is the cap: after the last line nothing is said', async () => {
+    const lock = new TurnLock();
+    const r = rig([], { lock });
+    for (let i = 0; i < 10; i++) {
+      const h = lock.enter('spectre');
+      expect(r.bridge.interrupt('watcher')).toBe(true);
+      h();
+      await settle(12);
+    }
+    const h = lock.enter('spectre');
+    expect(r.bridge.interrupt('watcher')).toBe(false);
+    h();
+  });
+
+  it('counters are per role: the watcher starts at line 1 after the ally spoke', async () => {
+    const lock = new TurnLock();
+    const r = rig([], { lock });
+    let h = lock.enter('torch042');
+    r.bridge.interrupt('ally');
+    h();
+    await settle(12);
+    h = lock.enter('spectre');
+    r.bridge.interrupt('watcher');
+    h();
+    await settle(12);
+    expect(r.text.spectre).toBe(pick('watcher', 1));
+  });
+
+  it('none from a contact who is offline: the lock just holds in silence', async () => {
+    const lock = new TurnLock();
+    const r = rig([], { lock });
+    r.core.state.contactStates.ally = { online: false, lastSeen: 'x', disappeared: true };
+    const h = lock.enter('torch042');
+    expect(r.bridge.onAttempt('torch042')).toBe(false);
+    await settle();
+    expect(r.text.torch042).toBeUndefined();
+    expect(lock.busy).toBe(true);
+    h();
+  });
+
+  it('stays in tier 1 during a scare beat', async () => {
+    const lock = new TurnLock();
+    const r = rig([], { lock });
+    r.bridge.setScareBeat(true);
+    for (let i = 1; i <= 6; i++) {
+      const h = lock.enter('the-voice');
+      r.bridge.interrupt('voice');
+      h();
+      await settle(12);
+    }
+    const tier1 = [1, 2, 3, 4].map((n) => pick('voice', n)!);
+    for (const l of tier1) expect(r.text['the-voice']).toContain(l);
+    expect(r.text['the-voice']).not.toContain(pick('voice', 5)!);
+    r.bridge.setScareBeat(false);
+  });
+
+  it('the voice has its own counter and speaks although its dot is offline', async () => {
+    const lock = new TurnLock();
+    const r = rig([], { lock });
+    const h = lock.enter('the-voice');
+    expect(r.bridge.onAttempt('the-voice')).toBe(true);
+    h();
+    await settle(12);
+    expect(r.text['the-voice']).toBe(pick('voice', 1));
+  });
+
+  it('without a busy lock there is nothing to interrupt', () => {
+    const r = rig([], { lock: new TurnLock() });
+    expect(r.bridge.onAttempt('torch042')).toBe(false);
+  });
+
+  it('voices after the current audio ends, never over it', async () => {
+    const end = deferredP();
+    const lock = new TurnLock();
+    const r = rig([['one two three four five six']], { lock, speakEnds: () => end.p });
+    const run = r.bridge.onPlayerInput('hi torch042');
+    await settle();
+    r.bridge.onAttempt('torch042');
+    const line = pick('ally', 1)!;
+    await settle(12);
+    expect(r.spoken).not.toContain(line); // the model's voice has not ended
+    end.end();
+    await run;
+    await settle(12);
+    expect(r.spoken).toContain(line);
   });
 });

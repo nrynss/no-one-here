@@ -1,7 +1,32 @@
 // Always-available signals (R6.3, R6.4, task 11.5). Read once at start, kept in memory for the session.
-// A missing value is replaced by a per-session invention from the seed, so it stays the same all session.
+// A missing value is replaced by an invention from a per-browser random seed (not the case seed), so it stays the same all session.
 // Nothing here sends anything: no fetch, no beacon. The game only uses these in fiction.
 import { seed as makePrng } from '../../core/case/prng.js';
+
+/** One random number per browser, kept beside the save. It never leaves the tab. */
+export const SIGNAL_SEED_KEY = 'thehum:signal-seed';
+
+type SeedStore = { getItem(k: string): string | null; setItem(k: string, v: string): void };
+
+/**
+ * The seed for invented signal values. Not the case seed: with one live case, every player would get the
+ * same invented city and device. Stable in this browser, so the invention stays the same all session.
+ * A blocked store gives a seed for this page load only.
+ */
+export function browserSeed(store?: SeedStore, random: () => number = () => crypto.getRandomValues(new Uint32Array(1))[0]!): number {
+  // An old caller may still pass the case seed (a number): it is ignored at run time, never used.
+  const given: unknown = store;
+  const st = typeof given === 'object' && given !== null ? (given as SeedStore) : typeof localStorage === 'object' ? localStorage : undefined;
+  try {
+    const stored = st?.getItem(SIGNAL_SEED_KEY);
+    if (stored && /^\d{1,9}$/.test(stored)) return Number(stored);
+    const n = random() % 1_000_000_000;
+    st?.setItem(SIGNAL_SEED_KEY, String(n));
+    return n;
+  } catch {
+    return random() % 1_000_000_000;
+  }
+}
 
 export interface Signals {
   connection: string;
@@ -41,8 +66,9 @@ const SIZES: [number, number][] = [[1024, 768], [1280, 800], [1366, 768]];
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
 
-export async function readSignals(env: SignalEnv, seed: number): Promise<Signals> {
-  const r = makePrng(seed * 17 + 5); // fixed draw order: a missing value never shifts the others
+/** `store` is where the per-browser seed lives (localStorage in the app). It is never the case seed. */
+export async function readSignals(env: SignalEnv, store?: SeedStore): Promise<Signals> {
+  const r = makePrng(browserSeed(store) * 17 + 5); // fixed draw order: a missing value never shifts the others
   const inv = {
     connection: CONNECTIONS[r.nextInt(CONNECTIONS.length)]!,
     deviceMemory: [2, 4, 8][r.nextInt(3)]!,

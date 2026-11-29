@@ -20,7 +20,12 @@ export type Permission = 'location' | 'microphone' | 'camera';
 export interface SubmitResult {
   facts: FactKey[]; // facts read from this input (plus any derived)
   unlockedFragment: Fragment | null; // set when a gate just unlocked
+  /** Set when the line matched no contract and the next gate is still shut: the ladder rung just reached (1 or 2). */
+  nudge?: { gate: string; rung: number };
 }
+
+/** The nudge ladder (horror-tone rule 8): the third unanswered turn at a gate hands over the real fragment. */
+export const NUDGE_FRAGMENT_AT = 3;
 
 /** A contact scheduled to speak, with the fragment it may now say (if any). */
 export type ScheduledContact = Contact & { authorisedFragment?: Fragment };
@@ -49,6 +54,8 @@ export class GameCore {
   private readonly queue: Fragment[] = [];
   // What the player typed this session. Memory only: never saved, never sent (R5.6, R13.3).
   private readonly inputs: string[] = [];
+  // Unanswered turns per gate. Memory only: a reload starts the ladder again, which only makes it slower.
+  private readonly misses = new Map<string, number>();
 
   constructor(
     private readonly graph: CaseGraph,
@@ -63,7 +70,7 @@ export class GameCore {
   /** Reads facts from PLAYER input and unlocks at most one gate. */
   submit(input: string): SubmitResult {
     this.record(input);
-    return this.apply(extractFacts(input, this.contracts));
+    return this.apply(extractFacts(input, this.contracts), input);
   }
 
   /**
@@ -81,7 +88,7 @@ export class GameCore {
     } catch {
       facts = extractFacts(input, this.contracts); // d1 failed to load or run: play on without it
     }
-    return this.apply(facts);
+    return this.apply(facts, input);
   }
 
   private record(input: string): void {
@@ -136,12 +143,21 @@ export class GameCore {
     return { contact: ally, truncateAt: 18 + (Math.abs(this.graph.seed) * 7 + 3) % 20, at };
   }
 
-  private apply(read: FactKey[]): SubmitResult {
+  /** The contact who speaks next: the first one that has not disappeared. */
+  activeContact(): Contact | null {
+    return this.graph.contacts.find((c) => !this.state.contactStates[c.id]?.disappeared) ?? null;
+  }
+
+  private apply(read: FactKey[], input: string): SubmitResult {
     const st = this.state;
     const facts = read.filter((k) => {
       const need = NEEDS_FRAGMENT[k];
       return need === undefined || st.unlockedFragments.includes(need);
     });
+    // The first line after the handle is the greeting, whatever it says: removes the dead end at the first gate.
+    if (facts.length === 0 && st.unlockedFragments.length === 0 && !st.shownFacts.includes('greeting') && /[\p{L}\p{N}]/u.test(input)) {
+      facts.push('greeting');
+    }
     const have = new Set<FactKey>(st.shownFacts);
     if (st.unlockedFragments.length > 0) have.add('has-fragment');
     for (const f of facts) have.add(f);
@@ -152,14 +168,26 @@ export class GameCore {
         g.requiredFacts.length > 0 &&
         g.requiredFacts.every((k) => have.has(k)),
     );
-    for (const f of facts) if (!st.shownFacts.includes(f)) st.shownFacts.push(f);
-    if (!gate) return { facts, unlockedFragment: null };
+    const fresh = facts.filter((f) => !st.shownFacts.includes(f)); // before they are recorded below
+    for (const f of fresh) st.shownFacts.push(f);
+    if (!gate) {
+      const pending = this.graph.gates.find((g) => !st.unlockedFragments.includes(g.unlocksFragment));
+      // A line that only repeats facts already shown ("hello, anyone here?" again) is a miss too, or rule 8 breaks.
+      if (!pending || fresh.length > 0) return { facts, unlockedFragment: null };
+      const n = (this.misses.get(pending.id) ?? 0) + 1;
+      this.misses.set(pending.id, n);
+      if (n < NUDGE_FRAGMENT_AT) return { facts, unlockedFragment: null, nudge: { gate: pending.id, rung: n } };
+      return { facts, unlockedFragment: this.unlock(pending.unlocksFragment) };
+    }
+    return { facts, unlockedFragment: this.unlock(gate.unlocksFragment) };
+  }
 
-    const fragment = this.graph.fragments.find((f) => f.id === gate.unlocksFragment) ?? null;
-    if (!fragment) return { facts, unlockedFragment: null };
-    st.unlockedFragments.push(fragment.id);
-    st.currentBeat += 1;
-    return { facts, unlockedFragment: fragment };
+  private unlock(id: string): Fragment | null {
+    const fragment = this.graph.fragments.find((f) => f.id === id) ?? null;
+    if (!fragment) return null;
+    this.state.unlockedFragments.push(fragment.id);
+    this.state.currentBeat += 1;
+    return fragment;
   }
 
   /** Queues a fragment the cast may say on the next scheduled contact. */
@@ -171,10 +199,7 @@ export class GameCore {
   scheduleContact(): ScheduledContact | null {
     const fragment = this.queue.shift();
     if (!fragment) return null;
-    const contact = this.graph.contacts.find((c) => {
-      const s = this.state.contactStates[c.id];
-      return !s?.disappeared;
-    });
+    const contact = this.activeContact();
     if (!contact) return null;
     return { ...contact, authorisedFragment: fragment };
   }

@@ -20,7 +20,7 @@ These come from standard browser values. The code is in `shell/app/signals.ts`.
 | Tab visible or hidden | `document.visibilityState` |
 | Tries to close the tab | `beforeunload` (counted, never blocked) |
 
-- If the browser gives no value, the game makes one up from the case seed. It stays the same all session.
+- If the browser gives no value, the game makes one up from a random number kept in this browser (`thehum:signal-seed`), not from the case. It stays the same all session.
 - The values live in memory for the session. They are not written to storage and are not sent anywhere.
 - Today nothing in the game reads these values back. The code only collects them. Later builds may use them in the story.
 - The installer screen also prints lines such as "DirectX 8.1 or later". The DirectX line is fixed text. The "operating system" line is a guess from your browser's user-agent text, shown as a 2001 name. The modem speed is a label picked from the connection type.
