@@ -15,12 +15,60 @@ const SCRIPT: string[][] = [
   ['the site has it. ', 'check the page source.'], // F3
 ];
 
-const engineFactory: EngineFactory = () => ({
-  cast: new MockCastEngine(SCRIPT),
-  tts: { ready: async () => {}, speak: async (_v, s) => { for await (const _ of s); }, setContacts() {} },
-  stt: { ready: async () => {}, enable: async () => {}, disable() {} },
-  dispose() {},
-});
+// Test controls on window.__tts and window.__stt (the lock tests drive them).
+//  __tts.hold = true  -> every speak() waits for __tts.end() after its text is drained (the audio "plays").
+//  __tts.pending      -> how many speak() calls are waiting.
+//  __stt.paused / pauseCalls / resumeCalls / emit(text): emit() is a heard line; it is dropped while paused, like the real client.
+interface TtsControl { hold: boolean; pending: number; end(): void }
+interface SttControl { paused: boolean; pauseCalls: number; resumeCalls: number; emit(text: string): void }
+declare global {
+  interface Window { __tts: TtsControl; __stt: SttControl }
+}
+const waiting: Array<() => void> = [];
+const ttsControl: TtsControl = {
+  hold: false,
+  pending: 0,
+  end() {
+    for (const r of waiting.splice(0)) r();
+    ttsControl.pending = 0;
+  },
+};
+const sttControl: SttControl = { paused: false, pauseCalls: 0, resumeCalls: 0, emit: () => {} };
+window.__tts = ttsControl;
+window.__stt = sttControl;
+
+const engineFactory: EngineFactory = (_denylist, onTranscript) => {
+  sttControl.emit = (text) => {
+    if (!sttControl.paused) onTranscript(text);
+  };
+  return {
+    cast: new MockCastEngine(SCRIPT),
+    tts: {
+      ready: async () => {},
+      speak: async (_v, s) => {
+        for await (const _ of s);
+        if (!ttsControl.hold) return;
+        ttsControl.pending++;
+        await new Promise<void>((r) => waiting.push(r));
+      },
+      setContacts() {},
+    },
+    stt: {
+      ready: async () => {},
+      enable: async () => {},
+      disable() {},
+      pause() {
+        sttControl.paused = true;
+        sttControl.pauseCalls++;
+      },
+      resume() {
+        sttControl.paused = false;
+        sttControl.resumeCalls++;
+      },
+    },
+    dispose() {},
+  };
+};
 
 // Authored pauses (Beat 1, reveal, ending) run at a tenth of their length. The dialer and installer keep real time.
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms / 10));

@@ -13,6 +13,8 @@ export interface TtsWorkerLike {
 export interface LineLike {
   process(pcm: Float32Array, sampleRate: 24000): AudioBufferLike;
   play(buf: AudioBufferLike): Promise<number>;
+  /** Context clock in seconds. Optional so old mocks compile; without it speak() ends at synthesis end. */
+  readonly now?: number;
 }
 
 interface Pending {
@@ -26,6 +28,7 @@ export class TtsClient {
   private readonly readyPromise: Promise<void>;
   private chain: Promise<unknown> = Promise.resolve();
   private nextId = 0;
+  private playEnd = 0; // context-clock time the last queued chunk ends
 
   constructor(
     private readonly worker: TtsWorkerLike,
@@ -43,7 +46,11 @@ export class TtsClient {
       if (m.type === 'ready') resolve();
       else if (m.type === 'audioChunk') {
         // Playback is queued in arrival order; the line keeps the chunks gapless.
-        this.chain = this.chain.then(() => this.line.play(this.line.process(m.pcm, m.sampleRate))).catch(() => {});
+        this.chain = this.chain
+          .then(async () => {
+            this.playEnd = await this.line.play(this.line.process(m.pcm, m.sampleRate));
+          })
+          .catch(() => {});
       } else if (m.type === 'done') {
         const p = this.pending.get(m.id);
         this.pending.delete(m.id);
@@ -66,7 +73,8 @@ export class TtsClient {
     this.worker.postMessage({ type: 'contacts', contacts });
   }
 
-  // Voices a token stream as it arrives. Resolves when the worker has sent every sentence.
+  // Voices a token stream as it arrives. Resolves when the last chunk has finished playing
+  // (or, with a line that has no clock, when the worker has sent every sentence).
   async speak(voiceId: string, tokenStream: AsyncIterable<string>): Promise<void> {
     await this.readyPromise;
     const id = String(this.nextId++);
@@ -82,6 +90,10 @@ export class TtsClient {
     }
     this.worker.postMessage({ type: 'end', id });
     await done;
+    await this.chain; // every chunk is queued on the line now
+    const now = this.line.now;
+    const left = this.playEnd > 0 && now !== undefined ? this.playEnd - now : 0;
+    if (left > 0) await new Promise<void>((r) => setTimeout(r, left * 1000));
   }
 
   dispose(): void {

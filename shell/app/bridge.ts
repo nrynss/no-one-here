@@ -10,6 +10,7 @@ import { ECHO_ID, type GameCore, type Permission, type ScheduledContact } from '
 import { createStreamFilter } from '../../core/filter/index.js';
 import type { CastEngine, Turn } from '../../cast/harness.js';
 import type { Message } from '../panels/comms/types.js';
+import type { Release, TurnLock } from './turn-lock.js';
 
 /** What the bridge needs from the screen. App.svelte implements it over the panes. */
 export interface UiPort {
@@ -45,10 +46,15 @@ export interface BridgeDeps {
   /** Max silence between tokens once the stream has started. A stalled stream is cut here. */
   stallMs?: number;
   now?(): Date;
+  /** The turn lock. Optional: without it the bridge behaves as before. */
+  lock?: TurnLock;
 }
 
 export const FALLBACK_LINE = "hold on. the line's breaking up.";
 export const MAX_TOKENS = 60;
+/** The most the bridge waits for a voice to finish before it moves on (the lock's own cap is 75 s). */
+const SPEAK_CAP_MS = 75_000;
+const NO_RELEASE: Release = Object.assign(() => {}, { touch() {} });
 const HISTORY = 12;
 
 // Beat 1 script (shell-ux, bible Part 3 beat 1). Pre-authored: no inference.
@@ -88,6 +94,10 @@ export class Bridge {
   private chain: Promise<unknown> = Promise.resolve();
   private waiter: ((text: string) => void) | null = null;
   private inBeat1 = false;
+  private streaming = false; // a contact message is open in the pane
+  private queued: Array<() => void> = []; // authored lines waiting for ui.endMessage
+  private readonly queuedHolds = new Set<Release>(); // authored lines still waiting for their voice turn
+  private voiceTail: Promise<unknown> = Promise.resolve(); // authored voices play one after another
   private readonly sleep: (ms: number) => Promise<void>;
 
   constructor(private readonly d: BridgeDeps) {
@@ -110,13 +120,31 @@ export class Bridge {
       w(t);
       return Promise.resolve();
     }
-    const run = this.chain.then(() => this.handleInput(t));
+    const lock = this.d.lock;
+    if (lock?.busy) return Promise.resolve(); // the pane is locked too; this covers a spoken line or a race
+    // The hold starts now, not when the contact starts: the d1 classifier can take seconds, and the box must stay shut.
+    let release: Release | undefined;
+    let typing: string | undefined;
+    if (lock) {
+      typing = this.ally.handle;
+      release = lock.enter(typing);
+      this.d.ui.showTyping(typing);
+    }
+    const run = this.chain.then(() => this.handleInput(t, typing)).finally(() => release?.());
     this.chain = run.catch(() => {});
     return run;
   }
 
-  private async handleInput(text: string): Promise<void> {
+  /** A hold for something the bridge does not play itself (the voicemail). The caller releases it. */
+  hold(handle: string): Release {
+    return this.d.lock?.enter(handle) ?? NO_RELEASE;
+  }
+
+  private async handleInput(text: string, typing?: string): Promise<void> {
     const { core, ui } = this.d;
+    const idle = (): void => {
+      if (typing) ui.hideTyping(typing); // no contact is scheduled: the cue goes away with the lock
+    };
     this.remember({ role: 'player', content: text });
     const r = await core.submitAsync(text); // deterministic; reads the PLAYER's words only
     let contact: ScheduledContact | null = null;
@@ -134,7 +162,8 @@ export class Bridge {
       } else if (core.scheduleEcho()) this.d.onSave();
     }
     contact ??= core.scheduleContact();
-    if (!contact) return;
+    if (!contact) return idle();
+    if (typing && typing !== contact.handle) ui.hideTyping(typing);
     await this.scheduleNextContact(contact, truncateAt);
     if (gone) {
       ui.setPresence(gone.contact.handle, false, timeLabel(new Date(gone.at))); // one frame, no fade
@@ -149,10 +178,12 @@ export class Bridge {
   async scheduleNextContact(contact: ScheduledContact, truncateAt?: number): Promise<void> {
     const { ui, cast, tts } = this.d;
     const handle = contact.handle;
+    const release = this.d.lock?.enter(handle);
+    this.streaming = true;
     ui.showTyping(handle);
     const card = await this.d.loadCard(contact).catch(() => `You are ${handle}.`);
     const out = channel<string>();
-    tts.speak(contact.voiceId, out.iterable).catch(() => {}); // the text is the caption: no voice, still a message
+    const spoken = (async () => tts.speak(contact.voiceId, out.iterable))().catch(() => {}); // the text is the caption: no voice, still a message
     const filter = createStreamFilter(this.d.denylist);
     let shown = '';
     let cut = false;
@@ -168,22 +199,30 @@ export class Bridge {
       shown += text;
       ui.appendToken(handle, text);
       out.push(text);
+      release?.touch();
     };
     const emit = (chunk: string): void => show(filter.push(chunk));
 
-    const it = cast
-      .generate({
-        characterCard: card,
-        conversationHistory: [...this.history],
-        authorisedFragment: contact.authorisedFragment,
-        maxTokens: MAX_TOKENS,
-      })
-      [Symbol.asyncIterator]();
+    // A throw while setting up the stream must not leak `streaming` or the hold: it reads as a failed stream.
+    let it: AsyncIterator<string> | undefined;
+    try {
+      it = cast
+        .generate({
+          characterCard: card,
+          conversationHistory: [...this.history],
+          authorisedFragment: contact.authorisedFragment,
+          maxTokens: MAX_TOKENS,
+        })
+        [Symbol.asyncIterator]();
+    } catch {
+      it = undefined;
+    }
     // One read from the model, with a deadline. A stream that goes quiet must not hold the queue.
     const read = async (ms: number): Promise<IteratorResult<string> | 'timeout' | 'error'> => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const limit = new Promise<'timeout'>((r) => (timer = setTimeout(() => r('timeout'), ms)));
       try {
+        if (!it) return 'error';
         return await Promise.race([it.next(), limit]);
       } catch {
         return 'error';
@@ -191,7 +230,7 @@ export class Bridge {
         clearTimeout(timer);
       }
     };
-    const stop = (): void => void Promise.resolve(it.return?.(undefined)).catch(() => {});
+    const stop = (): void => void Promise.resolve(it?.return?.(undefined)).catch(() => {});
     const first = await read(this.d.fallbackMs ?? 10_000);
     try {
       if (first === 'timeout' || first === 'error' || first.done) {
@@ -216,6 +255,12 @@ export class Bridge {
       ui.hideTyping(handle);
       ui.endMessage(handle);
       out.close();
+      this.streaming = false;
+      this.flush(); // authored lines that arrived mid-stream go in now, after the message has ended
+      release?.touch();
+      // The lock lasts until the voice has finished, not until the last token.
+      if (release) await this.bounded(spoken);
+      release?.();
     }
     if (shown) this.remember({ role: 'contact', content: shown });
   }
@@ -269,15 +314,60 @@ export class Bridge {
   bluff(permission: Permission, speaker: Contact): void {
     const line = this.d.core.denyPermission(permission);
     if (!line) return;
-    this.d.ui.addMessage({ handle: speaker.handle, time: timeLabel(this.now()), text: line, fromPlayer: false });
-    void this.d.tts.speak(speaker.voiceId, (async function* () { yield line; })()).catch(() => {});
+    this.authored(speaker, line, line);
     this.d.onSave();
   }
 
   /** Authored lines (Beat 1, payoff, reveal) are not model output, so they skip the stream filter. */
   say(speaker: Contact, text: string, voiced = text): void {
-    this.d.ui.addMessage({ handle: speaker.handle, time: timeLabel(this.now()), text, fromPlayer: false });
-    void this.d.tts.speak(speaker.voiceId, (async function* () { yield voiced; })()).catch(() => {});
+    this.authored(speaker, text, voiced);
+  }
+
+  /**
+   * One authored line: a hold, the message, the voice. Never mid-stream: CommsPane.appendToken extends the
+   * last message, so a line added while a contact is streaming would swallow its next tokens.
+   */
+  private authored(speaker: Contact, text: string, voiced: string): void {
+    const release = this.d.lock?.enter(speaker.handle);
+    if (release) this.queuedHolds.add(release);
+    const touchQueued = (): void => this.queuedHolds.forEach((h) => h.touch()); // a line waiting behind others is alive
+    const run = (): void => {
+      this.d.ui.addMessage({ handle: speaker.handle, time: timeLabel(this.now()), text, fromPlayer: false });
+      const p = this.voiceTail
+        .then(async () => {
+          touchQueued(); // this line's turn starts now, not when it was queued
+          try {
+            await this.d.tts.speak(speaker.voiceId, (async function* () { yield voiced; })());
+          } finally {
+            touchQueued();
+          }
+        })
+        .catch(() => {});
+      this.voiceTail = p;
+      void this.bounded(p).then(() => {
+        if (release) this.queuedHolds.delete(release);
+        release?.();
+      });
+    };
+    if (this.streaming) this.queued.push(run);
+    else run();
+  }
+
+  private flush(): void {
+    const q = this.queued;
+    this.queued = [];
+    for (const run of q) run();
+  }
+
+  /** Waits for a promise, but never longer than SPEAK_CAP_MS: a voice that never ends must not hold the queue. */
+  private async bounded(p: Promise<unknown>): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const cap = new Promise<void>((r) => (timer = setTimeout(r, SPEAK_CAP_MS)));
+    try {
+      await Promise.race([p, cap]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private now(): Date {

@@ -73,6 +73,11 @@ export class TelephoneFilter {
     return buf;
   }
 
+  // The context clock in seconds, so callers can tell when queued audio has ended.
+  get now(): number {
+    return this.ctx.currentTime;
+  }
+
   // Starts the looped line noise. Safe to call twice.
   open(): void {
     if (this.hiss) return;

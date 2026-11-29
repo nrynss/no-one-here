@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildVoiceRegistry, speakable } from './voices.js';
 import { createTtsHandler, prepare, type Splitter, type TtsRequest, type TtsResponse } from './tts-protocol.js';
 import { TtsClient, type TtsWorkerLike } from './tts-client.js';
@@ -204,6 +204,34 @@ describe('TtsClient routing', () => {
     reply({ type: 'done', id: '0' });
     await p;
   });
+  it('speak() resolves when the last chunk has finished playing, not when synthesis is done', async () => {
+    vi.useFakeTimers();
+    try {
+      const clock = { t: 10 }; // the context clock stands still; 2 s of audio are queued
+      const worker: TtsWorkerLike = { postMessage() {}, onmessage: null, terminate() {} };
+      const line = {
+        process: () => ({ duration: 2 }) as never,
+        play: async () => 12, // the chunk ends at 12 on the context clock
+        get now() { return clock.t; },
+      };
+      const client = new TtsClient(worker, line);
+      const reply = (m: TtsResponse) => worker.onmessage!({ data: m });
+      reply({ type: 'ready' });
+      let resolved = false;
+      const p = client.speak('am_onyx', tokens('hi')).then(() => (resolved = true));
+      await vi.advanceTimersByTimeAsync(0);
+      reply({ type: 'audioChunk', id: '0', pcm: new Float32Array(3), sampleRate: 24000 } as never);
+      reply({ type: 'done', id: '0' } as never);
+      await vi.advanceTimersByTimeAsync(1900);
+      expect(resolved).toBe(false); // synthesis is done, audio is not
+      await vi.advanceTimersByTimeAsync(200);
+      await p;
+      expect(resolved).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('sends every audio chunk through the filter before playing it', async () => {
     const { reply, log } = setup();
     reply({ type: 'audioChunk', id: '0', pcm: new Float32Array(5), sampleRate: 24000 });

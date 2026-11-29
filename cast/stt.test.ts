@@ -227,6 +227,28 @@ describe('speech input through a mock AudioWorklet', () => {
     expect(heard).toEqual([]);
   });
 
+  it('pause() drops what is heard (and a half-heard clip); resume() listens again', async () => {
+    const heard: string[] = [];
+    const client = new SttClient(fakeWorker('dial'), fakeMic().deps, (t) => heard.push(t));
+    await client.enable();
+    speak(speech(1)); // speech starts, never ends
+    await new Promise((r) => setTimeout(r, 50));
+    client.pause();
+    speak(silence(1));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(heard).toEqual([]); // the half-heard clip is gone
+    expect(client.enabled).toBe(true); // the mic itself stays on
+    // A transcript that reaches the client while paused is dropped, even if the worker sent it.
+    (client as unknown as { worker: SttWorkerLike }).worker.onmessage!({ data: { type: 'transcript', text: 'late' } });
+    expect(heard).toEqual([]);
+    client.resume();
+    speak(speech(1));
+    speak(silence(1));
+    await until(() => heard.length > 0);
+    expect(heard).toEqual(['dial']);
+    client.dispose();
+  });
+
   it('enable() rejects and leaves nothing running when the player refuses the mic', async () => {
     const mic = fakeMic();
     mic.deps.getUserMedia = async () => Promise.reject(new Error('NotAllowedError'));
