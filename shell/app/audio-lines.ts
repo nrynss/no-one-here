@@ -6,6 +6,7 @@ import nudges from '../../core/case/seeds/wakefield/nudges.json' with { type: 'j
 import { voiceForRole } from '../../core/case/seeds/wakefield/cards.js';
 import { generate } from '../../core/case/generator.js';
 import { readback, REVEAL_LINES } from './script.js';
+import { BEAT1_WAITING, BEAT1_WHO } from './bridge.js';
 
 export interface FixedLine {
   role: string;
@@ -19,6 +20,8 @@ export function fixedLines(longNight: string): FixedLine[] {
   const add = (role: string, text: string | undefined): void => {
     if (text) out.push({ role, voiceId: voiceForRole(role), text });
   };
+  add('ally', BEAT1_WHO);
+  add('ally', BEAT1_WAITING);
   for (const [role, e] of Object.entries(interrupts)) e.lines.forEach((t) => add(role, t));
   for (const [role, gates] of Object.entries(nudges.ladder)) {
     for (const rungs of Object.values(gates)) for (const r of rungs) if ('text' in r) add(role, r.text);

@@ -261,6 +261,62 @@ describe('TtsClient routing', () => {
       vi.useRealTimers();
     }
   });
+  it('alive is called on each chunk and while queued sound plays, so a long line never looks stalled (80 s live stall)', async () => {
+    vi.useFakeTimers();
+    try {
+      const t0 = Date.now();
+      const clock = () => (Date.now() - t0) / 1000;
+      const worker: TtsWorkerLike = { postMessage() {}, onmessage: null, terminate() {} };
+      // Synthesis ran ahead: 3 chunks arrive at once and queue 40 s of sound.
+      const line = { process: () => ({ duration: 40 }) as never, play: async () => 40, get now() { return clock(); } };
+      const client = new TtsClient(worker, line);
+      const reply = (m: TtsResponse) => worker.onmessage!({ data: m });
+      reply({ type: 'ready' });
+      const beats: number[] = [];
+      const p = client.speak('am_onyx', tokens('hi'), undefined, () => beats.push(Date.now() - t0));
+      await vi.advanceTimersByTimeAsync(0);
+      reply({ type: 'audioChunk', id: '0', pcm: new Float32Array(3), sampleRate: 24000 } as never);
+      reply({ type: 'done', id: '0' } as never);
+      await vi.advanceTimersByTimeAsync(41_000);
+      await p;
+      expect(beats.length).toBeGreaterThan(5);
+      const gaps = beats.slice(1).map((b, i) => b - beats[i]!);
+      expect(Math.max(...gaps, beats[0]!)).toBeLessThan(30_000); // the turn lock stalls at 30 s
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('alive stays silent when nothing arrives and nothing plays (a dead worker still stalls the lock)', async () => {
+    vi.useFakeTimers();
+    try {
+      const worker: TtsWorkerLike = { postMessage() {}, onmessage: null, terminate() {} };
+      const line = { process: () => ({ duration: 1 }) as never, play: async () => 0, get now() { return 0; } };
+      const client = new TtsClient(worker, line);
+      worker.onmessage!({ data: { type: 'ready' } });
+      let n = 0;
+      void client.speak('am_onyx', tokens('hi'), undefined, () => n++).catch(() => {});
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(n).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('speakLine passes alive on to live speech, and keeps it alive while a pack clip plays', async () => {
+    vi.useFakeTimers();
+    try {
+      const t0 = Date.now();
+      const worker: TtsWorkerLike = { postMessage() {}, onmessage: null, terminate() {} };
+      const line = { process: () => ({ duration: 40 }) as never, play: async () => 40, get now() { return (Date.now() - t0) / 1000; } };
+      const client = new TtsClient(worker, line, { get: async () => new Float32Array(2) });
+      let n = 0;
+      const p = client.speakLine('am_onyx', 'hello', undefined, () => n++);
+      await vi.advanceTimersByTimeAsync(41_000);
+      await p;
+      expect(n).toBeGreaterThanOrEqual(7);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('onStart still fires once when the line ends with no sound or fails', async () => {
     const { client, reply } = setup();
     reply({ type: 'ready' });
