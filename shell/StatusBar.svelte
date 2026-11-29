@@ -81,7 +81,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     text-align: center;
-    color: var(--accent);
+    color: var(--text);
     font-size: 1rem;
   }
   .dot {

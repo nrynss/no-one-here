@@ -67,6 +67,11 @@
     notice = text;
   }
 
+  /** Clears the notice only if it still shows `text` (a later notice is left alone). */
+  export function clearNotice(text: string): void {
+    if (notice === text) notice = '';
+  }
+
   function nowLabel(): string {
     return new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   }

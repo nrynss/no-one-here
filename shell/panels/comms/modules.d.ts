@@ -26,6 +26,7 @@ declare module '*/CommsPane.svelte' {
     showTyping(handle: string): void;
     hideTyping(handle: string): void;
     notify(text: string): void;
+    clearNotice(text: string): void;
   };
   const C: Component<Props, Exports>;
   export default C;

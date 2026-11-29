@@ -62,7 +62,7 @@ test('F6: after Beat 1 line the strip says to reply; a quiet box says "your turn
   await expect(box(page)).toBeEditable();
   await expect(hint(page)).toHaveText('new mail — open INBOX'); // the cold-open mail is waiting
   await page.getByRole('tab', { name: /INBOX/ }).click();
-  await expect(hint(page)).toHaveText('your turn. type, or speak.', { timeout: 40_000 });
+  await expect(hint(page)).toHaveText('your turn. type.', { timeout: 40_000 });
 });
 
 test('F9: NEW MAIL stays on screen until the INBOX is opened', async ({ page }) => {

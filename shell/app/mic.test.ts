@@ -144,6 +144,22 @@ describe('F5: a refused or failed mic says so in plain text', () => {
     micButton().click();
     await settle();
     expect(micLine()).toContain('listening');
+    expect(document.querySelector('.notice')).toBeNull(); // the old failure text is gone after a good retry
+  });
+
+  it('the mic opened in the middle of a line is shut again at once', async () => {
+    let finish!: () => void;
+    const mic = fakeMic(() => new Promise<void>((r) => (finish = r)));
+    await boot(mic);
+    micButton().click();
+    await tick();
+    bridge!.hold('torch042');
+    await settle();
+    expect(mic.calls).toEqual(['pause']); // the lock shuts the mic that is not open yet
+    finish();
+    await settle();
+    expect(mic.calls).toEqual(['pause', 'pause']); // and the open mic is shut again
+    expect(micLine()).toContain('mic paused');
   });
 });
 
@@ -176,13 +192,33 @@ describe('F6: the what-now strip', () => {
     await boot(fakeMic(), { yourTurnMs: 40 });
     await new Promise((r) => setTimeout(r, 1500)); // the status bar swaps its progress bar for the strip
     await settle();
-    expect(text('[data-testid="hint"]')).toBe('your turn. type, or speak.');
+    expect(text('[data-testid="hint"]')).toBe('your turn. type.'); // the mic is off
     const release = bridge!.hold('torch042');
     await settle();
     expect(text('[data-testid="hint"]')).toBe('torch042 is talking. wait.');
     release();
     await settle();
+    expect(text('[data-testid="hint"]')).toBe('your turn. type.');
+  });
+
+  it('says "or speak" only when the mic is on', async () => {
+    await boot(fakeMic(), { yourTurnMs: 40 });
+    micButton().click();
+    await new Promise((r) => setTimeout(r, 1500));
+    await settle();
     expect(text('[data-testid="hint"]')).toBe('your turn. type, or speak.');
+  });
+
+  it('the quiet timer does not run while a contact talks', async () => {
+    await boot(fakeMic(), { yourTurnMs: 400 });
+    await new Promise((r) => setTimeout(r, 1500));
+    const release = bridge!.hold('torch042');
+    await new Promise((r) => setTimeout(r, 700)); // longer than the quiet time
+    release();
+    await settle();
+    expect(text('[data-testid="hint"]')).toBe(''); // the quiet time starts again from the release
+    await new Promise((r) => setTimeout(r, 500));
+    expect(text('[data-testid="hint"]')).toBe('your turn. type.');
   });
 });
 
@@ -209,6 +245,8 @@ describe('F9: the NEW MAIL line stays until the player opens the INBOX', () => {
     (document.getElementById('inbox-tab-inbox') as HTMLButtonElement).click();
     await settle();
     expect(document.querySelector('.notice.mail')).toBeNull();
+    await new Promise((r) => setTimeout(r, 1500)); // the status bar swaps its bar for the strip
+    expect(text('[data-testid="hint"]')).not.toContain('new fax'); // opening the INBOX also clears the fax line
   }
 });
 

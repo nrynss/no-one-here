@@ -53,3 +53,12 @@ describe('the menu bar is readable', () => {
     expect(ratio(tok('--text'), tok('--panel-edge'))).toBeGreaterThanOrEqual(4.5);
   });
 });
+
+describe('the what-now strip is readable', () => {
+  const bar = readFileSync('shell/StatusBar.svelte', 'utf8');
+  const rule = /\.hint \{[^}]*\}/.exec(bar)?.[0] ?? '';
+  it('uses --text on --panel-bg, at least 4.5:1', () => {
+    expect(rule).toMatch(/color:\s*var\(--text\);/);
+    expect(ratio(tok('--text'), tok('--panel-bg'))).toBeGreaterThanOrEqual(4.5);
+  });
+});
