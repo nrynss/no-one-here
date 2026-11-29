@@ -54,6 +54,10 @@ describe('eval-gate REGISTER_BANNED card words', () => {
     for (const t of ['lowers', 'lowercase', 'handle: thin, far away', 'never says', 'style: lowercase, one short line'])
       expect(hit(t), t).toBe(true);
   });
+  it('fails the card self-description said back, but not a bare 2002', () => {
+    for (const t of ['this is a patient on a 2002 line.', 'a 2002 phone line', 'you are in a 2002 chat room']) expect(hit(t), t).toBe(true);
+    for (const t of ['it was 2002.', 'i was here in 2002']) expect(hit(t), t).toBe(false);
+  });
   it('lets every speech example on the shipped cards through', () => {
     for (const [handle, card] of Object.entries(CARDS))
       for (const m of card.matchAll(/"([^"]+)"/g)) expect(hit(m[1]), `${handle}: ${m[1]}`).toBe(false);
