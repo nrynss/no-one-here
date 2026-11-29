@@ -31,6 +31,8 @@ export class TurnLock {
   private readonly maxMs: number;
   private readonly warn: (msg: string) => void;
   private warned = false;
+  private shownBusy = false; // what listeners last heard
+  private shownHandle: string | null = null;
   private disposed = false;
 
   constructor(o: TurnLockOpts = {}) {
@@ -46,14 +48,13 @@ export class TurnLock {
   /** Takes one hold for `handle`. After dispose() it hands back a no-op. */
   enter(handle: string): Release {
     if (this.disposed) return Object.assign(() => {}, { touch() {} });
-    const was = this.busy;
     const hold: Hold = {
       handle,
       stall: setTimeout(() => this.expire(hold, 'stalled'), this.stallMs),
       max: setTimeout(() => this.expire(hold, 'too long'), this.maxMs),
     };
     this.holds.add(hold);
-    if (!was) this.emit();
+    this.emit();
     const release = (): void => this.drop(hold);
     return Object.assign(release, {
       touch: () => {
@@ -74,7 +75,7 @@ export class TurnLock {
     return n;
   }
 
-  /** `handle` is the newest hold's handle while busy, null when idle. Returns an unsubscribe. */
+  /** Called when busy flips or the newest hold's handle changes. `handle` is that newest handle, null when idle. Returns an unsubscribe. */
   onChange(cb: (busy: boolean, handle: string | null) => void): () => void {
     this.listeners.add(cb);
     return () => this.listeners.delete(cb);
@@ -84,10 +85,9 @@ export class TurnLock {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    const was = this.busy;
     for (const h of this.holds) this.clear(h);
     this.holds.clear();
-    if (was) this.emit();
+    this.emit();
     this.listeners.clear();
   }
 
@@ -103,7 +103,7 @@ export class TurnLock {
   private drop(hold: Hold): void {
     if (!this.holds.delete(hold)) return;
     this.clear(hold);
-    if (!this.busy) this.emit();
+    this.emit();
   }
 
   private clear(h: Hold): void {
@@ -111,9 +111,13 @@ export class TurnLock {
     clearTimeout(h.max);
   }
 
+  /** Tells listeners when busy or the newest hold's handle changed, so "who is talking" stays true across nested holds. */
   private emit(): void {
     let last: string | null = null;
     for (const h of this.holds) last = h.handle;
+    if (this.busy === this.shownBusy && last === this.shownHandle) return;
+    this.shownBusy = this.busy;
+    this.shownHandle = last;
     for (const cb of [...this.listeners]) cb(this.busy, last);
   }
 }

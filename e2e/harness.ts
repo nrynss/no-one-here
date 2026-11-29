@@ -19,10 +19,12 @@ const SCRIPT: string[][] = [
 //  __tts.hold = true  -> every speak() waits for __tts.end() after its text is drained (the audio "plays").
 //  __tts.pending      -> how many speak() calls are waiting.
 //  __stt.paused / pauseCalls / resumeCalls / emit(text): emit() is a heard line; it is dropped while paused, like the real client.
+type Hold = (() => void) & { touch(): void };
+interface BridgeControl { hold(handle: string): Hold }
 interface TtsControl { hold: boolean; pending: number; end(): void }
 interface SttControl { paused: boolean; pauseCalls: number; resumeCalls: number; emit(text: string): void }
 declare global {
-  interface Window { __tts: TtsControl; __stt: SttControl }
+  interface Window { __tts: TtsControl; __stt: SttControl; __bridge: BridgeControl }
 }
 const waiting: Array<() => void> = [];
 const ttsControl: TtsControl = {
@@ -73,4 +75,4 @@ const engineFactory: EngineFactory = (_denylist, onTranscript) => {
 // Authored pauses (Beat 1, reveal, ending) run at a tenth of their length. The dialer and installer keep real time.
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms / 10));
 
-mount(App, { target: document.getElementById('app')!, props: { engineFactory, sleep, fadeMs: 0 } });
+mount(App, { target: document.getElementById('app')!, props: { engineFactory, sleep, fadeMs: 0, onbridge: (b: BridgeControl) => (window.__bridge = b) } });

@@ -17,7 +17,20 @@ describe('TurnLock', () => {
     b();
     b(); // twice is harmless
     expect(lock.busy).toBe(false);
-    expect(seen).toEqual([[true, 'torch042'], [false, null]]);
+    expect(seen).toEqual([[true, 'torch042'], [true, 'spectre'], [false, null]]);
+  });
+
+  it('tells listeners when the newest hold changes, on enter and on drop, and not when nothing changed', () => {
+    const lock = new TurnLock();
+    const seen: Array<[boolean, string | null]> = [];
+    lock.onChange((b, h) => seen.push([b, h]));
+    const ally = lock.enter('torch042');
+    const same = lock.enter('torch042'); // same talker: no news
+    const watcher = lock.enter('spectre');
+    watcher(); // back to the ally
+    same();
+    ally();
+    expect(seen).toEqual([[true, 'torch042'], [true, 'spectre'], [true, 'torch042'], [false, null]]);
   });
 
   it('counts attempts per role', () => {

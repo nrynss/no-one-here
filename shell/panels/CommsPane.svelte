@@ -47,6 +47,13 @@
   const current = $derived(activeHandle || contacts[0]?.handle || '');
   const anyTyping = $derived(Object.values(typing).some(Boolean));
   const thread = $derived(threads[current] ?? []);
+  // One dim line above the input ("NEW MAIL"). It stays until the player clicks it or sends a line: cut, never faded.
+  let notice = $state('');
+
+  /** Shows the one-line notice. Text is authored by the shell, never model output. */
+  export function notify(text: string): void {
+    notice = text;
+  }
 
   function nowLabel(): string {
     return new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
@@ -92,12 +99,14 @@
    * If `m.handle` is mid-stream the message waits until endMessage, so tokens never land in it.
    */
   export function addMessage(m: Message): void {
-    if (streaming[m.handle]) {
-      (queued[m.handle] ??= []).push(m);
+    // A spoken player line ("YOU") belongs in the thread being shown, not in a thread of its own.
+    const key = m.fromPlayer ? current : m.handle;
+    if (streaming[key]) {
+      (queued[key] ??= []).push(m);
       return;
     }
-    if (!threads[m.handle]) threads[m.handle] = [];
-    threads[m.handle].push(m);
+    if (!threads[key]) threads[key] = [];
+    threads[key].push(m);
   }
 
   function select(handle: string) {
@@ -107,11 +116,12 @@
 
   function submit() {
     const text = draft.trim();
-    if (!text || locked || !current) return;
+    if (!text || locked || anyTyping || !current) return;
     if (!threads[current]) threads[current] = [];
     threads[current].push({ handle: 'YOU', time: nowLabel(), text, fromPlayer: true });
     endMessage(current);
     draft = '';
+    notice = '';
     onsubmit?.(text, current);
   }
 
@@ -164,13 +174,16 @@
     {/if}
   </div>
 
+  {#if notice}
+    <button type="button" class="notice" onclick={() => (notice = '')}>{notice}</button>
+  {/if}
   {#if inputVisible}
     <div class="input-row">
       <textarea
         rows="1"
         placeholder="type a message…"
         aria-label="Message"
-        readonly={locked}
+        readonly={locked || anyTyping}
         aria-disabled={locked || anyTyping}
         bind:value={draft}
         {onkeydown}
@@ -330,6 +343,17 @@
   }
   textarea[aria-disabled='true'] {
     opacity: 0.6;
+  }
+  .notice {
+    margin: 0 var(--s1);
+    padding: var(--s1) var(--s2);
+    text-align: left;
+    background: var(--bevel-lo);
+    border: var(--bevel-w) solid var(--panel-edge);
+    border-radius: 0;
+    color: var(--accent);
+    font: 1rem/1.4 'Courier New', Courier, monospace;
+    cursor: pointer;
   }
   .mic {
     color: var(--text-dim);

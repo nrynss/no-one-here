@@ -13,6 +13,8 @@
     onread?: (kind: 'email' | 'fax', id: string) => void;
     /** [VIEW] on an attachment: the parent navigates ArchivePane to this in-fiction URL. */
     onviewattachment?: (url: string) => void;
+    /** Opens this message (and the INBOX tab) when `n` changes. For a message that has just arrived. */
+    openRequest?: { n: number; id: string } | null;
   }
 
   let {
@@ -22,6 +24,7 @@
     assetBase = DEFAULT_ASSET_BASE,
     onread,
     onviewattachment,
+    openRequest = null,
   }: Props = $props();
 
   let tab = $state<InboxTab>('inbox');
@@ -36,6 +39,15 @@
   // A message that starts open counts as read: tell the parent once after mount.
   onMount(() => {
     if (openEmail) mark('email', openEmail);
+  });
+
+  let lastRequest = 0;
+  $effect(() => {
+    const r = openRequest;
+    if (!r || r.n === lastRequest) return;
+    lastRequest = r.n;
+    tab = 'inbox';
+    showEmail(r.id);
   });
 
   const isUnread = (key: string, flag?: boolean) => !!flag && !seen[key];
@@ -98,7 +110,7 @@
         </li>
       {/each}
     </ul>
-    <div class="viewer" data-testid="email-body">
+    <div class="viewer" class:empty={!email} data-testid="email-body">
       {#if email}
         <pre class="headers">FROM:    {email.from}
 TO:      {email.to ?? 'you'}
@@ -126,7 +138,7 @@ SUBJECT: {email.subject}</pre>
         </li>
       {/each}
     </ul>
-    <div class="viewer" data-testid="fax-viewer">
+    <div class="viewer" class:empty={!fax} data-testid="fax-viewer">
       {#if fax}
         {#if isAssetPath(fax.imageSrc, assetBase)}
           <div class="fax">
@@ -249,6 +261,9 @@ SUBJECT: {email.subject}</pre>
   }
   .att {
     color: var(--text-dim);
+  }
+  .tabpanel .viewer.empty {
+    display: none; /* the list takes the room until something is opened */
   }
   .viewer {
     flex: 0 0 40%;

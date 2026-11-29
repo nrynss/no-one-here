@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 /** Collects every request URL the page makes (incl. frames and workers). */
 export function recordRequests(page: Page): string[] {
@@ -30,6 +30,7 @@ export function recordArtefacts(page: Page): Map<string, string> {
 
 export async function say(page: Page, text: string): Promise<void> {
   const box = page.locator('textarea');
+  await expect(box).toBeEditable({ timeout: 40_000 }); // the box is shut while a contact types or speaks
   await box.fill(text);
   await box.press('Enter');
 }
