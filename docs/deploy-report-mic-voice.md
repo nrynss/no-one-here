@@ -12,7 +12,7 @@ Deployed `main` at `e74d32c` (PRs #39, #40, #41, #42) with `pnpm build` and `wra
 | `pnpm solve` | exit 0 |
 | `pnpm build` | ok |
 | `pnpm check-asset-size` | pass |
-| `pnpm check-hashes --dir <.cache/weights>` | 103 manifest entries verified. Without `--dir` the audio pack files are missing from a fresh worktree (they are not in git). |
+| `pnpm check-hashes --dir .cache/weights` | 103 manifest entries verified. Without `--dir` the audio pack files are missing from a fresh worktree (they are not in git). |
 | `wrangler deploy` | 5 assets uploaded (R2 untouched, no model or audio file changed) |
 
 ## Live checks
