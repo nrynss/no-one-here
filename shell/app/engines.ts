@@ -11,7 +11,7 @@ import workletUrl from '../audio/MicProcessor.worklet.ts?worker&url';
 
 export interface Engines {
   cast: CastEngine;
-  tts: { ready(): Promise<void>; speak(voiceId: string, t: AsyncIterable<string>): Promise<void>; speakLine?(voiceId: string, text: string): Promise<void>; setContacts(c: Pick<Contact, 'id' | 'voiceId'>[]): void };
+  tts: { ready(): Promise<void>; speak(voiceId: string, t: AsyncIterable<string>, onStart?: () => void): Promise<void>; speakLine?(voiceId: string, text: string, onStart?: () => void): Promise<void>; setContacts(c: Pick<Contact, 'id' | 'voiceId'>[]): void };
   stt: { ready(): Promise<void>; enable(): Promise<void>; disable(): void; pause?(): void; resume?(): void };
   dispose(): void;
 }

@@ -61,16 +61,20 @@ test('first attempt: variant 1 of the speaking role, in its thread, after its me
   await begin(page);
   await lockedByAudio(page);
   const line1 = pick('ally', 1)!;
+  const hold = await page.evaluateHandle(() => window.__bridge.hold('torch042')); // keeps the lock shut after the audio ends
   await box(page).press('x');
-  await expect(theirs(page).last()).toHaveText(line1);
-  await expect(theirs(page).nth(-2)).toContainText('read them back to front.'); // after the message it interrupts, not inside it
+  await page.waitForTimeout(500);
+  await expect(theirs(page).last()).not.toHaveText(line1); // the line waits for the voice ahead of it
+  await endAudio(page);
+  await expect(theirs(page).nth(-2)).toHaveText(line1); // the scripted "where to look" line comes after it
+  await expect(theirs(page).nth(-3)).toContainText('read them back to front.'); // after the message it interrupts, not inside it
   const n = await theirs(page).count();
   await page.waitForTimeout(1700); // past the pane's own 1.5 s burst guard, same busy window
   await box(page).press('y');
   await box(page).press('Enter');
   await page.waitForTimeout(600);
   expect(await theirs(page).count()).toBe(n);
-  await endAudio(page);
+  await hold.evaluate((r) => (r as () => void)());
 });
 
 test('per role the lines climb, one per window, and after the last there is silence', async ({ page }) => {
@@ -223,9 +227,9 @@ test('when the watcher is the one talking, an attempt is answered by the watcher
   await expect.poll(() => page.evaluate(() => window.__tts.pending)).toBeGreaterThan(0);
   await expect(box(page)).toHaveJSProperty('readOnly', true);
   await box(page).press('x');
+  await endAudio(page); // the interruption shows when its voice starts, after the line ahead of it
   await expect(theirs(page).last()).toHaveText(pick('watcher', 1)!);
   await expect(page.locator('.presence button.active')).toContainText('spectre'); // the thread on screen is the watcher's
-  await endAudio(page);
 });
 
 test('an email fragment opens in the INBOX with a NEW MAIL line', async ({ page }) => {
@@ -250,4 +254,17 @@ test('HELP takes focus on [ OK ] and gives it back to HELP when closed', async (
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Help' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'HELP' })).toBeFocused();
+});
+
+test('the contact text is not in the page until its voice starts; the cue stays up', async ({ page }) => {
+  await begin(page);
+  await page.evaluate(() => (window.__tts.gate = true)); // the next voice has not made a sound yet
+  await say(page, 'hi torch042, i am here');
+  await expect(box(page)).toHaveJSProperty('readOnly', true);
+  await page.waitForTimeout(1000); // far more than the model needs; the mock answers at once
+  await expect(page.getByText('group 314 is on the fax.')).toHaveCount(0);
+  await expect(page.locator('.typing')).toBeVisible();
+  await page.evaluate(() => window.__tts.start()); // the first sound plays
+  await expect(page.getByText('group 314 is on the fax.')).toBeVisible();
+  await expect(page.locator('.typing')).toHaveCount(0);
 });

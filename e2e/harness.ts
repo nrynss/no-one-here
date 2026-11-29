@@ -17,18 +17,25 @@ const SCRIPT: string[][] = [
 
 // Test controls on window.__tts and window.__stt (the lock tests drive them).
 //  __tts.hold = true  -> every speak() waits for __tts.end() after its text is drained (the audio "plays").
+//  __tts.gate = true  -> the first sound of every speak() waits for __tts.start() (the bridge shows no text until then).
 //  __tts.pending      -> how many speak() calls are waiting.
 //  __stt.paused / pauseCalls / resumeCalls / emit(text): emit() is a heard line; it is dropped while paused, like the real client.
 type Hold = (() => void) & { touch(): void };
 interface BridgeControl { hold(handle: string): Hold }
-interface TtsControl { hold: boolean; pending: number; end(): void }
+interface TtsControl { hold: boolean; gate: boolean; pending: number; end(): void; start(): void }
 interface SttControl { paused: boolean; pauseCalls: number; resumeCalls: number; emit(text: string): void }
 declare global {
   interface Window { __tts: TtsControl; __stt: SttControl; __bridge: BridgeControl }
 }
 const waiting: Array<() => void> = [];
+const starting: Array<() => void> = [];
 const ttsControl: TtsControl = {
   hold: false,
+  gate: false,
+  start() {
+    ttsControl.gate = false;
+    for (const r of starting.splice(0)) r();
+  },
   pending: 0,
   end() {
     for (const r of waiting.splice(0)) r();
@@ -47,8 +54,10 @@ const engineFactory: EngineFactory = (_denylist, onTranscript) => {
     cast: new MockCastEngine(SCRIPT),
     tts: {
       ready: async () => {},
-      speak: async (_v, s) => {
+      speak: async (_v, s, onStart) => {
         for await (const _ of s);
+        if (ttsControl.gate) await new Promise<void>((r) => starting.push(r)); // the first sound has not started
+        onStart?.();
         if (!ttsControl.hold) return;
         ttsControl.pending++;
         await new Promise<void>((r) => waiting.push(r));
