@@ -121,6 +121,7 @@
 
   const pane = () => comms as unknown as {
     notify(text: string): void;
+    clearNotice(text: string): void;
     showTyping(h: string): void;
     hideTyping(h: string): void;
     appendToken(h: string, t: string): void;
@@ -274,6 +275,7 @@
     try {
       await engines.stt.enable();
       micBase = 'on';
+      pane().clearNotice(MIC_FAILED_TEXT);
       if (lock.busy) engines.stt.pause?.(); // opened mid-line: it stays shut until the line ends
     } catch (e) {
       const denied = (e as { name?: string } | null)?.name === 'NotAllowedError';

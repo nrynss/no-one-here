@@ -33,9 +33,10 @@ export function hintFor(s: HintState): string {
   if (s.mailWaiting) return 'new mail — open INBOX';
   if (s.faxWaiting) return 'new fax — open the FAX tab';
   if (!s.beat1Done && s.mic === 'denied') return `reply to ${s.opener}: type your name`;
+  if (!s.beat1Done && s.mic === 'starting') return `reply to ${s.opener}: type your name. mic is loading.`;
   if (!s.beat1Done) return micOn(s.mic) ? `reply to ${s.opener}: type your name, or speak` : `reply to ${s.opener}: type your name, or press [ MIC ]`;
-  if (s.yourTurn) return 'your turn. type, or speak.';
-  if (s.groupsFilled > 0) return `dialer: ${s.groupsFilled} of 3 groups. keep talking.`;
+  if (s.yourTurn) return micOn(s.mic) ? 'your turn. type, or speak.' : 'your turn. type.';
+  if (s.groupsFilled > 0) return `dialer: ${s.groupsFilled} of 3 groups. keep asking.`;
   if (s.mic === 'denied') return 'mic blocked. type instead.';
   return '';
 }
