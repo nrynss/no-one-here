@@ -1,3 +1,28 @@
+# Deploy report: audio pack release (2026-11-29)
+
+Deployed `main` at `ea7f8b2` (PRs #30 to #37) with `pnpm build` and `wrangler deploy`. Worker version id `f13ceedd-657e-4815-bbde-e1a936eb8ad9`. URL: https://no-one-here.rocknarayan.workers.dev. Accounts stay off (no secrets).
+
+| Check | Result |
+|---|---|
+| `pnpm check-asset-size` | pass |
+| 70 audio pack files, HEAD on `/models/audio-pack/<id>.ulaw` | 70 of 70 answer 200 with `content-length` equal to `sizeBytes` in `public/audio-pack.json` |
+| `/audio-pack.json` | 200 `application/json` |
+| `/`, `/artefacts/index.html` | 200 |
+| COOP `same-origin`, COEP `require-corp` | present on every path checked |
+| `/models/cast/ort/ort-wasm-simd-threaded.asyncify.wasm` | 200 `application/wasm`, 28747738 bytes |
+| `/models/lfm2.5-350m-q4.onnx` | 200, 183442 bytes (the graph; weights are in `_data`) |
+| `POST /auth/request` | 503 `{"error":"unavailable"}` |
+| `GET /auth/verify?token=x` | 400 `{"error":"invalid_token"}`. It is not a 503: verify rejects the token before it checks for the secret. |
+| Chrome (Playwright, swiftshader WebGPU) at 1366x768 and 3840x2160 | first screen loads, `crossOriginIsolated` true, HELP opens, Beat 1 contact (`torch042: who is this?`) arrives, no failed requests, no foreign origins |
+| `pnpm solve` seeds 0 to 99 | 100 of 100 pass |
+
+Screenshots were taken to `/tmp/live-shots/` (not committed).
+
+## Not verified
+
+- The pack file fetch in a browser. A 100 s run after CONNECT (VOICE MODEM) made no `audio-pack` request. Headless Chrome has no real audio or GPU, so TTS may never start. The files and manifest are served correctly.
+- Hearing audio, real GPU speed, other browsers, offline replay.
+
 # Deploy report (tasks 15.3 to 15.5)
 
 Production URL: https://no-one-here.rocknarayan.workers.dev
