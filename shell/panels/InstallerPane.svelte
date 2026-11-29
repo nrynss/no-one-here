@@ -79,6 +79,7 @@
 <svelte:window onkeydown={finish} onclick={finish} />
 
 <section class="installer" aria-label="Client installer">
+  <div class="window">
   {#each lines as l}
     <div class="line"><span>{l.text}</span><span class={l.cls}>{l.result}</span></div>
   {/each}
@@ -94,20 +95,45 @@
   {#if prompt}
     <div class="line press">Press any key to continue</div>
   {/if}
+  </div>
 </section>
 
 <style>
+  /* A centred setup window in the middle of the client, not text in a corner. */
   .installer {
     position: absolute;
     inset: 0;
     z-index: 10;
     box-sizing: border-box;
-    padding: 24px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--s4);
     background: var(--bg);
     color: var(--text);
     font-family: 'VT323', 'Courier New', monospace;
-    font-size: 18px;
+    font-size: 1.5rem;
     line-height: 1.35;
+  }
+  @media (max-width: 1280px) {
+    .installer {
+      font-size: 1.25rem;
+    }
+  }
+  .window {
+    box-sizing: border-box;
+    width: 116ch; /* the longest result line, so the window does not resize while it types */
+    min-height: 11lh;
+    max-width: 100%;
+    max-height: 100%;
+    overflow: hidden;
+    padding: var(--s4) var(--s6);
+    background: var(--panel-bg);
+    border: var(--bevel-w) solid var(--bevel-hi);
+    border-right-color: var(--bevel-lo);
+    border-bottom-color: var(--bevel-lo);
+    outline: var(--bevel-w) solid var(--panel-edge);
+    outline-offset: calc(-2 * var(--bevel-w));
   }
   .line {
     white-space: pre;
@@ -121,7 +147,7 @@
   .ready {
     color: var(--accent);
     text-align: center;
-    margin-top: 8px;
+    margin-top: var(--s2);
   }
   .press {
     text-align: center;

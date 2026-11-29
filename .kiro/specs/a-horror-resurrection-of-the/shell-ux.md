@@ -12,24 +12,24 @@ It does not restate visual rules already in `design.md` (palette, fonts, motion 
 
 ### 1.1 The client window
 
-The game renders into a fixed-size client "window" centred in the browser viewport. It does not reflow or respond to viewport changes below the minimum. It does not maximise. It is a client you downloaded, not a web page.
+The game renders into a fluid client "window" that fills the viewport inside a `--gutter` (0.5 rem) inset, up to a maximum width of 96 rem, centred with auto margins (no transform centring, so edges sit on whole pixels). It does not maximise. All sizes are rem; the root font size steps 16 / 20 / 24 / 32 px by viewport (1600x900, 2400x1300, 3600x2000), so the layout scales in whole steps.
 
 ```
-Client window: 1 024 × 680 px (logical)
-Minimum viewport to show it unclipped: 1 080 × 740 px
-Below minimum: a plain black viewport with the client centred and cropped (no scroll)
-Pixel ratio: rendered at devicePixelRatio; CSS pixels are logical px throughout
+Client window: viewport minus gutter, max 96 rem wide
+Design minimum: 1 100 × 760 px (columns use minmax, so narrower viewports clip rather than reflow)
+Root size: 16 px (default), 20 px (>=1600x900), 24 px (>=2400x1300), 32 px (>=3600x2000)
+Pixel ratio: rendered at devicePixelRatio; CSS pixels follow the root step
 ```
 
-The window has a **title bar** (24 px): "THE HUM — CLIENT v2.4.1" left-aligned, three period-accurate control buttons (minimise / maximise / close) right-aligned. The close button fires the camera permission prompt at the right moment (R6.1); before that moment it shows a bluff dialog ("Connection cannot be terminated while a trace is active.") and does nothing. Minimise and maximise are dead: clicking them shows the same bluff dialog.
+The window has a **title bar** (1.5 rem): "THE HUM — CLIENT v2.4.1" left-aligned. The title-bar control buttons (minimise / maximise / close) and their bluff dialog are deferred and not built.
 
-A **menu bar** (20 px) sits below the title bar: FILE · CONNECT · ARCHIVE · HELP — all in-fiction, all producing period-accurate dropdown menus with grayed-out items. HELP opens a small in-client modal with period-accurate keyboard shortcuts (via Chaaya Shortcuts).
+A **menu bar** (1.25 rem) sits below the title bar: FILE · CONNECT · ARCHIVE · HELP. ARCHIVE and HELP are buttons that take an `onclick` prop from the app; the dropdowns are deferred.
 
-Below the menu bar is the **panel area** (608 px tall) and below that a **status strip** (28 px; see §8). 24 + 20 + 608 + 28 = 680.
+Below the menu bar is the **panel area** (all remaining height) and below that a **status strip** (`--row-h`, 1.75 rem; see §8).
 
 ### 1.2 Panel layout
 
-The panel area is divided into a fixed three-column grid with a draggable divider between columns 1 and 2 only. Column 3 is fixed-width.
+The panel area is a three-column grid of `minmax(20rem,1fr) minmax(24rem,1.2fr) minmax(18rem,0.9fr)`. The draggable dividers are deferred; dividers are static.
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
@@ -51,22 +51,20 @@ The panel area is divided into a fixed three-column grid with a draggable divide
 └──────────────────────────────────────────────────────────────────┘
 ```
 
-- **CommsPane** spans the full left-column height (608 px).
-- **InboxPane** occupies the top half of the centre column (304 px; draggable divider between Inbox and Archive).
-- **ArchivePane** occupies the bottom half of the centre column (304 px).
-- **DialerPane** spans the full right-column height (608 px).
-- The left-column divider is draggable between 240 px and 400 px. Its position is saved in `localStorage` and restored on load.
-- The InboxPane/ArchivePane divider is draggable between 160 px and 448 px.
-- Dividers are 4 px wide, styled as a beveled inset groove, cursor `col-resize` / `row-resize`.
+- **CommsPane** spans the full left-column height.
+- **InboxPane** occupies the top half of the centre column.
+- **ArchivePane** occupies the bottom half of the centre column.
+- **DialerPane** spans the full right-column height. The bottom `--cam-h` (11.25 rem) of that column is reserved for the camera feed; the "close the case" button sits static beneath it.
+- Draggable dividers and saved divider positions are deferred.
 
-**InstallerPane** is a full-window overlay (1 024 × 608 px, covering the panel area) that sits above the panel layout in z-order. It is removed from the DOM once the installer completes — not hidden.
+**InstallerPane** is an overlay covering the panel area, above the panel layout in z-order, with the setup text in a centred bevelled window (VT323 1.5 rem; 1.25 rem below 1280 px wide). It is removed from the DOM once the installer completes — not hidden.
 
 ### 1.3 Panel chrome
 
 Each panel has:
-- A **panel header** (20 px): beveled title bar with the panel name in `VT323` 14 px, an icon (Unicode character), and a close/collapse control that is cosmetic (clicking it shows the bluff dialog).
-- A **panel body**: scrollable content area; `overflow-y: auto`, custom scrollbar (3 px wide, `--panel-edge` colour, no arrows).
-- An **inset border**: 1 px `--bevel-lo` on top-left, 1 px `--bevel-hi` on bottom-right — the classic 2001 inset bevel. No `box-shadow`.
+- A **panel header** (1.5 rem): beveled title bar with the panel name in `VT323` 1.25 rem and an icon (Unicode character). The cosmetic close/collapse control is deferred.
+- A **panel body**: scrollable content area; `overflow-y: auto`, custom scrollbar (`::-webkit-scrollbar`, 0.75 rem = 12 px at the 16 px root, `--panel-edge` thumb with a bevel, no arrows). 3 px was too narrow to grab. Browsers without the pseudo-elements get `scrollbar-color` inside `@supports not selector(::-webkit-scrollbar)`, because the standard properties switch the pseudo-elements off in Chromium.
+- An **inset border**: `--bevel-w` (1 px; 2 px at the 32 px root) `--bevel-lo` on top-left, `--bevel-hi` on bottom-right, plus a second line in `--panel-edge` drawn with `outline` just inside the border. No `box-shadow` (amendment: the inner line is an outline, so the rule stands).
 
 ---
 
@@ -379,7 +377,7 @@ DURATION: 00:00:14
 
 ## 8 — StatusBar
 
-28 px. Left side: connection indicator — a blinking green dot `●` (1 s on/off) labelled "CONNECTED — relay.thehum.invalid" in `--text-dim` `Courier New` 10 px. Right side: session elapsed time "SESSION: 00:14:32" counting up from Beat 1 start.
+`--row-h` (1.75 rem). Left side: connection indicator — a blinking green dot `●` (1 s on/off) labelled "CONNECTED — relay.thehum.invalid" in `--text` `Courier New` 0.8125 rem. Right side: session elapsed time "SESSION: 00:14:32" counting up from Beat 1 start.
 
 During the reading background, the left side shows the diegetic progress bar (§3.4). After `SYSTEM READY`, it reverts to the connection indicator.
 
@@ -432,7 +430,7 @@ That is the complete interaction surface. There is no inventory, no drag-and-dro
 
 ## 11 — Surveillance feed panel (camera grant)
 
-When the player grants the camera permission at Beat 7, a **surveillance feed panel** opens as a floating overlay inside the client window — not a separate browser window, not a full-screen takeover. It is a 240 × 180 px panel, positioned top-right of the client window, with the same inset-bevel chrome as the other panels.
+When the player grants the camera permission at Beat 7, a **surveillance feed panel** opens as a floating overlay inside the client window — not a separate browser window, not a full-screen takeover. It is a panel of `--cam-h` (11.25 rem) height docked at the bottom of the dialer column (never over the digits), with the same inset-bevel chrome as the other panels. Its recording dot uses `--signal`.
 
 **Panel header:** "[ CAM — FEED 01 ]" in `VT323`. A blinking amber `●` to its left (1 s cycle), labelled "TRACKING" — purely diegetic, no real tracking.
 
@@ -442,7 +440,7 @@ A fake scan-line overlay sits above the video: a repeating linear gradient of 1 
 
 **When it appears:** at Beat 7, before the dial. It does not appear before then. If the player denies, the panel never appears, and the bluff line is delivered by the contact instead.
 
-**Persistence:** the panel stays open through the dial sequence and the reveal (Beats 8–9). It closes when the player chooses "close the case" (the Escape ending) — the feed cuts to black before the screen dims.
+**Persistence:** the panel stays open through the dial sequence and the reveal (Beats 8–9). It closes when the player chooses "close the case" (the Escape ending) — the feed cuts to black before the screen cuts to black (one frame, no fade).
 
 **If camera is denied / unavailable:** no panel. No gap in the layout. The bluff line (*"You hid your face. I've already heard your voice"* or *"Then I'll know you by your typing"*) is delivered by the contact through the normal CommsPane token stream.
 
@@ -466,8 +464,8 @@ This strip is part of the CommsPane component and renders in all states. During 
 
 The game's visual register (dark palette, small monospace text) is period-accurate but not accessible by default. The following are not negotiable:
 
-- **Minimum contrast for body text** (`--text` on `--panel-bg`): 4.5:1. The spec palette passes; do not darken `--text-dim` further.
-- **Keyboard navigation**: every interactive element (input field, buttons, tabs, email rows) is reachable by Tab. Focus indicator is a 1 px `--accent` outline — period-accurate, not the browser default.
+- **Minimum contrast for body text** (`--text` on `--panel-bg`): 4.5:1. The spec palette passes; `--text-dim` is `#9090c8` (5.69:1 on `--panel-bg`, 4.59:1 on `--panel-edge`); do not darken it. `--alert` and `--verified` never carry text on `--panel-edge`. `shell/theme-contrast.test.ts` enforces this.
+- **Keyboard navigation**: every interactive element (input field, buttons, tabs, email rows) is reachable by Tab. Focus indicator is a solid `--bevel-w` `--accent` outline (global `:focus-visible` in `theme.css`) — period-accurate, not the browser default.
 - **Voicemail captions**: every Kokoro voice line has a simultaneous text transcript in CommsPane (the token stream is the transcript). No additional caption track needed — the text is the primary interface.
 - **Motion**: the case-file stamp (§3.5) and the installer character stream are the only animations. Both respect `prefers-reduced-motion`: when set, the stamp is instant (no scroll, just replace) and the installer text appears instantly per line (no character-by-character).
 - **Screen reader**: the game is not screen-reader compatible in the conventional sense — the diegetic UI deliberately obscures affordances. The README notes this plainly.

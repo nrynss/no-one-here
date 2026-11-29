@@ -35,6 +35,8 @@
     sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
     account = false,
     reload = () => location.reload(),
+    onarchive,
+    onhelp,
   }: {
     engineFactory?: EngineFactory;
     seed?: number;
@@ -42,6 +44,8 @@
     sleep?: (ms: number) => Promise<void>;
     account?: boolean;
     reload?: () => void;
+    onarchive?: () => void;
+    onhelp?: () => void;
   } = $props();
 
   // Presentational state only (Svelte runes). Game state lives in GameCore.
@@ -334,7 +338,8 @@
       {#if importError}<span role="alert">{importError}</span>{/if}
     </span>
     <button type="button" class="link" disabled={!engines || micState !== 'off'} onclick={enableMic}>CONNECT{micState === 'off' ? ' (VOICE MODEM)' : ''}</button>
-    <span>ARCHIVE</span><span>HELP</span>
+    <button type="button" class="link" onclick={onarchive}>ARCHIVE</button>
+    <button type="button" class="link" onclick={onhelp}>HELP</button>
   </nav>
   <input class="hidden" type="file" accept="application/json,.json" bind:this={fileInput} onchange={onImport} aria-label="Import save file" />
   <div class="panels">
@@ -361,21 +366,23 @@
         </div>
       </section>
     {/each}
-    <!-- Floating overlay, top-right of the client. Appears only at the Beat 7 camera grant. -->
-    <div class="surveillance" data-slot="surveillance">
-      <SurveillancePanel
-        open={cameraOpen}
-        onerror={() => {
-          ensureContact(voice.handle);
-          bridge.bluff('camera', voice); // both answers go on to the dial
-        }}
-      />
+    <!-- Bottom of the dialer column: the camera feed (Beat 7) and, after the reveal, the close button. -->
+    <div class="dock" data-slot="surveillance">
+      <div class="surveillance">
+        <SurveillancePanel
+          open={cameraOpen}
+          onerror={() => {
+            ensureContact(voice.handle);
+            bridge.bluff('camera', voice); // both answers go on to the dial
+          }}
+        />
+      </div>
+      {#if showClose}
+        <button type="button" class="close-case" onclick={closeTheCase}>[ close the case ]</button>
+      {/if}
     </div>
     {#if installed && !readingGone}
       <div class="reading-layer"><ReadingBackground {ready} {fadeMs} {onfaded} /></div>
-    {/if}
-    {#if showClose}
-      <button type="button" class="close-case" onclick={closeTheCase}>[ close the case ]</button>
     {/if}
     {#if !installed}
       <InstallerPane onevent={onInstaller} />
@@ -391,57 +398,62 @@
 </main>
 
 <style>
+  /* Fluid frame: fills the viewport minus a gutter, never wider than 96rem. No transform centring,
+     so edges stay on whole pixels. Rows: title 1.5 + menu 1.25 + panels 1fr + status --row-h. */
   .client {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 1024px;
-    height: 680px;
-    transform: translate(-50%, -50%);
+    position: fixed;
+    inset: var(--gutter);
+    max-width: 96rem;
+    margin: 0 auto;
     display: flex;
     flex-direction: column;
     background: var(--panel-bg);
-    border: 1px solid var(--bevel-hi);
+    border: var(--bevel-w) solid var(--bevel-hi);
     border-right-color: var(--bevel-lo);
     border-bottom-color: var(--bevel-lo);
     font-family: 'Courier New', Courier, monospace;
   }
   .title {
-    height: 24px;
-    line-height: 24px;
-    padding: 0 8px;
+    height: 1.5rem;
+    line-height: 1.5rem;
+    padding: 0 var(--s2);
     background: var(--panel-edge);
     font-family: 'VT323', 'Courier New', monospace;
-    font-size: 16px;
+    font-size: 1.5rem;
+    letter-spacing: 0.05em;
   }
   .menu {
     display: flex;
-    gap: 16px;
-    height: 20px;
-    line-height: 20px;
-    padding: 0 8px;
-    font-size: 12px;
+    gap: var(--s4);
+    height: 1.25rem;
+    line-height: 1.25rem;
+    padding: 0 var(--s2);
+    font-size: 0.875rem;
     color: var(--text-dim);
     border-bottom: 1px solid var(--bevel-lo);
   }
   .panels {
     position: relative;
     flex: 1;
+    min-height: 0;
     display: grid;
-    grid-template-columns: 320px 384px 320px;
-    grid-template-rows: 304px 304px; /* 24 + 20 + 608 + 28 = 680 (shell-ux §1.1) */
+    grid-template-columns: minmax(20rem, 1fr) minmax(24rem, 1.2fr) minmax(18rem, 0.9fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-areas:
       'comms inbox dialer'
       'comms archive dialer';
   }
+  /* Raised panel: the 2-colour border plus a second line drawn as an outline (no box-shadow). */
   .slot {
     display: flex;
     flex-direction: column;
     min-width: 0;
     min-height: 0;
-    border: 1px solid var(--bevel-lo);
+    border: var(--bevel-w) solid var(--bevel-lo);
     border-right-color: var(--bevel-hi);
     border-bottom-color: var(--bevel-hi);
+    outline: var(--bevel-w) solid var(--panel-edge);
+    outline-offset: calc(-2 * var(--bevel-w));
     background: var(--panel-bg);
   }
   .slot-comms { grid-area: comms; }
@@ -450,11 +462,12 @@
   .slot-archive { grid-area: archive; }
   h2 {
     margin: 0;
-    height: 20px;
-    line-height: 20px;
-    padding: 0 6px;
+    height: 1.5rem;
+    line-height: 1.5rem;
+    padding: 0 var(--s2);
     background: var(--panel-edge);
-    font: 14px 'VT323', 'Courier New', monospace;
+    color: var(--text);
+    font: 1.25rem/1.5rem 'VT323', 'Courier New', monospace;
   }
   .body {
     flex: 1;
@@ -469,6 +482,7 @@
     padding: 0;
     cursor: pointer;
   }
+  .menu button:hover:not(:disabled) { color: var(--text); }
   .menu button:disabled { cursor: default; }
   .reading-layer {
     position: absolute;
@@ -476,21 +490,36 @@
     z-index: 4;
     background: var(--panel-bg);
   }
+  /* Bottom of column 3. The dialer lays out above this; --cam-h is reserved for the camera. */
+  .dock {
+    grid-area: dialer;
+    align-self: end;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s2);
+    padding: var(--s2);
+    pointer-events: none;
+  }
+  .dock > * { pointer-events: auto; }
+  .surveillance {
+    height: var(--cam-h);
+    pointer-events: none;
+  }
+  .surveillance:not(:has(.cam:not([hidden]))) { display: none; }
   .close-case {
-    position: absolute;
-    left: 50%;
-    bottom: 8px;
-    transform: translateX(-50%);
-    z-index: 6;
-    padding: 4px 12px;
-    font: 14px 'VT323', 'Courier New', monospace;
+    position: static;
+    padding: var(--s1) var(--s3);
+    font: 1.25rem 'VT323', 'Courier New', monospace;
     color: var(--text);
     background: var(--panel-edge);
-    border: 1px solid var(--bevel-hi);
+    border: var(--bevel-w) solid var(--bevel-hi);
     border-right-color: var(--bevel-lo);
     border-bottom-color: var(--bevel-lo);
     cursor: pointer;
   }
+  .close-case:active { border-color: var(--bevel-lo) var(--bevel-hi) var(--bevel-hi) var(--bevel-lo); }
+  /* The ending is a cut: black in one frame, no fade. */
   .ending {
     position: fixed;
     inset: 0;
@@ -498,24 +527,10 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #000;
+    background: var(--bg);
     color: var(--text);
-    font: 20px 'VT323', 'Courier New', monospace;
-    animation: dim 2s linear forwards;
+    font: 1.5rem 'VT323', 'Courier New', monospace;
   }
   .ending pre { margin: 0; font: inherit; text-align: center; white-space: pre-wrap; }
   .ending[data-ending='silence'] { color: transparent; }
-  @keyframes dim { from { opacity: 0; } to { opacity: 1; } }
-  @media (prefers-reduced-motion: reduce) {
-    .ending { animation: none; }
-  }
-  .surveillance {
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: 240px;
-    height: 180px;
-    z-index: 5;
-    pointer-events: none;
-  }
 </style>

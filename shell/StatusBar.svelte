@@ -60,15 +60,15 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    height: 28px;
+    height: var(--row-h);
     flex: none;
-    padding: 0 8px;
+    padding: 0 var(--s2);
     box-sizing: border-box;
     background: var(--panel-bg);
-    border-top: 1px solid var(--bevel-hi);
-    color: var(--text-dim);
+    border-top: var(--bevel-w) solid var(--bevel-hi);
+    color: var(--text);
     font-family: 'Courier New', Courier, monospace;
-    font-size: 10px;
+    font-size: 0.8125rem;
     white-space: pre;
   }
   .dot {

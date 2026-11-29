@@ -20,10 +20,48 @@
   --bevel-hi: #3a3a6a;
   --bevel-lo: #0d0d1f;
   --text: #c8c8e8;
-  --text-dim: #5a5a8a;
-  --accent: #7b68ee;
+  --text-dim: #9090c8;
+  --accent: #9b8cff;
   --verified: #4a9a4a;
-  --alert: #cc4444;
+  --alert: #e86868;
+  /* Recording state only: a live camera or microphone. Same value as --alert so a later split is one line. */
+  --signal: #e86868;
+
+  /* Spacing, bevel and frame tokens. Sizes are rem so the root step scales everything. */
+  --s1: 0.25rem;
+  --s2: 0.5rem;
+  --s3: 0.75rem;
+  --s4: 1rem;
+  --s6: 1.5rem;
+  --bevel-w: 1px;
+  --gutter: 0.5rem;
+  --row-h: 1.75rem;
+  --cam-h: 11.25rem;
+  --ui-scale: 1;
+}
+
+/* Root size steps: 16 / 20 / 24 / 32 px. Whole steps keep the pixel font crisp. */
+html {
+  font-size: 16px;
+}
+@media (min-width: 1600px) and (min-height: 900px) {
+  html {
+    font-size: 20px;
+    --ui-scale: 1.25;
+  }
+}
+@media (min-width: 2400px) and (min-height: 1300px) {
+  html {
+    font-size: 24px;
+    --ui-scale: 1.5;
+  }
+}
+@media (min-width: 3600px) and (min-height: 2000px) {
+  html {
+    font-size: 32px;
+    --bevel-w: 2px;
+    --ui-scale: 2;
+  }
 }
 
 html,
@@ -34,6 +72,42 @@ body {
   color: var(--text);
   font-family: 'Courier New', Courier, monospace;
   overflow: hidden;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+/* One focus style everywhere: a solid accent outline (shell-ux section 13). */
+:focus-visible {
+  outline: var(--bevel-w) solid var(--accent);
+  outline-offset: calc(-1 * var(--bevel-w));
+}
+
+/* Period scrollbars. Chromium and Safari use the pseudo-elements. The standard properties would
+   switch those off, so they sit behind @supports for browsers without them (Firefox). */
+::-webkit-scrollbar {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+::-webkit-scrollbar-track {
+  background: var(--bevel-lo);
+  border-left: 1px solid var(--panel-edge);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--panel-edge);
+  border: 1px solid;
+  border-color: var(--bevel-hi) var(--bevel-lo) var(--bevel-lo) var(--bevel-hi);
+}
+::-webkit-scrollbar-button {
+  display: none;
+}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--bevel-hi) var(--bevel-lo);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

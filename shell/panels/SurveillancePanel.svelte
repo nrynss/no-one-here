@@ -44,34 +44,30 @@
 
 <style>
   .cam {
-    position: absolute;
-    top: 8px;
-    right: 8px;
-    width: 240px;
-    height: 180px;
+    width: 100%;
+    height: 100%;
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
     background: var(--bg);
-    border: 1px solid;
+    border: var(--bevel-w) solid;
     border-color: var(--bevel-lo) var(--bevel-hi) var(--bevel-hi) var(--bevel-lo);
-    font-family: 'VT323', monospace;
+    font-family: 'VT323', 'Courier New', monospace;
     color: var(--text);
-    z-index: 10;
   }
   .cam[hidden] {
     display: none;
   }
   header {
-    height: 18px;
-    line-height: 18px;
-    padding: 0 4px;
-    font-size: 14px;
+    height: 1.25rem;
+    line-height: 1.25rem;
+    padding: 0 var(--s1);
+    font-size: 1.125rem;
     background: var(--panel-bg);
     white-space: nowrap;
   }
   .dot {
-    color: #ffb000;
+    color: var(--signal); /* a live camera: the one place signal red belongs */
     animation: blink 1s steps(1) infinite;
   }
   @keyframes blink {

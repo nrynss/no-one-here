@@ -6,8 +6,10 @@ import { describe, expect, it } from 'vitest';
  * ESLint cannot parse .svelte files yet (see eslint.config.js), so the house rules from design.md
  * are checked here for every panel component.
  */
-const dir = __dirname;
-const files = readdirSync(dir).filter((f) => f.endsWith('.svelte'));
+const dir = join(__dirname, '..');
+const walk = (d: string): string[] =>
+  readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : e.name.endsWith('.svelte') ? [join(d, e.name)] : []));
+const files = walk(dir).map((f) => f.slice(dir.length + 1)); // App, StatusBar, panels, reading
 const APPROVED = ['courier new', 'courier', 'vt323', 'fixedsys excelsior', 'arial', 'tahoma', 'verdana', 'monospace', 'sans-serif', 'serif', 'inherit'];
 
 describe.each(files)('%s house rules', (file) => {
@@ -17,7 +19,11 @@ describe.each(files)('%s house rules', (file) => {
     for (const i of imports) expect(i).not.toMatch(/^(tailwindcss|bootstrap|bulma|foundation|uikit|materialize|@mui|@chakra-ui|antd)/);
   });
   it('has no border-radius above 3px', () => {
-    for (const m of src.matchAll(/border-radius:\s*([\d.]+)px/g)) expect(Number(m[1])).toBeLessThanOrEqual(3);
+    for (const m of src.matchAll(/border-radius:\s*([\d.]+)(\w*)/g)) {
+      if (Number(m[1]) === 0) continue;
+      expect(m[2]).toBe('px'); // rem or em radii would slip past the cap
+      expect(Number(m[1])).toBeLessThanOrEqual(3);
+    }
   });
   it('uses only approved fonts', () => {
     for (const m of src.matchAll(/font-family:\s*([^;]+);/g)) {
