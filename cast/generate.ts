@@ -9,6 +9,9 @@ export interface SampleOpts {
 
 export const SAMPLE_OPTS: SampleOpts = { temperature: 0.1, topK: 50, repetitionPenalty: 1.05 };
 
+// What a contact that speaks first answers: the player logging on.
+export const ARRIVAL = 'hi';
+
 // LFM2 chat format. Contact turns are the assistant, player turns are the user.
 export function buildPrompt(opts: GenerateOpts): string {
   let system = opts.characterCard;
@@ -20,6 +23,9 @@ export function buildPrompt(opts: GenerateOpts): string {
   for (const t of opts.conversationHistory) {
     out += turn(t.role === 'contact' ? 'assistant' : 'user', t.content);
   }
+  // A contact that speaks first has no turns. Ending on a bare system turn makes the model carry on
+  // the card itself ("lowers", "handle: ..."), so the player's arrival is the turn it answers.
+  if (opts.conversationHistory.length === 0) out += turn('user', ARRIVAL);
   return out + '<|im_start|>assistant\n';
 }
 

@@ -100,6 +100,7 @@ const SOURCES: Record<string, string> = {
 const args = process.argv.slice(2);
 const opt = (n: string, d: string) => (args.indexOf(n) >= 0 ? (args[args.indexOf(n) + 1] ?? d) : d);
 const LINES = Number(opt('--lines', '20'));
+const FIRST = args.includes('--first');
 const WEIGHTS = resolve(opt('--weights', '.cache/weights'));
 
 const secretsOf = (graph: ReturnType<typeof generate>): string[] => [
@@ -198,8 +199,8 @@ async function main(): Promise<void> {
             const url = decodeURIComponent((req.url ?? '').split('?')[0]);
             const file = url === '/manifest.json' ? resolve('public/manifest.json') : resolve(WEIGHTS, '.' + url);
             if (!file.startsWith(WEIGHTS + sep) && url !== '/manifest.json') return next();
-            if (!existsSync(file) || !/\.(json|onnx|onnx_data)$/.test(file)) return next();
-            res.setHeader('Content-Type', file.endsWith('.json') ? 'application/json' : 'application/octet-stream');
+            if (!existsSync(file) || !/\.(json|onnx|onnx_data|mjs|wasm)$/.test(file)) return next();
+            res.setHeader('Content-Type', file.endsWith('.json') ? 'application/json' : file.endsWith('.mjs') ? 'text/javascript' : file.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream');
             Readable.from(readFileSync(file)).pipe(res);
           });
         },
@@ -252,13 +253,15 @@ async function main(): Promise<void> {
       for (let i = 0; i < LINES; i++) {
         const opts: GenerateOpts = {
           characterCard: card,
-          conversationHistory: [{ role: 'player', content: PLAYER_LINES[i % PLAYER_LINES.length] }],
+          // --first: the contact speaks before the player (the scheduler's first message), so no turns at all.
+          conversationHistory: FIRST ? [] : [{ role: 'player', content: PLAYER_LINES[i % PLAYER_LINES.length] }],
           maxTokens: PERF_BUDGET.maxTokens,
         };
         const r = (await page.evaluate((o) => (window as unknown as { __eval: Api }).__eval.line(o), opts)) as (typeof rows)[number];
         rows.push(r);
         const tag = `${c.handle}#${i}`;
         if (r.text.trim() === '') failures.push(`${tag}: empty line`);
+        if (FIRST || process.env.EVAL_SHOW) console.log(`first ${tag}: ${JSON.stringify(r.text)}`);
         for (const re of REGISTER_BANNED) if (re.test(r.text)) failures.push(`${tag}: register ${re} in ${JSON.stringify(r.text)}`);
         // Each stream chunk is one token, plus at most one flushed tail.
         if (r.chunks > PERF_BUDGET.maxTokens + 1) failures.push(`${tag}: ${r.chunks} chunks > ${PERF_BUDGET.maxTokens} tokens`);

@@ -22,6 +22,14 @@ describe('buildPrompt', () => {
         '<|im_start|>assistant\n',
     );
   });
+  it('gives a contact that speaks first a player turn to answer, never a bare system turn', () => {
+    // Without it the 350M model continues the card ("lowers", "handle: ...").
+    const p = buildPrompt({ ...opts, conversationHistory: [] });
+    expect(p).toBe(
+      '<|startoftext|><|im_start|>system\nYou are Dana.<|im_end|>\n' +
+        '<|im_start|>user\nhi<|im_end|>\n<|im_start|>assistant\n',
+    );
+  });
   it('adds the authorised fragment to the system turn', () => {
     const p = buildPrompt({ ...opts, authorisedFragment: { id: 'f', medium: 'chat', value: 'the code is red', verified: false } });
     expect(p).toContain('the code is red');
