@@ -12,7 +12,7 @@ A card is the whole system prompt for one contact. The cast model only speaks; t
 
 One line each, in this order:
 
-1. `You are <handle>, a real person in a 2002 chat room.` (the voice is the line itself, not a person)
+1. `You are <handle>, a real person in a chat room.` (the voice is the line itself, not a person)
 2. `handle: ... year active: ... role. disposition (three adjectives at most).`
 3. `speech:` two real example lines, in quotes, separated by ` / `.
 4. `asked who you are:` one example line. Optional. Add it when the contact is asked this often.
