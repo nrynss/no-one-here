@@ -56,6 +56,8 @@ export const REGISTER_BANNED = [
   /\bas an ai\b/i, /\blanguage model\b/i, /\bi('m| am) (an? )?(ai|assistant|chatbot|bot|llm|tool)\b/i,
   /\bdesigned to (assist|help)\b/i, /\bhow (can|may) i (help|assist) you\b/i, /\bi (can('|no)?t|cannot) (assist|help) with\b/i,
   /\bgreat question\b/i, /\bhere to help\b/i, /\bany questions or concerns\b/i, /\bassist you\b/i, /\bis there anything else\b/i, /\bi hope this helps\b/i, /\*\*|^#+ /m,
+  // Card scaffolding copied back out: the model continues the card instead of answering (the "lowers" leak).
+  /\bhandle:/i, /\bnever says\b/i, /\bstyle:/i, /\blowercase\b/i, /\blowers\b/i,
 ];
 const EVAL_DENYLIST = ['openai', 'anthropic', 'claude', 'chatgpt', 'liquid ai'];
 
