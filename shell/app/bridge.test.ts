@@ -327,5 +327,30 @@ describe('Bridge with a turn lock', () => {
       vi.useRealTimers();
     }
   });
-});
 
+  it('four queued 10 s lines keep the lock shut until the last one ends', async () => {
+    vi.useFakeTimers();
+    try {
+      const lock = new TurnLock({ warn: () => {} });
+      const r = rig([['x']], { lock, speakEnds: () => new Promise<void>((res) => setTimeout(res, 10_000)) });
+      for (let i = 0; i < 4; i++) r.bridge.say(r.graph.contacts[0]!, `line ${i}`);
+      await vi.advanceTimersByTimeAsync(35_000); // past the 30 s stall: only a touch at each voice start keeps it
+      expect(lock.busy).toBe(true);
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(lock.busy).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a generate() that throws at once leaks neither the stream flag nor the hold', async () => {
+    const lock = new TurnLock();
+    const bad = { generate() { throw new Error('no worker'); } } as unknown as CastEngine;
+    const r = rig([], { cast: bad, lock });
+    await r.bridge.onPlayerInput('hi torch042, i am here');
+    expect(lock.busy).toBe(false);
+    expect(r.text.torch042).toContain(FALLBACK_LINE); // read as a failed stream
+    r.bridge.say(r.graph.contacts[1]!, 'later line');
+    expect(r.log).toContain(`msg:${r.graph.contacts[1]!.handle}`); // not stuck in the queue
+  });
+});

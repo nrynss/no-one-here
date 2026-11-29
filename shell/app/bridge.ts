@@ -96,6 +96,7 @@ export class Bridge {
   private inBeat1 = false;
   private streaming = false; // a contact message is open in the pane
   private queued: Array<() => void> = []; // authored lines waiting for ui.endMessage
+  private readonly queuedHolds = new Set<Release>(); // authored lines still waiting for their voice turn
   private voiceTail: Promise<unknown> = Promise.resolve(); // authored voices play one after another
   private readonly sleep: (ms: number) => Promise<void>;
 
@@ -182,7 +183,7 @@ export class Bridge {
     ui.showTyping(handle);
     const card = await this.d.loadCard(contact).catch(() => `You are ${handle}.`);
     const out = channel<string>();
-    const spoken = tts.speak(contact.voiceId, out.iterable).catch(() => {}); // the text is the caption: no voice, still a message
+    const spoken = (async () => tts.speak(contact.voiceId, out.iterable))().catch(() => {}); // the text is the caption: no voice, still a message
     const filter = createStreamFilter(this.d.denylist);
     let shown = '';
     let cut = false;
@@ -202,19 +203,26 @@ export class Bridge {
     };
     const emit = (chunk: string): void => show(filter.push(chunk));
 
-    const it = cast
-      .generate({
-        characterCard: card,
-        conversationHistory: [...this.history],
-        authorisedFragment: contact.authorisedFragment,
-        maxTokens: MAX_TOKENS,
-      })
-      [Symbol.asyncIterator]();
+    // A throw while setting up the stream must not leak `streaming` or the hold: it reads as a failed stream.
+    let it: AsyncIterator<string> | undefined;
+    try {
+      it = cast
+        .generate({
+          characterCard: card,
+          conversationHistory: [...this.history],
+          authorisedFragment: contact.authorisedFragment,
+          maxTokens: MAX_TOKENS,
+        })
+        [Symbol.asyncIterator]();
+    } catch {
+      it = undefined;
+    }
     // One read from the model, with a deadline. A stream that goes quiet must not hold the queue.
     const read = async (ms: number): Promise<IteratorResult<string> | 'timeout' | 'error'> => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const limit = new Promise<'timeout'>((r) => (timer = setTimeout(() => r('timeout'), ms)));
       try {
+        if (!it) return 'error';
         return await Promise.race([it.next(), limit]);
       } catch {
         return 'error';
@@ -222,7 +230,7 @@ export class Bridge {
         clearTimeout(timer);
       }
     };
-    const stop = (): void => void Promise.resolve(it.return?.(undefined)).catch(() => {});
+    const stop = (): void => void Promise.resolve(it?.return?.(undefined)).catch(() => {});
     const first = await read(this.d.fallbackMs ?? 10_000);
     try {
       if (first === 'timeout' || first === 'error' || first.done) {
@@ -321,12 +329,25 @@ export class Bridge {
    */
   private authored(speaker: Contact, text: string, voiced: string): void {
     const release = this.d.lock?.enter(speaker.handle);
+    if (release) this.queuedHolds.add(release);
+    const touchQueued = (): void => this.queuedHolds.forEach((h) => h.touch()); // a line waiting behind others is alive
     const run = (): void => {
       this.d.ui.addMessage({ handle: speaker.handle, time: timeLabel(this.now()), text, fromPlayer: false });
-      const p = this.voiceTail.then(() => this.d.tts.speak(speaker.voiceId, (async function* () { yield voiced; })())).catch(() => {});
+      const p = this.voiceTail
+        .then(async () => {
+          touchQueued(); // this line's turn starts now, not when it was queued
+          try {
+            await this.d.tts.speak(speaker.voiceId, (async function* () { yield voiced; })());
+          } finally {
+            touchQueued();
+          }
+        })
+        .catch(() => {});
       this.voiceTail = p;
-      release?.touch();
-      void this.bounded(p).then(() => release?.());
+      void this.bounded(p).then(() => {
+        if (release) this.queuedHolds.delete(release);
+        release?.();
+      });
     };
     if (this.streaming) this.queued.push(run);
     else run();
