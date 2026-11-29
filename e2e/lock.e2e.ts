@@ -1,7 +1,7 @@
 // The turn lock, the interruption ladder, HELP and the seed default, through the real App.
 // The harness TTS has a controllable end (window.__tts), so "the contact is speaking" can be held open.
 import { expect, test, type Page } from '@playwright/test';
-import { say } from './helpers.js';
+import { say, startGame } from './helpers.js';
 import { readFileSync } from 'node:fs';
 import { generate } from '../core/case/generator.js';
 import { serialise } from '../core/save/index.js';
@@ -18,6 +18,7 @@ const theirs = (page: Page) => page.locator('.msg:not(.player) .text');
 /** Installer, Beat 1, and the ally's opener: the state a player is in when they first can type. */
 async function begin(page: Page, url = '/e2e/harness.html'): Promise<void> {
   await page.goto(url);
+  await startGame(page);
   await expect(page.getByText('Press any key to continue')).toBeVisible({ timeout: 30_000 });
   await page.keyboard.press('Space');
   await expect(page.getByText('who is this?')).toBeVisible({ timeout: 15_000 });

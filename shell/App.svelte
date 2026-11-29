@@ -10,6 +10,7 @@
   import DialerPane from './panels/DialerPane.svelte';
   import InboxPane from './panels/InboxPane.svelte';
   import InstallerPane from './panels/InstallerPane.svelte';
+  import LandingPane from './panels/LandingPane.svelte';
   import HelpPanel from './panels/HelpPanel.svelte';
   import SurveillancePanel from './panels/SurveillancePanel.svelte';
   import ReadingBackground from './reading/ReadingBackground.svelte';
@@ -67,6 +68,8 @@
   const save = (): boolean => (saveEnabled ? persist(core.state) : true);
   const longNight = start.kind === 'long-night';
 
+  // A new case opens on the landing page. A save, or a closed case, goes straight on: those players have seen it.
+  let entered = $state(start.kind !== 'new');
   let installed = $state(resumed);
   let progress = $state(0);
   let model = $state('');
@@ -532,7 +535,9 @@
     {#if installed && !readingGone}
       <div class="reading-layer"><ReadingBackground {ready} {fadeMs} {onfaded} /></div>
     {/if}
-    {#if !installed}
+    {#if !entered}
+      <LandingPane onstart={() => (entered = true)} />
+    {:else if !installed}
       <InstallerPane onevent={onInstaller} />
     {/if}
   </div>

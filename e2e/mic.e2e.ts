@@ -1,13 +1,14 @@
 // The mic button, its states, speech while a contact talks, and the "what now" strip, through the real App.
 // The harness mic opens at once and drops transcripts while paused, like the real client (see e2e/harness.ts).
 import { expect, test, type Page } from '@playwright/test';
-import { say } from './helpers.js';
+import { say, startGame } from './helpers.js';
 
 const box = (page: Page) => page.locator('textarea');
 const hint = (page: Page) => page.getByTestId('hint');
 
 async function toBeat1Line(page: Page): Promise<void> {
   await page.goto('/e2e/harness.html');
+  await startGame(page);
   await expect(page.getByText('Press any key to continue')).toBeVisible({ timeout: 30_000 });
   await page.keyboard.press('Space');
   await expect(page.getByText('who is this?')).toBeVisible({ timeout: 15_000 });

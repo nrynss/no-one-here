@@ -34,3 +34,8 @@ export async function say(page: Page, text: string): Promise<void> {
   await box.fill(text);
   await box.press('Enter');
 }
+
+/** The landing page comes first. Press START, as a player does; the installer follows. */
+export async function startGame(page: Page): Promise<void> {
+  await page.getByRole('button', { name: '[ START ]' }).click();
+}
