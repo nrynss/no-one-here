@@ -135,7 +135,12 @@
       if (ask) pane().notify('✉ NEW FAX — open the FAX tab');
     }
     else if (f.medium === 'archive') archiveReq = { id: (archiveReq?.id ?? 0) + 1, url: archiveUrlFor(f, graph.seed), announce: true };
-    if (f.id === 'F1') void sitePointerMail(graph.seed).then((m) => m && emails.push(m));
+    if (f.id === 'F1')
+      void sitePointerMail(graph.seed).then((m) => {
+        if (!m) return;
+        emails.push(m);
+        if (ask) newMail(m.id); // a save restore stays silent
+      });
     // F2 is a voicemail. The transcript is always in the inbox; the sound plays only when it first arrives.
     const vm = voicemailFor(graph.seed, f);
     if (vm) {
@@ -189,9 +194,12 @@
   let tts: { speak(v: string, t: AsyncIterable<string>): Promise<void> } = silent;
 
   const lock = new TurnLock();
+  let wasBusy = false;
   lock.onChange((busy, handle) => {
     locked = busy;
-    activeSpeaker = busy ? (handle ?? '') : '';
+    activeSpeaker = busy ? (handle ?? '') : ''; // follows the newest hold, so it is the real talker
+    if (busy === wasBusy) return; // only the talker changed: leave the microphone alone
+    wasBusy = busy;
     // The microphone is shut while a contact talks, and opened again on every idle.
     if (busy) engines?.stt.pause?.();
     else engines?.stt.resume?.();
@@ -257,7 +265,11 @@
       if (!beat1Done) {
         await bridge.runBeat1();
         beat1Done = true;
-        void coldOpenMail(graph.seed).then((m) => m && emails.push(m));
+        void coldOpenMail(graph.seed).then((m) => {
+          if (!m) return;
+          emails.push(m);
+          newMail(m.id);
+        });
         await bridge.startBeat2();
       }
       if (locationDenied) bridge.bluff('location', watcher);
@@ -278,7 +290,15 @@
       }
     } finally {
       holdReveal();
-      bridge.setScareBeat(false);
+      // The scare flag stays up until the last line has been voiced (the lock goes idle).
+      if (!lock.busy) bridge.setScareBeat(false);
+      else {
+        const off = lock.onChange((busy) => {
+          if (busy) return;
+          off();
+          bridge.setScareBeat(false);
+        });
+      }
     }
     // The last community thread surfaces (Beat 9), in the archive pane, from its authored file.
     const thread = revealThreadFor(graph.seed);
@@ -377,6 +397,12 @@
     return off;
   });
 
+  let helpButton = $state<HTMLButtonElement>();
+  function closeHelp(): void {
+    helpOpen = false;
+    helpButton?.focus(); // back where the player was
+  }
+
   function openArchive(): void {
     onarchive?.();
     document.querySelector<HTMLElement>('[data-slot="archive"]')?.focus();
@@ -400,7 +426,7 @@
     </span>
     <button type="button" class="link" disabled={!engines || micState !== 'off'} onclick={enableMic}>CONNECT{micState === 'off' ? ' (VOICE MODEM)' : ''}</button>
     <button type="button" class="link" onclick={openArchive}>ARCHIVE</button>
-    <button type="button" class="link" onclick={() => ((helpOpen = !helpOpen), onhelp?.())}>HELP</button>
+    <button type="button" class="link" bind:this={helpButton} onclick={() => ((helpOpen = !helpOpen), onhelp?.())}>HELP</button>
   </nav>
   <input class="hidden" type="file" accept="application/json,.json" bind:this={fileInput} onchange={onImport} aria-label="Import save file" />
   <div class="panels">
@@ -452,7 +478,7 @@
       <InstallerPane onevent={onInstaller} />
     {/if}
   </div>
-  {#if helpOpen}<HelpPanel onclose={() => (helpOpen = false)} />{/if}
+  {#if helpOpen}<HelpPanel onclose={closeHelp} />{/if}
   <StatusBar {progress} {model} {ready} {sessionStart} />
   {#if ending !== 'none'}
     <div class="ending" data-ending={ending} aria-live="polite">

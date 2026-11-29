@@ -212,3 +212,42 @@ test('?seed=5 still starts that case', async ({ page }) => {
   await begin(page, '/e2e/harness.html?seed=5');
   await expect.poll(() => savedSeed(page)).toBe(5);
 });
+
+test('when the watcher is the one talking, an attempt is answered by the watcher, in the watcher thread', async ({ page }) => {
+  await begin(page);
+  await say(page, 'zzz'); // F1
+  await say(page, 'zzz'); // F2
+  await say(page, 'zzz'); // two fragments are out: the ally is cut off and the watcher takes over
+  await page.evaluate(() => (window.__tts.hold = true));
+  await say(page, 'zzz'); // the watcher's own line
+  await expect.poll(() => page.evaluate(() => window.__tts.pending)).toBeGreaterThan(0);
+  await expect(box(page)).toHaveJSProperty('readOnly', true);
+  await box(page).press('x');
+  await expect(theirs(page).last()).toHaveText(pick('watcher', 1)!);
+  await expect(page.locator('.presence button.active')).toContainText('spectre'); // the thread on screen is the watcher's
+  await endAudio(page);
+});
+
+test('an email fragment opens in the INBOX with a NEW MAIL line', async ({ page }) => {
+  await begin(page, '/e2e/harness.html?seed=1'); // seed 1: F2 is an email
+  await say(page, 'zzz');
+  await say(page, 'zzz');
+  await expect(page.getByRole('button', { name: /NEW MAIL/ })).toBeVisible();
+  await expect(page.getByTestId('email-body')).toContainText('Recovered: F2');
+});
+
+test('the site-pointer mail that arrives with the fax also opens with a NEW MAIL line', async ({ page }) => {
+  await begin(page);
+  await say(page, 'hi torch042, i am here'); // F1 (fax) brings torch042's site-pointer mail
+  await expect(page.getByTestId('email-body')).toContainText('the site went up');
+  await expect(page.getByRole('button', { name: /NEW MAIL/ })).toBeVisible();
+});
+
+test('HELP takes focus on [ OK ] and gives it back to HELP when closed', async ({ page }) => {
+  await begin(page);
+  await page.getByRole('button', { name: 'HELP' }).click();
+  await expect(page.getByRole('button', { name: /OK/ })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Help' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'HELP' })).toBeFocused();
+});

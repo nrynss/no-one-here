@@ -2,7 +2,10 @@
   interface Props {
     onclose?: () => void;
   }
+  import { onMount } from 'svelte';
   let { onclose }: Props = $props();
+  let ok = $state<HTMLButtonElement>();
+  onMount(() => ok?.focus());
 </script>
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && onclose?.()} />
@@ -16,7 +19,7 @@
     <li>when all nine slots fill, press DIAL.</li>
     <li>the contacts will not answer while they talk. wait for them.</li>
   </ul>
-  <button type="button" onclick={() => onclose?.()}>[ OK ]</button>
+  <button type="button" bind:this={ok} onclick={() => onclose?.()}>[ OK ]</button>
 </div>
 
 <style>
