@@ -26,7 +26,8 @@
   import { allDigits, archiveUrlFor, COLD_OPEN_EMAIL, dialDigits, emailFor, faxFor, readback, REVEAL_LINES } from './app/script.js';
   import { readSignals, type Signals } from './app/signals.js';
   import { playVoicemail, VOICEMAIL_EMAIL, voicemailFor } from './app/voicemail.js';
-  import type { Contact as PaneContact, Message, MicState } from './panels/comms/types.js';
+  import { canStartMic, MIC_BLOCKED_TEXT, MIC_FAILED_TEXT, TALKING_NOTICE, type Contact as PaneContact, type Message, type MicState } from './panels/comms/types.js';
+  import { hintFor, YOUR_TURN_MS } from './app/hint.js';
   import type { EmailItem, FaxItem } from './panels/inbox/types.js';
 
   // Props are for tests and for a deploy that has accounts. The defaults are the real game.
@@ -34,6 +35,7 @@
     engineFactory,
     seed,
     fadeMs = 1500,
+    yourTurnMs = YOUR_TURN_MS,
     sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
     account = false,
     reload = () => location.reload(),
@@ -44,6 +46,8 @@
     engineFactory?: EngineFactory;
     seed?: number;
     fadeMs?: number;
+    /** How long a quiet comms box waits before the strip says "your turn". Tests shorten it. */
+    yourTurnMs?: number;
     sleep?: (ms: number) => Promise<void>;
     account?: boolean;
     reload?: () => void;
@@ -69,7 +73,8 @@
   let ready = $state(false);
   let readingGone = $state(longNight);
   let beat1Done = $state(start.state.currentBeat >= 2);
-  let micState = $state<MicState>('off');
+  // What the mic is doing, apart from the turn lock. The shown state adds listening/paused on top of 'on'.
+  let micBase = $state<'off' | 'starting' | 'on' | 'denied' | 'error'>('off');
   let activeHandle = $state(graph.contacts[0]!.handle);
   let signals = $state<Signals | null>(null); // session only; read once, never sent
   let emails = $state<EmailItem[]>([]);
@@ -80,8 +85,13 @@
   let helpOpen = $state(false);
   let locked = $state(false); // the turn lock: a contact is typing or speaking
   let activeSpeaker = $state('');
+  let mailWaiting = $state(false); // a NEW MAIL line stays until the player looks at the INBOX
+  let faxWaiting = $state(false);
+  let yourTurn = $state(false);
+  let playerTick = $state(0); // bumps on every line the player sends or speaks
   let mailRequest = $state<{ n: number; id: string } | null>(null);
   const groupsFilled = $derived([0, 1, 2].filter((g) => digits.slice(g * 3, g * 3 + 3).every((d) => d !== null)).length);
+  const micState = $derived<MicState>(micBase !== 'on' ? micBase : locked ? 'paused' : readingGone ? 'listening' : 'idle');
   let showClose = $state(start.state.endingReached === 'unfinished'); // the reveal already happened
   let ending = $state<'none' | 'dimming' | 'held' | 'silence'>('none');
   let comms = $state<unknown>();
@@ -132,7 +142,10 @@
       if (ask) newMail(m.id);
     } else if (f.medium === 'fax') {
       faxes.push(faxFor(f, graph.seed));
-      if (ask) pane().notify('✉ NEW FAX — open the FAX tab');
+      if (ask) {
+        faxWaiting = true;
+        pane().notify('✉ NEW FAX — open the FAX tab');
+      }
     }
     else if (f.medium === 'archive') archiveReq = { id: (archiveReq?.id ?? 0) + 1, url: archiveUrlFor(f, graph.seed), announce: true };
     if (f.id === 'F1')
@@ -160,7 +173,7 @@
   /** A message just arrived: open it in the INBOX and say so in the comms pane. */
   function newMail(id: string): void {
     mailRequest = { n: (mailRequest?.n ?? 0) + 1, id };
-    pane().notify('✉ NEW MAIL — see INBOX');
+    mailWaiting = true; // CommsPane shows the line until the player looks at the INBOX
   }
 
   const ui: UiPort = {
@@ -243,20 +256,60 @@
   }
 
   function onTranscript(text: string): void {
-    if (lock.busy) return; // a line heard while a contact talks is dropped, like a typed one
+    if (lock.busy) {
+      // A line heard while a contact talks is dropped, like a typed one. It counts as an attempt, and the player is told.
+      bridge.onAttempt(activeSpeaker);
+      pane().notify(TALKING_NOTICE);
+      return;
+    }
+    playerTick++;
     ui.addMessage({ handle: 'YOU', time: timeLabel(new Date()), text, fromPlayer: true });
     select(activeHandle);
     void bridge.onPlayerInput(text);
   }
 
   async function enableMic(): Promise<void> {
-    if (!engines || micState !== 'off') return;
+    if (!engines || !canStartMic(micState)) return;
+    micBase = 'starting'; // plain text at once: the voice files can take a while to load
     try {
       await engines.stt.enable();
-      micState = 'idle';
-    } catch {
+      micBase = 'on';
+      if (lock.busy) engines.stt.pause?.(); // opened mid-line: it stays shut until the line ends
+    } catch (e) {
+      const denied = (e as { name?: string } | null)?.name === 'NotAllowedError';
+      micBase = denied ? 'denied' : 'error'; // an error can be retried; a block needs the browser setting
+      pane().notify(denied ? MIC_BLOCKED_TEXT : MIC_FAILED_TEXT);
       bridge.bluff('microphone', watcher);
     }
+  }
+
+  // "your turn": the box is open, nobody is talking, and the player has been quiet for yourTurnMs.
+  $effect(() => {
+    void playerTick;
+    yourTurn = false;
+    if (locked || !readingGone || !beat1Done) return;
+    const t = setTimeout(() => (yourTurn = true), yourTurnMs);
+    return () => clearTimeout(t);
+  });
+
+  const hint = $derived(
+    hintFor({
+      ready: readingGone,
+      beat1Done,
+      locked,
+      speaker: activeSpeaker,
+      opener: graph.contacts[0]!.handle,
+      mic: micState,
+      mailWaiting,
+      faxWaiting,
+      groupsFilled,
+      yourTurn,
+    }),
+  );
+
+  function seeInbox(): void {
+    mailWaiting = false;
+    faxWaiting = false;
   }
 
   function onfaded(): void {
@@ -424,7 +477,7 @@
       <button type="button" onclick={() => fileInput?.click()}>[IMPORT SAVE]</button>
       {#if importError}<span role="alert">{importError}</span>{/if}
     </span>
-    <button type="button" class="link" disabled={!engines || micState !== 'off'} onclick={enableMic}>CONNECT{micState === 'off' ? ' (VOICE MODEM)' : ''}</button>
+    <button type="button" class="link" disabled={!engines || !canStartMic(micState)} onclick={enableMic}>CONNECT{micState === 'off' ? ' (VOICE MODEM)' : ''}</button>
     <button type="button" class="link" onclick={openArchive}>ARCHIVE</button>
     <button type="button" class="link" bind:this={helpButton} onclick={() => ((helpOpen = !helpOpen), onhelp?.())}>HELP</button>
   </nav>
@@ -441,13 +494,16 @@
               bind:activeHandle
               inputVisible={readingGone}
               {micState}
+              onmic={engines ? enableMic : undefined}
+              {mailWaiting}
+              onmailseen={() => (mailWaiting = false)}
               {locked}
               {activeSpeaker}
               onattempt={() => bridge.onAttempt(activeSpeaker)}
-              onsubmit={(text) => void bridge.onPlayerInput(text)}
+              onsubmit={(text) => (playerTick++, void bridge.onPlayerInput(text))}
             />
           {:else if s.id === 'inbox'}
-            <InboxPane {emails} {faxes} openRequest={mailRequest} onviewattachment={(url) => (archiveReq = { id: (archiveReq?.id ?? 0) + 1, url })} />
+            <InboxPane {emails} {faxes} openRequest={mailRequest} onseen={seeInbox} onviewattachment={(url) => (archiveReq = { id: (archiveReq?.id ?? 0) + 1, url })} />
           {:else if s.id === 'dialer'}
             <DialerPane {digits} offline={!ready} {groupsFilled} {onanswer} />
           {:else}
@@ -479,7 +535,7 @@
     {/if}
   </div>
   {#if helpOpen}<HelpPanel onclose={closeHelp} />{/if}
-  <StatusBar {progress} {model} {ready} {sessionStart} />
+  <StatusBar {progress} {model} {ready} {sessionStart} {hint} />
   {#if ending !== 'none'}
     <div class="ending" data-ending={ending} aria-live="polite">
       {#if ending === 'dimming'}<pre class="body">{ESCAPE.body}</pre>{/if}
@@ -519,8 +575,8 @@
     height: 1.25rem;
     line-height: 1.25rem;
     padding: 0 var(--s2);
-    font-size: 0.875rem;
-    color: var(--text-dim);
+    font-size: 1rem;
+    color: var(--text);
     border-bottom: 1px solid var(--bevel-lo);
   }
   .panels {

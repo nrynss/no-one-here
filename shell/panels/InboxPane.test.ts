@@ -119,6 +119,22 @@ describe('InboxPane', () => {
   });
 });
 
+describe('InboxPane onseen (ends the NEW MAIL line)', () => {
+  it('fires on a player click on a row or a tab, never on an arrival', () => {
+    const onseen = vi.fn();
+    render({ emails, faxes, onseen, openRequest: { n: 1, id: 'e1' } });
+    flushSync();
+    expect(q('[data-testid=email-body]')!.textContent).toContain('look at the ledger'); // the arrival opened it
+    expect(onseen).not.toHaveBeenCalled();
+    click(document.body.querySelectorAll('.row')[1]);
+    expect(onseen).toHaveBeenCalledTimes(1);
+    click(tab('FAX'));
+    expect(onseen).toHaveBeenCalledTimes(2);
+    click(document.body.querySelector('.row'));
+    expect(onseen).toHaveBeenCalledTimes(3);
+  });
+});
+
 describe('InboxPane layout', () => {
   it('rows hold from, date and the full subject as a title (two-line row)', () => {
     render({ emails, faxes });

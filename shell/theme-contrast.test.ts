@@ -43,3 +43,13 @@ describe('theme.css contrast (WCAG)', () => {
     expect(tok('--signal')).toBe(tok('--alert'));
   });
 });
+
+describe('the menu bar is readable', () => {
+  const app = readFileSync('shell/App.svelte', 'utf8');
+  const rule = /\.menu \{[^}]*\}/.exec(app)?.[0] ?? '';
+  it('menu text uses --text at 1rem, not the dim colour', () => {
+    expect(rule).toMatch(/color:\s*var\(--text\);/);
+    expect(rule).toMatch(/font-size:\s*1rem;/);
+    expect(ratio(tok('--text'), tok('--panel-edge'))).toBeGreaterThanOrEqual(4.5);
+  });
+});

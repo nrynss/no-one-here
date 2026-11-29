@@ -15,6 +15,8 @@
   <h3>HELP</h3>
   <ul>
     <li>type to the contacts. say hi.</li>
+    <li>talk: press [ MIC ] and speak. wait for them to finish first.</li>
+    <li>if nothing happens, say hi.</li>
     <li>check INBOX, FAX and ARCHIVE for what they send.</li>
     <li>when all nine slots fill, press DIAL.</li>
     <li>the contacts will not answer while they talk. wait for them.</li>

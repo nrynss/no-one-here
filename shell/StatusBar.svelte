@@ -8,8 +8,10 @@
     ready?: boolean;
     /** Date.now() at Beat 1 start; the session clock shows once set */
     sessionStart?: number;
+    /** One static line of what to do now (from shell/app/hint.ts). Empty hides it. */
+    hint?: string;
   }
-  let { progress = 0, model = '', ready = false, sessionStart }: Props = $props();
+  let { progress = 0, model = '', ready = false, sessionStart, hint = '' }: Props = $props();
 
   const CELLS = 20;
   let holding = $state(false);
@@ -51,6 +53,7 @@
     </span>
   {:else}
     <span class="conn"><span class="dot">●</span> CONNECTED — relay.thehum.invalid</span>
+    <span class="hint" data-testid="hint" role="status">{hint}</span>
     <span class="session">SESSION: {clock}</span>
   {/if}
 </footer>
@@ -70,6 +73,16 @@
     font-family: 'Courier New', Courier, monospace;
     font-size: 0.8125rem;
     white-space: pre;
+  }
+  .hint {
+    flex: 1;
+    min-width: 0;
+    padding: 0 var(--s4);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: center;
+    color: var(--accent);
+    font-size: 1rem;
   }
   .dot {
     color: var(--verified);

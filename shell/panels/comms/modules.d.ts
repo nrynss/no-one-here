@@ -9,7 +9,10 @@ declare module '*/CommsPane.svelte' {
     initialMessages?: Record<string, Message[]>;
     activeHandle?: string;
     inputVisible?: boolean;
-    micState?: 'off' | 'idle' | 'listening';
+    micState?: 'off' | 'starting' | 'idle' | 'listening' | 'paused' | 'denied' | 'error';
+    onmic?: () => void;
+    mailWaiting?: boolean;
+    onmailseen?: () => void;
     locked?: boolean;
     activeSpeaker?: string;
     onattempt?: () => void;
@@ -22,6 +25,7 @@ declare module '*/CommsPane.svelte' {
     addMessage(m: Message): void;
     showTyping(handle: string): void;
     hideTyping(handle: string): void;
+    notify(text: string): void;
   };
   const C: Component<Props, Exports>;
   export default C;

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { Contact, Message, MicState } from './comms/types';
-  import { presenceTooltip } from './comms/types';
+  import { canStartMic, MIC_LABEL, presenceTooltip } from './comms/types';
 
   let {
     contacts,
@@ -9,6 +9,9 @@
     activeHandle = $bindable(''),
     inputVisible = true,
     micState = 'off',
+    onmic,
+    mailWaiting = false,
+    onmailseen,
     locked = false,
     activeSpeaker = '',
     onattempt,
@@ -20,6 +23,11 @@
     activeHandle?: string;
     inputVisible?: boolean;
     micState?: MicState;
+    /** The [ MIC ] button was pressed. */
+    onmic?: () => void;
+    /** A NEW MAIL line stays on screen until the parent clears this. */
+    mailWaiting?: boolean;
+    onmailseen?: () => void;
     /** Input is refused (textarea readonly, submit does nothing). The parent owns the rule. */
     locked?: boolean;
     /** Handle whose voice is playing now: its row is marked. */
@@ -47,6 +55,10 @@
   const current = $derived(activeHandle || contacts[0]?.handle || '');
   const anyTyping = $derived(Object.values(typing).some(Boolean));
   const thread = $derived(threads[current] ?? []);
+  const micOn = $derived(micState === 'idle' || micState === 'listening' || micState === 'paused');
+  const placeholder = $derived(
+    micOn ? 'type or speak…' : micState === 'denied' ? 'type a message…' : 'type, or press [ MIC ] to talk',
+  );
   // One dim line above the input ("NEW MAIL"). It stays until the player clicks it or sends a line: cut, never faded.
   let notice = $state('');
 
@@ -174,6 +186,9 @@
     {/if}
   </div>
 
+  {#if mailWaiting}
+    <button type="button" class="notice mail" onclick={() => onmailseen?.()}>✉ NEW MAIL — see INBOX</button>
+  {/if}
   {#if notice}
     <button type="button" class="notice" onclick={() => (notice = '')}>{notice}</button>
   {/if}
@@ -181,18 +196,18 @@
     <div class="input-row">
       <textarea
         rows="1"
-        placeholder="type a message…"
+        placeholder={placeholder}
         aria-label="Message"
         readonly={locked || anyTyping}
         aria-disabled={locked || anyTyping}
         bind:value={draft}
         {onkeydown}
       ></textarea>
-      {#if micState !== 'off'}
-        <span class="mic" class:listening={micState === 'listening'} aria-hidden="true"
-          >{micState === 'listening' ? '●' : '○'}</span
-        >
-      {/if}
+      <button type="button" class="micbtn" disabled={!onmic || !canStartMic(micState)} onclick={() => onmic?.()}>[ MIC ]</button>
+    </div>
+    <div class="mic-line" data-mic={micState}>
+      <span class="mic" class:listening={micState === 'listening'}>{micState === 'listening' ? '●' : '○'}</span>
+      <span class="mic-label">{MIC_LABEL[micState]}</span>
     </div>
   {/if}
 </section>
@@ -354,6 +369,34 @@
     color: var(--accent);
     font: 1rem/1.4 'Courier New', Courier, monospace;
     cursor: pointer;
+  }
+  .notice.mail {
+    display: block;
+    width: calc(100% - 2 * var(--s1));
+  }
+  .micbtn {
+    flex: none;
+    padding: var(--s1) var(--s3);
+    font: 1.25rem 'VT323', 'Courier New', monospace;
+    color: var(--text);
+    background: var(--panel-edge);
+    border: var(--bevel-w) solid var(--bevel-hi);
+    border-right-color: var(--bevel-lo);
+    border-bottom-color: var(--bevel-lo);
+    border-radius: 0;
+    cursor: pointer;
+  }
+  .micbtn:active:not(:disabled) {
+    border-color: var(--bevel-lo) var(--bevel-hi) var(--bevel-hi) var(--bevel-lo);
+  }
+  .micbtn:disabled {
+    cursor: default;
+    color: var(--text-dim);
+  }
+  .mic-line {
+    padding: 0 var(--s2) var(--s1);
+    color: var(--text);
+    font-size: 0.875rem;
   }
   .mic {
     color: var(--text-dim);
