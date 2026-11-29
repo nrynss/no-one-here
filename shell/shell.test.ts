@@ -102,7 +102,7 @@ describe('App frame', () => {
 
 function fakeCtx() {
   const stops: ReturnType<typeof vi.fn>[] = [];
-  const node = () => ({ type: '', frequency: { setValueAtTime() {}, linearRampToValueAtTime() {}, value: 0 }, gain: { setValueAtTime() {}, value: 0 }, connect: (n: unknown) => n, disconnect: vi.fn(), start: vi.fn(), stop: vi.fn() });
+  const node = () => ({ type: '', frequency: { setValueAtTime() {}, linearRampToValueAtTime() {}, value: 0 }, gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, value: 0 }, connect: (n: unknown) => n, disconnect: vi.fn(), start: vi.fn(), stop: vi.fn() });
   const made: ReturnType<typeof node>[] = [];
   const track = () => {
     const n = node();
