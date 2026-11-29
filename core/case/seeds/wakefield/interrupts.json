@@ -25,21 +25,21 @@
       "you didn't say that. i didn't hear it.",
       "quiet. i can hear you typing.",
       "i'm not finished. i'm never finished.",
-      "forget that. you didn't type that.",
+      "i saw that.",
       "i was going to say"
     ]
   },
   "gone": {
     "tier1": 4,
     "lines": [
-      "i'm still here.",
+      "hold on.",
       "not done.",
       "i was saying.",
       "you can wait. it's ok.",
       "i was in the middle of something.",
       "mm. wait.",
       "i heard that. it's ok.",
-      "still talking.",
+      "mm. not done.",
       "i'll stop soon.",
       "it's quiet now. isn't it."
     ]

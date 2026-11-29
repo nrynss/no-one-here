@@ -57,12 +57,20 @@ describe('pick', () => {
   });
   it('counters are per role', () => {
     expect(pick('watcher', 1)).toBe('wait.');
-    expect(pick('gone', 1)).toBe("i'm still here.");
+    expect(pick('gone', 1)).toBe('hold on.');
     expect(pick('voice', 1)).toBe('shh.');
   });
-  it('tier1Only stays in lines 1-4 and still ends at the cap', () => {
-    for (let n = 1; n <= 10; n++) expect(interrupts.ally.lines.slice(0, 4)).toContain(pick('ally', n, true));
-    expect(pick('ally', 11, true)).toBeNull();
+  it.each(['ally', 'watcher', 'gone', 'voice'] as const)('tier1Only stays in lines 1-4 and still ends at the cap: %s', (role) => {
+    for (let n = 1; n <= 10; n++) expect(interrupts[role].lines.slice(0, 4)).toContain(pick(role, n, true));
+    expect(pick(role, 11, true)).toBeNull();
+  });
+  it('gone lines never claim presence', () => {
+    for (const l of interrupts.gone.lines) expect(l).not.toMatch(/\b(online|here|still)\b/);
+  });
+  it('cut phrases never return', () => {
+    const all = Object.values(interrupts).flatMap((e) => e.lines).join(' | ');
+    for (const bad of ["i'm still here", 'still talking', 'forget that', "you didn't type that", 'they always talk over me', 'same thing happened before', "it's counting", 'listening for you', 'i was online'])
+      expect(all).not.toContain(bad);
   });
 });
 
