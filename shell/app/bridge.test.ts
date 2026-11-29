@@ -79,11 +79,15 @@ describe('Bridge', () => {
   });
 
   it("the voice's first reply stays generated when it carries the echo or a cut-off line", async () => {
-    const r = rig([['echo text'], ['cut text here']]);
+    const lines: string[] = [];
+    const r = rig([['echo text'], ['cut text here'], ['later']], { lines });
     const voice = r.graph.contacts.find((c) => c.id === 'voice')!;
     await r.bridge.scheduleNextContact({ ...voice, authorisedFragment: { id: 'ECHO', medium: 'chat', value: 'x', verified: false } });
     await r.bridge.scheduleNextContact(voice, 3);
-    expect(r.cast.calls).toHaveLength(2);
+    // An ordinary turn after a generated first turn is not the authored line either.
+    await r.bridge.scheduleNextContact({ ...voice, authorisedFragment: r.graph.fragments[0] });
+    expect(r.cast.calls).toHaveLength(3);
+    expect(lines).toEqual([]);
     expect(AUTHORED_FIRST).toEqual({ voice: VOICE_FIRST });
   });
 

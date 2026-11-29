@@ -291,10 +291,12 @@ export class Bridge {
     // Not when this turn must carry text the model would say: the echo, a cut-off line, or a chat fragment with no other home.
     const firstLine = AUTHORED_FIRST[contact.id];
     const f = contact.authorisedFragment;
-    if (firstLine && !this.firstDone.has(contact.id) && truncateAt === undefined && f?.id !== ECHO_ID && (!f || mediumOf(this.d.graph, f) !== null)) {
-      this.firstDone.add(contact.id);
-      ui.hideTyping(handle);
-      return this.authored(contact, firstLine, firstLine);
+    if (firstLine && !this.firstDone.has(contact.id)) {
+      this.firstDone.add(contact.id); // a generated first turn still counts: later turns are never the authored line
+      if (truncateAt === undefined && f?.id !== ECHO_ID && (!f || mediumOf(this.d.graph, f) !== null)) {
+        ui.hideTyping(handle);
+        return this.authored(contact, firstLine, firstLine);
+      }
     }
     this.speaking = handle;
     const release = this.d.lock?.enter(handle);
