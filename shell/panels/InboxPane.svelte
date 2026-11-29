@@ -15,6 +15,8 @@
     onviewattachment?: (url: string) => void;
     /** Opens this message (and the INBOX tab) when `n` changes. For a message that has just arrived. */
     openRequest?: { n: number; id: string } | null;
+    /** The player themselves clicked a tab or a message (not an arrival). Ends the NEW MAIL line. */
+    onseen?: () => void;
   }
 
   let {
@@ -25,6 +27,7 @@
     onread,
     onviewattachment,
     openRequest = null,
+    onseen,
   }: Props = $props();
 
   let tab = $state<InboxTab>('inbox');
@@ -88,10 +91,10 @@
 
 <section class="inbox" aria-label="INBOX">
   <div class="tabs" role="tablist">
-    <button type="button" role="tab" id="inbox-tab-inbox" aria-controls="inbox-panel" tabindex={tab === 'inbox' ? 0 : -1} onkeydown={onTabKey} aria-selected={tab === 'inbox'} class="tab" class:active={tab === 'inbox'} onclick={() => (tab = 'inbox')}>
+    <button type="button" role="tab" id="inbox-tab-inbox" aria-controls="inbox-panel" tabindex={tab === 'inbox' ? 0 : -1} onkeydown={onTabKey} aria-selected={tab === 'inbox'} class="tab" class:active={tab === 'inbox'} onclick={() => (onseen?.(), (tab = 'inbox'))}>
       INBOX{#if unreadEmails > 0}<span class="badge">[{unreadEmails}]</span>{/if}
     </button>
-    <button type="button" role="tab" id="inbox-tab-fax" aria-controls="inbox-panel" tabindex={tab === 'fax' ? 0 : -1} onkeydown={onTabKey} aria-selected={tab === 'fax'} class="tab" class:active={tab === 'fax'} onclick={() => (tab = 'fax')}>
+    <button type="button" role="tab" id="inbox-tab-fax" aria-controls="inbox-panel" tabindex={tab === 'fax' ? 0 : -1} onkeydown={onTabKey} aria-selected={tab === 'fax'} class="tab" class:active={tab === 'fax'} onclick={() => (onseen?.(), (tab = 'fax'))}>
       FAX{#if unreadFaxes > 0}<span class="badge">[{unreadFaxes}]</span>{/if}
     </button>
   </div>
@@ -101,7 +104,7 @@
     <ul class="list" aria-label="Messages">
       {#each emails as m (m.id)}
         <li>
-          <button type="button" class="row" class:open={m.id === openEmail} onclick={() => showEmail(m.id)}>
+          <button type="button" class="row" class:open={m.id === openEmail} onclick={() => (onseen?.(), showEmail(m.id))}>
             <span class="dot" aria-label={isUnread('e:' + m.id, m.unread) ? 'unread' : undefined}>{isUnread('e:' + m.id, m.unread) ? '●' : ' '}</span>
             <span class="from">{m.from}</span>
             <span class="date">{m.date}</span>
@@ -129,7 +132,7 @@ SUBJECT: {email.subject}</pre>
     <ul class="list" aria-label="Faxes">
       {#each faxes as f (f.id)}
         <li>
-          <button type="button" class="row" class:open={f.id === openFax} onclick={() => showFax(f.id)}>
+          <button type="button" class="row" class:open={f.id === openFax} onclick={() => (onseen?.(), showFax(f.id))}>
             <span class="dot" aria-label={isUnread('f:' + f.id, f.unread) ? 'unread' : undefined}>{isUnread('f:' + f.id, f.unread) ? '●' : ' '}</span>
             <span class="from">{f.sender}</span>
             <span class="date">{f.date}</span>

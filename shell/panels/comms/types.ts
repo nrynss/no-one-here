@@ -13,7 +13,25 @@ export type Message = {
   fromPlayer: boolean;
 };
 
-export type MicState = 'off' | 'idle' | 'listening';
+export type MicState = 'off' | 'starting' | 'idle' | 'listening' | 'paused' | 'denied' | 'error';
+
+/** The plain text beside the mic dot. System voice, never a contact's. */
+export const MIC_LABEL: Record<MicState, string> = {
+  off: 'mic off',
+  starting: 'mic: connecting… voice files loading',
+  idle: 'mic on',
+  listening: 'mic on — listening',
+  paused: 'mic paused — they are talking',
+  denied: 'mic blocked — type instead',
+  error: 'mic did not start — press [ MIC ] to try again',
+};
+
+export const MIC_BLOCKED_TEXT = 'mic blocked — allow it in the browser address bar, or type';
+export const MIC_FAILED_TEXT = 'mic could not start — type instead, or press [ MIC ] to try again';
+export const TALKING_NOTICE = '(they are still talking. wait.)';
+
+/** The mic button can start the mic from these states only. */
+export const canStartMic = (m: MicState): boolean => m === 'off' || m === 'error';
 
 export function presenceLabel(c: Contact): string {
   return c.online ? c.handle : c.lastSeen ? `${c.handle} — last seen ${c.lastSeen}` : c.handle;

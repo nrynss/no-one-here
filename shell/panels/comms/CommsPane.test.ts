@@ -310,3 +310,53 @@ describe('authored messages during a stream', () => {
     expect(target.querySelector('.msg .text')?.textContent).toBe('wait');
   });
 });
+
+describe('mic row', () => {
+  it.each([
+    ['off', '○', 'mic off'],
+    ['starting', '○', 'mic: connecting… voice files loading'],
+    ['idle', '○', 'mic on'],
+    ['listening', '●', 'mic on — listening'],
+    ['paused', '○', 'mic paused — they are talking'],
+    ['denied', '○', 'mic blocked — type instead'],
+    ['error', '○', 'mic did not start — press [ MIC ] to try again'],
+  ])('%s shows its dot and its text label', (micState, dot, label) => {
+    const { target } = setup({ micState });
+    expect(norm(target.querySelector('.mic'))).toBe(dot);
+    expect(norm(target.querySelector('.mic-label'))).toBe(label);
+    expect(target.querySelector('.mic-line [aria-hidden]')).toBeNull();
+  });
+
+  it('only a live, listening mic uses signal red', () => {
+    for (const m of ['off', 'starting', 'idle', 'paused', 'denied', 'error'])
+      expect(setup({ micState: m }).target.querySelector('.mic.listening')).toBeNull();
+    expect(setup({ micState: 'listening' }).target.querySelector('.mic.listening')).toBeTruthy();
+  });
+
+  it('[ MIC ] calls onmic when off or after an error, and is disabled otherwise', () => {
+    const onmic = vi.fn();
+    const off = setup({ onmic }).target.querySelector('.micbtn') as HTMLButtonElement;
+    off.click();
+    expect(onmic).toHaveBeenCalledTimes(1);
+    for (const m of ['starting', 'idle', 'listening', 'paused', 'denied'])
+      expect((setup({ onmic, micState: m }).target.querySelector('.micbtn') as HTMLButtonElement).disabled).toBe(true);
+    expect((setup({ onmic, micState: 'error' }).target.querySelector('.micbtn') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('the placeholder tells how to talk', () => {
+    expect(setup().target.querySelector('textarea')!.placeholder).toBe('type, or press [ MIC ] to talk');
+    expect(setup({ micState: 'listening' }).target.querySelector('textarea')!.placeholder).toBe('type or speak…');
+  });
+
+  it('the NEW MAIL line stays through other notices and goes only through onmailseen', () => {
+    const onmailseen = vi.fn();
+    const { pane, target } = setup({ mailWaiting: true, onmailseen });
+    pane.notify('(they are still talking. wait.)');
+    flushSync();
+    (target.querySelector('.notice:not(.mail)') as HTMLButtonElement).click();
+    flushSync();
+    expect(target.querySelector('.notice.mail')?.textContent).toBe('✉ NEW MAIL — see INBOX');
+    (target.querySelector('.notice.mail') as HTMLButtonElement).click();
+    expect(onmailseen).toHaveBeenCalled();
+  });
+});
