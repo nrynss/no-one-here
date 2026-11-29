@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { generate } from '../../core/case/generator.js';
 import { GameCore } from '../../core/contracts/index.js';
 import { MockCastEngine } from '../../cast/mock.js';
@@ -6,8 +6,9 @@ import type { CastEngine, GenerateOpts } from '../../cast/harness.js';
 import { newSave } from './session.js';
 import { Bridge, BEAT1_WAITING, BEAT1_WHO, FALLBACK_LINE, type UiPort } from './bridge.js';
 import { DENYLIST } from './denylist.js';
+import { TurnLock } from './turn-lock.js';
 
-function rig(script: string[][], opts: { cast?: CastEngine; fallbackMs?: number; stallMs?: number } = {}) {
+function rig(script: string[][], opts: { cast?: CastEngine; fallbackMs?: number; stallMs?: number; lock?: TurnLock; speakEnds?: () => Promise<void> } = {}) {
   const graph = generate(0); // WAKEFIELD: ally torch042, F1 fax 314, F2 chat 971, F3 archive 086
   const core = new GameCore(graph, newSave(graph), undefined, DENYLIST);
   const cast = new MockCastEngine(script);
@@ -34,6 +35,7 @@ function rig(script: string[][], opts: { cast?: CastEngine; fallbackMs?: number;
         let all = '';
         for await (const t of s) all += t;
         spoken.push(all);
+        await opts.speakEnds?.();
       },
     },
     ui,
@@ -43,6 +45,7 @@ function rig(script: string[][], opts: { cast?: CastEngine; fallbackMs?: number;
     sleep: async () => {},
     fallbackMs: opts.fallbackMs,
     stallMs: opts.stallMs,
+    lock: opts.lock,
   });
   return { graph, core, cast, bridge, log, text, spoken, saves };
 }
@@ -234,3 +237,95 @@ describe('Bridge', () => {
     expect(r.saves.length).toBe(before + 1);
   });
 });
+
+describe('Bridge with a turn lock', () => {
+  const deferred = () => {
+    let end!: () => void;
+    const p = new Promise<void>((r) => (end = r));
+    return { p, end };
+  };
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+
+  it('holds from the moment input is accepted until the voice ends, and drops input meanwhile', async () => {
+    const d = deferred();
+    const lock = new TurnLock();
+    const r = rig([['hi. ', 'there.'], ['second.']], { lock, speakEnds: () => d.p });
+    const run = r.bridge.onPlayerInput('hi torch042, i am here');
+    expect(lock.busy).toBe(true); // before any model work
+    expect(r.log[0]).toBe('typing:torch042'); // the cue is up from accept
+    await tick();
+    await tick();
+    expect(r.log).toContain('end:torch042'); // every token shown...
+    expect(lock.busy).toBe(true); // ...and still locked: the voice has not ended
+    const before = r.log.length;
+    await r.bridge.onPlayerInput('anyone there'); // dropped
+    expect(r.log.length).toBe(before);
+    expect(r.core.state.shownFacts).not.toContain('anyone there');
+    d.end();
+    await run;
+    expect(lock.busy).toBe(false);
+  });
+
+  it('releases the hold and hides the cue when no contact is scheduled', async () => {
+    const lock = new TurnLock();
+    const r = rig([['x']], { lock });
+    r.core.scheduleContact = () => null;
+    await r.bridge.onPlayerInput('hello');
+    expect(lock.busy).toBe(false);
+    expect(r.log.at(-1)).toBe('untyping:torch042');
+  });
+
+  it('queues an authored line until the open contact message has ended', async () => {
+    const gate = deferred();
+    const slow: CastEngine = {
+      async *generate() {
+        yield 'hello there, i have been waiting for you a long time. ';
+        await gate.p; // the message stays open here
+        yield 'two.';
+      },
+    } as unknown as CastEngine;
+    const r = rig([], { cast: slow, lock: new TurnLock() });
+    const run = r.bridge.onPlayerInput('hi torch042, i am here');
+    await tick();
+    await tick();
+    expect(r.log).toContain('tok:torch042');
+    const other = r.graph.contacts[1]!;
+    r.bridge.say(other, 'authored line'); // arrives mid-stream
+    expect(r.log).not.toContain(`msg:${other.handle}`);
+    gate.end();
+    await run;
+    expect(r.log).toContain(`msg:${other.handle}`);
+    expect(r.log.indexOf('end:torch042')).toBeLessThan(r.log.indexOf(`msg:${other.handle}`));
+  });
+
+  it('say and bluff take a hold until their voice ends', async () => {
+    const d = deferred();
+    const lock = new TurnLock();
+    const r = rig([['x']], { lock, speakEnds: () => d.p });
+    r.bridge.say(r.graph.contacts[0]!, 'line one');
+    r.bridge.say(r.graph.contacts[0]!, 'line two');
+    expect(lock.busy).toBe(true);
+    d.end();
+    await tick();
+    await tick();
+    await tick();
+    expect(lock.busy).toBe(false);
+  });
+
+  it('does not wait for a voice that never ends, longer than 75 s', async () => {
+    vi.useFakeTimers();
+    try {
+      const lock = new TurnLock({ warn: () => {} });
+      const r = rig([['hi. ']], { lock, speakEnds: () => new Promise<void>(() => {}) });
+      let done = false;
+      void r.bridge.onPlayerInput('hi torch042, i am here').then(() => (done = true));
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(lock.busy).toBe(false); // the lock's 30 s stall watchdog
+      await vi.advanceTimersByTimeAsync(45_000);
+      expect(done).toBe(true); // the bridge's own cap, so the queue moves on
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+

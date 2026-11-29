@@ -11,7 +11,7 @@ import workletUrl from '../audio/MicProcessor.worklet.ts?worker&url';
 export interface Engines {
   cast: CastEngine;
   tts: { ready(): Promise<void>; speak(voiceId: string, t: AsyncIterable<string>): Promise<void>; setContacts(c: Pick<Contact, 'id' | 'voiceId'>[]): void };
-  stt: { ready(): Promise<void>; enable(): Promise<void>; disable(): void };
+  stt: { ready(): Promise<void>; enable(): Promise<void>; disable(): void; pause?(): void; resume?(): void };
   dispose(): void;
 }
 
@@ -26,7 +26,10 @@ export const createEngines: EngineFactory = (denylist, onTranscript) => {
   // The telephone line is built on first use, after the first gesture has unlocked audio.
   let line: TelephoneFilter | undefined;
   const get = (): TelephoneFilter => (line ??= new TelephoneFilter((unlockAudio() ?? new AudioContext()) as unknown as AudioContextLike));
-  const tts = new TtsClient(ttsWorker, { process: (pcm, r) => get().process(pcm, r), play: (b) => get().play(b) });
+  const tts = new TtsClient(ttsWorker, { process: (pcm, r) => get().process(pcm, r), play: (b) => get().play(b),
+    // Read only after a chunk has played, so the line (and the AudioContext) exists by then.
+    get now() { return line?.now ?? 0; },
+  });
   const stt = new SttClient(
     sttWorker,
     { workletUrl, getUserMedia: (c) => navigator.mediaDevices.getUserMedia(c), createContext: () => new AudioContext() },

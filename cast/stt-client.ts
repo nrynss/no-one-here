@@ -28,7 +28,8 @@ export function routeToCore<R>(core: SubmitTarget<R>, onResult: (text: string, r
 // shared ring -> worker and nowhere else. Only transcript text comes back (R8.8).
 export class SttClient {
   private readonly readyPromise: Promise<void>;
-  private session: { stream: MediaStream; ctx: AudioContext; node: AudioWorkletNode } | null = null;
+  private paused = false;
+  private session: { stream: MediaStream; ctx: AudioContext; node: AudioWorkletNode; ring: ReturnType<typeof createRingBuffer> } | null = null;
 
   constructor(
     private readonly worker: SttWorkerLike,
@@ -45,7 +46,9 @@ export class SttClient {
     worker.onmessage = (e) => {
       const m = e.data;
       if (m.type === 'ready') resolve();
-      else if (m.type === 'transcript') this.onTranscript(m.text);
+      else if (m.type === 'transcript') {
+        if (!this.paused) this.onTranscript(m.text);
+      }
       else reject(new Error(m.message));
     };
   }
@@ -69,7 +72,7 @@ export class SttClient {
       const ring = createRingBuffer();
       const node = new AudioWorkletNode(ctx, MIC_PROCESSOR, { processorOptions: { ring }, numberOfOutputs: 0 });
       ctx.createMediaStreamSource(stream).connect(node); // not connected to the speakers
-      this.session = { stream, ctx, node };
+      this.session = { stream, ctx, node, ring };
       this.worker.postMessage({ type: 'ring', ring });
     } catch (e) {
       stream.getTracks().forEach((t) => t.stop());
@@ -87,6 +90,20 @@ export class SttClient {
     s.stream.getTracks().forEach((t) => t.stop());
     void s.ctx.close();
     this.worker.postMessage({ type: 'stop' });
+  }
+
+  // The mic stays on but nothing is heard: transcripts are dropped and a half-heard clip is cut.
+  // Used while a contact talks, so the game never transcribes its own voice.
+  pause(): void {
+    this.paused = true;
+    this.worker.postMessage({ type: 'stop' });
+  }
+
+  // 'stop' also stops the worker's reader, so a new 'ring' message restarts it, clean.
+  resume(): void {
+    if (!this.paused) return;
+    this.paused = false;
+    if (this.session) this.worker.postMessage({ type: 'ring', ring: this.session.ring });
   }
 
   dispose(): void {

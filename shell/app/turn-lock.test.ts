@@ -1,0 +1,68 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MAX_MS, STALL_MS, TurnLock } from './turn-lock.js';
+
+describe('TurnLock', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('is busy while any hold is open; holds are counted', () => {
+    const lock = new TurnLock();
+    const seen: Array<[boolean, string | null]> = [];
+    lock.onChange((b, h) => seen.push([b, h]));
+    const a = lock.enter('torch042');
+    const b = lock.enter('spectre');
+    expect(lock.busy).toBe(true);
+    a();
+    expect(lock.busy).toBe(true); // second hold still open: no flicker between lines
+    b();
+    b(); // twice is harmless
+    expect(lock.busy).toBe(false);
+    expect(seen).toEqual([[true, 'torch042'], [false, null]]);
+  });
+
+  it('counts attempts per role', () => {
+    const lock = new TurnLock();
+    expect([lock.attempt('ally'), lock.attempt('ally'), lock.attempt('watcher'), lock.attempt('ally')]).toEqual([1, 2, 1, 3]);
+  });
+
+  it('releases a hold that stalls for 30 s, warns once, and touch() restarts the stall timer', () => {
+    const warn = vi.fn();
+    const lock = new TurnLock({ warn });
+    const r = lock.enter('torch042');
+    vi.advanceTimersByTime(STALL_MS - 1);
+    r.touch();
+    vi.advanceTimersByTime(STALL_MS - 1);
+    expect(lock.busy).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(lock.busy).toBe(false);
+    lock.enter('x');
+    vi.advanceTimersByTime(STALL_MS);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('releases at the 75 s cap even when touched all the time', () => {
+    const lock = new TurnLock({ warn: () => {} });
+    const r = lock.enter('torch042');
+    for (let i = 0; i < 7; i++) {
+      vi.advanceTimersByTime(10_000);
+      r.touch();
+    }
+    expect(lock.busy).toBe(true); // 70 s in
+    vi.advanceTimersByTime(MAX_MS - 70_000);
+    expect(lock.busy).toBe(false);
+  });
+
+  it('dispose releases everything, notifies once, and later holds are no-ops', () => {
+    const lock = new TurnLock();
+    const cb = vi.fn();
+    lock.onChange(cb);
+    lock.enter('a');
+    lock.enter('b');
+    lock.dispose();
+    expect(lock.busy).toBe(false);
+    expect(cb).toHaveBeenLastCalledWith(false, null);
+    lock.enter('c')();
+    expect(lock.busy).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
