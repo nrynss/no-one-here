@@ -142,5 +142,5 @@ export function sanitizeHtml(html: string, opts: SanitizeOptions): string {
 export function buildSrcdoc(html: string, opts: SanitizeOptions): string {
   const csp = "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'";
   const sanitized = sanitizeHtml(html, opts);
-  return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${csp}"><meta charset="utf-8"><style>a[data-fiction-href]{color:#00e;text-decoration:underline;cursor:pointer}</style></head><body>${sanitized}</body></html>`;
+  return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${csp}"><meta charset="utf-8"><style>html{background:#c0c0c0}body{overflow-wrap:anywhere}pre{white-space:pre-wrap}a[data-fiction-href]{color:#00e;text-decoration:underline;cursor:pointer}</style></head><body>${sanitized}</body></html>`;
 }

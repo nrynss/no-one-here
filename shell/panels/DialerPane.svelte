@@ -5,8 +5,14 @@
   interface Props {
     /** Nine slots; `null` is empty. Slots fill in the order the case assigns them. */
     digits: ReadonlyArray<string | null>;
-    /** Shows the "relay console offline" text block (case files still restoring). */
+    /** Shows the "relay console offline" text block (case files still restoring). Same as `ready={false}`. */
     offline?: boolean;
+    /** Case files are restored. Wins over `offline` when given. */
+    ready?: boolean;
+    /** How many of the three recovered groups (fax, line, site) have arrived. */
+    groupsFilled?: number;
+    /** Dim label above each group of three slots. */
+    groupLabels?: string[];
     /** Audio hook. ModemSoundscape lives elsewhere: the parent wires this to it. */
     play?: (cue: 'handshake' | 'ring') => void;
     /** Fired once the line has rung twice and answered: the parent starts the payoff voice. */
@@ -26,6 +32,9 @@
   let {
     digits,
     offline = false,
+    ready,
+    groupsFilled = 0,
+    groupLabels = ['FAX', 'LINE', 'SITE'],
     play,
     onanswer,
     ondial,
@@ -43,6 +52,9 @@
   let seconds = $state(0);
   let bluff = $state(false);
   let flashing = $state<Record<number, true>>({});
+
+  const isReady = $derived(ready ?? !offline);
+  const groups = $derived(Math.min(3, Math.max(0, Math.floor(groupsFilled))));
 
   const full = $derived(isFull(digits));
   const number = $derived(formatNumber(digits));
@@ -112,68 +124,102 @@
 </script>
 
 <section class="dialer" aria-label="DIALER">
+  <div class="stack">
   {#if phase === 'idle'}
     <div class="slots" role="group" aria-label="Relay number">
-      {#each Array.from({ length: SLOT_COUNT }, (_, i) => i) as i (i)}
-        <span class="slot" class:flash={flashing[i]} class:gap={i === 3 || i === 6} data-testid="slot">
-          {#if digits[i] != null}<span class="digit">{digits[i]}</span>{:else}<span class="empty">_</span>{/if}
-        </span>
+      {#each [0, 1, 2] as g (g)}
+        <div class="group">
+          <span class="glabel" aria-hidden="true">{groupLabels[g] ?? ''}</span>
+          <div class="cells">
+            {#each [0, 1, 2] as k (k)}
+              {@const i = g * 3 + k}
+              <span class="slot" class:flash={flashing[i]} data-testid="slot">
+                {#if digits[i] != null}<span class="digit">{digits[i]}</span>{:else}<span class="empty">_</span>{/if}
+              </span>
+            {/each}
+          </div>
+        </div>
       {/each}
     </div>
     <button type="button" class="dial" class:ready={full} disabled={!full} onclick={dial}>{full ? 'DIAL' : 'AWAITING SIGNAL'}</button>
-    {#if offline}
-      <p class="offline">RELAY CONSOLE OFFLINE — case files restoring…</p>
-    {/if}
+    <p class="console" class:online={isReady}>
+      {#if isReady}RELAY CONSOLE ONLINE — {groups} of 3 groups{:else}RELAY CONSOLE OFFLINE — case files restoring…{/if}
+    </p>
   {:else if phase !== 'connected'}
     <pre class="log" data-testid="log">{lines.join('\n')}{lines.length ? '\n' : ''}{typing}{#if phase === 'ringing'}
 RINGING...{/if}</pre>
   {:else}
-    <pre class="log final">CONNECTION ESTABLISHED
+    <div class="connected">
+      <pre class="log final">CONNECTION ESTABLISHED
 SESSION: {session}
 DURATION: {formatDuration(seconds)}</pre>
+    </div>
     <button type="button" class="disconnect" onclick={() => (bluff = true)}>[DISCONNECT]</button>
     {#if bluff}
       <p class="bluff" role="alert">You can't hang up now. The line is open.</p>
     {/if}
   {/if}
+  </div>
 </section>
 
 <style>
+  /* The bottom of this column belongs to the camera dock: --cam-h plus the close button and padding. */
   .dialer {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    gap: 12px;
     height: 100%;
     box-sizing: border-box;
-    padding: 16px 8px;
+    padding: var(--s4) var(--s2) calc(var(--cam-h) + var(--s6) + 3rem);
+    overflow-y: auto;
     background: var(--panel-bg);
     color: var(--text);
-    border: 1px solid var(--panel-edge);
-    font-family: 'Courier New', 'Courier', monospace;
+    font: 1rem/1.4 'Courier New', 'Courier', monospace;
+  }
+  /* margin: auto centres the stack in the free space and still scrolls from the top when it is taller. */
+  .stack {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--s4);
+    margin: auto 0;
   }
   .slots {
     display: flex;
-    gap: 4px;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--s3);
+  }
+  .group {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--s1);
+  }
+  .glabel {
+    font: 1.25rem/1 'VT323', 'Courier New', monospace;
+    color: var(--text-dim);
+  }
+  .cells {
+    display: flex;
+    gap: var(--s1);
   }
   .slot {
     display: flex;
     align-items: center;
     justify-content: center;
     box-sizing: border-box;
-    width: 28px;
-    height: 36px;
+    width: 2rem;
+    height: 3rem;
     background: var(--bg);
-    border: 1px solid;
+    border: var(--bevel-w) solid;
     border-color: var(--bevel-lo) var(--bevel-hi) var(--bevel-hi) var(--bevel-lo);
-    font-family: 'VT323', 'Courier New', monospace;
-    font-size: 24px;
-  }
-  .slot.gap {
-    margin-left: 4px;
+    font: 2rem/1 'VT323', 'Courier New', monospace;
   }
   .slot.flash {
     background: var(--accent);
+  }
+  .slot.flash .digit {
+    color: var(--bg);
   }
   .empty {
     color: var(--text-dim);
@@ -181,49 +227,62 @@ DURATION: {formatDuration(seconds)}</pre>
   .digit {
     color: var(--text);
   }
-  .dial {
-    width: 200px;
-    height: 32px;
+  .dial,
+  .disconnect {
+    width: 100%;
+    max-width: 20rem;
+    min-height: calc(var(--row-h) * 1.5);
     background: var(--panel-bg);
     color: var(--text-dim);
-    border: 1px solid var(--panel-edge);
+    border: var(--bevel-w) solid var(--panel-edge);
     border-radius: 0;
-    font-family: 'Fixedsys Excelsior', 'Courier New', monospace;
-    font-size: 14px;
+    font: 1rem 'Fixedsys Excelsior', 'Courier New', monospace;
     cursor: default;
   }
-  .dial.ready {
+  .dial.ready,
+  .disconnect {
     color: var(--text);
-    border-color: var(--bevel-hi);
+    border-color: var(--bevel-hi) var(--bevel-lo) var(--bevel-lo) var(--bevel-hi);
     cursor: pointer;
   }
-  .offline {
+  .dial.ready:hover,
+  .disconnect:hover {
+    background: var(--panel-edge);
+  }
+  .dial.ready:active,
+  .disconnect:active {
+    border-color: var(--bevel-lo) var(--bevel-hi) var(--bevel-hi) var(--bevel-lo);
+    padding-top: 1px;
+  }
+  .console {
     margin: 0;
-    font-size: 11px;
+    font-size: 0.8125rem;
     color: var(--text-dim);
     text-align: center;
+  }
+  .console.online {
+    color: var(--verified);
   }
   .log {
     align-self: stretch;
     margin: 0;
-    font-family: 'Courier New', 'Courier', monospace;
-    font-size: 12px;
+    font: 1rem/1.4 'Courier New', 'Courier', monospace;
     white-space: pre-wrap;
+    overflow-wrap: anywhere;
     color: var(--text);
+  }
+  .connected {
+    align-self: stretch;
+    padding: var(--s3);
+    background: var(--bg);
+    border: var(--bevel-w) solid;
+    border-color: var(--bevel-lo) var(--bevel-hi) var(--bevel-hi) var(--bevel-lo);
   }
   .log.final {
     color: var(--verified);
   }
-  .disconnect {
-    background: transparent;
-    color: var(--text-dim);
-    border: 0;
-    font: inherit;
-    cursor: pointer;
-  }
   .bluff {
     margin: 0;
     color: var(--alert);
-    font-size: 12px;
   }
 </style>

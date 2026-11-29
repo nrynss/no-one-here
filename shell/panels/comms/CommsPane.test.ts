@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import CommsPane from '../CommsPane.svelte';
+import { reactiveProps } from '../dialer/props.svelte';
 import { presenceLabel, presenceTooltip } from './types';
+
+const norm = (e: Element | null | undefined) => e?.textContent?.replace(/\s+/g, ' ').trim();
 
 const contacts = [
   { handle: 'torch042', online: true },
@@ -25,11 +28,20 @@ afterEach(() => {
   cleanup = undefined;
 });
 
+describe('presence list', () => {
+  it('is the one contact list and keeps last-seen in full', () => {
+    const { target } = setup();
+    expect(target.querySelectorAll('ul')).toHaveLength(1);
+    expect(target.querySelectorAll('.presence li button')).toHaveLength(3);
+    expect(target.querySelector('.presence li:nth-child(3) .seen')?.textContent).toBe('— last seen 2002-03-14 21:02');
+  });
+});
+
 describe('presence strip', () => {
   it('shows filled and empty dots with last-seen and tooltip', () => {
     const { target } = setup();
     const items = [...target.querySelectorAll('.presence li')];
-    expect(items.map((i) => i.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+    expect(items.map(norm)).toEqual([
       '● torch042',
       '● spectre',
       '○ m0xie — last seen 2002-03-14 21:02',
@@ -72,7 +84,9 @@ describe('thread', () => {
     pane.showTyping('torch042');
     flushSync();
     expect(target.querySelector('.typing')?.textContent).toContain('torch042 is typing');
-    expect(target.querySelector('textarea')?.readOnly).toBe(true);
+    // Typing is a cue only: it no longer locks the box.
+    expect(target.querySelector('textarea')?.readOnly).toBe(false);
+    expect(target.querySelector('textarea')?.getAttribute('aria-disabled')).toBe('true');
 
     pane.appendToken('torch042', 'hel');
     pane.appendToken('torch042', 'lo');
@@ -80,7 +94,6 @@ describe('thread', () => {
     expect(target.querySelector('.typing')).toBeNull();
     expect(target.querySelectorAll('.msg')).toHaveLength(1);
     expect(target.querySelector('.msg .text')?.textContent).toBe('hello');
-    expect(target.querySelector('textarea')?.readOnly).toBe(false);
   });
 
   it('endMessage starts a new block for the next piece', () => {
@@ -97,7 +110,7 @@ describe('thread', () => {
     pane.appendToken('spectre', 'psst');
     flushSync();
     expect(target.querySelectorAll('.msg')).toHaveLength(0);
-    (target.querySelectorAll('.contacts button')[1] as HTMLButtonElement).click();
+    (target.querySelectorAll('.presence button')[1] as HTMLButtonElement).click();
     flushSync();
     expect(target.querySelector('.msg .text')?.textContent).toBe('psst');
   });
@@ -151,20 +164,20 @@ describe('input', () => {
     expect(document.activeElement).toBe(ta);
   });
 
-  it('does not submit while a reply is typing', () => {
+  it('still submits while a reply is typing (typing is a cue, not a lock)', () => {
     const onsubmit = vi.fn();
     const { pane, target } = setup({ onsubmit });
     const ta = type(target, 'hi');
     pane.showTyping('torch042');
     flushSync();
     ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-    expect(onsubmit).not.toHaveBeenCalled();
+    expect(onsubmit).toHaveBeenCalledWith('hi', 'torch042');
   });
 
   it('contact buttons are keyboard reachable and Enter on a focused one selects it', () => {
     const onselect = vi.fn();
     const { target } = setup({ onselect });
-    const buttons = [...target.querySelectorAll('.contacts button')] as HTMLButtonElement[];
+    const buttons = [...target.querySelectorAll('.presence button')] as HTMLButtonElement[];
     expect(buttons.every((b) => b.tabIndex >= 0 && b.type === 'button')).toBe(true);
     buttons[1].focus();
     expect(document.activeElement).toBe(buttons[1]);
@@ -182,5 +195,103 @@ describe('input', () => {
     const mic = target.querySelector('.mic');
     expect(mic?.textContent).toBe('●');
     expect(mic?.classList.contains('listening')).toBe(true);
+  });
+});
+
+describe('locked', () => {
+  const key = (ta: HTMLElement, k: string, init: KeyboardEventInit = {}) =>
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init }));
+
+  it('makes the box readonly and blocks submit, even with text in the draft', () => {
+    const onsubmit = vi.fn();
+    const props = reactiveProps({ contacts, locked: false, onsubmit });
+    const target = document.createElement('div');
+    document.body.append(target);
+    const pane = mount(CommsPane, { target, props });
+    cleanup = () => {
+      unmount(pane);
+      target.remove();
+    };
+    const ta = target.querySelector('textarea') as HTMLTextAreaElement;
+    expect(ta.readOnly).toBe(false);
+    ta.value = 'hi';
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    props.locked = true;
+    flushSync();
+    expect(ta.readOnly).toBe(true);
+    expect(ta.getAttribute('aria-disabled')).toBe('true');
+    key(ta, 'Enter');
+    expect(onsubmit).not.toHaveBeenCalled();
+    expect(target.querySelectorAll('.msg')).toHaveLength(0);
+  });
+
+  it('onattempt fires once per 1.5 s burst for printable keys and Enter, never adds a message', () => {
+    vi.useFakeTimers();
+    const onattempt = vi.fn();
+    const { target } = setup({ locked: true, onattempt });
+    const ta = target.querySelector('textarea') as HTMLTextAreaElement;
+    key(ta, 'a');
+    key(ta, 'b');
+    key(ta, 'Enter');
+    expect(onattempt).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1499);
+    key(ta, 'c');
+    expect(onattempt).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1);
+    key(ta, 'Enter');
+    expect(onattempt).toHaveBeenCalledTimes(2);
+    expect(target.querySelectorAll('.msg')).toHaveLength(0);
+    vi.useRealTimers();
+  });
+
+  it('ignores Shift, Tab, arrows and Ctrl shortcuts while locked', () => {
+    const onattempt = vi.fn();
+    const { target } = setup({ locked: true, onattempt });
+    const ta = target.querySelector('textarea') as HTMLTextAreaElement;
+    for (const k of ['Shift', 'Tab', 'ArrowLeft', 'Escape']) key(ta, k);
+    key(ta, 'c', { ctrlKey: true });
+    expect(onattempt).not.toHaveBeenCalled();
+  });
+
+  it('does not fire onattempt when not locked', () => {
+    const onattempt = vi.fn();
+    const { target } = setup({ onattempt });
+    key(target.querySelector('textarea') as HTMLElement, 'a');
+    expect(onattempt).not.toHaveBeenCalled();
+  });
+});
+
+describe('activeSpeaker', () => {
+  it('marks only that contact row', () => {
+    const { target } = setup({ activeSpeaker: 'spectre' });
+    const rows = [...target.querySelectorAll('.presence button')];
+    expect(rows.map((r) => r.classList.contains('speaking'))).toEqual([false, true, false]);
+  });
+});
+
+describe('authored messages during a stream', () => {
+  const authored = { handle: 'torch042', time: '9:00 PM', text: 'wait', fromPlayer: false };
+
+  it('queues until endMessage and never lands inside the streaming message', () => {
+    const { pane, target } = setup();
+    pane.appendToken('torch042', 'hel');
+    pane.addMessage(authored);
+    pane.appendToken('torch042', 'lo');
+    flushSync();
+    expect([...target.querySelectorAll('.msg .text')].map((e) => e.textContent)).toEqual(['hello']);
+    pane.endMessage('torch042');
+    flushSync();
+    expect([...target.querySelectorAll('.msg .text')].map((e) => e.textContent)).toEqual(['hello', 'wait']);
+    pane.appendToken('torch042', 'next');
+    flushSync();
+    expect([...target.querySelectorAll('.msg .text')].map((e) => e.textContent)).toEqual(['hello', 'wait', 'next']);
+  });
+
+  it('shows at once when that contact is not streaming, and a stream on another contact does not hold it', () => {
+    const { pane, target } = setup();
+    pane.appendToken('spectre', 'x');
+    pane.addMessage(authored);
+    flushSync();
+    expect(target.querySelector('.msg .text')?.textContent).toBe('wait');
   });
 });

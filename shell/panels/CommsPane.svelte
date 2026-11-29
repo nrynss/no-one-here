@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { Contact, Message, MicState } from './comms/types';
-  import { presenceLabel, presenceTooltip } from './comms/types';
+  import { presenceTooltip } from './comms/types';
 
   let {
     contacts,
@@ -9,6 +9,9 @@
     activeHandle = $bindable(''),
     inputVisible = true,
     micState = 'off',
+    locked = false,
+    activeSpeaker = '',
+    onattempt,
     onsubmit,
     onselect,
   }: {
@@ -17,6 +20,12 @@
     activeHandle?: string;
     inputVisible?: boolean;
     micState?: MicState;
+    /** Input is refused (textarea readonly, submit does nothing). The parent owns the rule. */
+    locked?: boolean;
+    /** Handle whose voice is playing now: its row is marked. */
+    activeSpeaker?: string;
+    /** A printable key or Enter was pressed while locked. At most once per ATTEMPT_BURST_MS. */
+    onattempt?: () => void;
     onsubmit?: (text: string, handle: string) => void;
     onselect?: (handle: string) => void;
   } = $props();
@@ -30,6 +39,10 @@
   // Handles whose newest message is still receiving tokens.
   let streaming: Record<string, boolean> = {};
   let draft = $state('');
+  // Authored messages that arrived while their contact was mid-stream. Shown after endMessage.
+  const queued: Record<string, Message[]> = {};
+  const ATTEMPT_BURST_MS = 1500;
+  let lastAttempt = -Infinity;
 
   const current = $derived(activeHandle || contacts[0]?.handle || '');
   const anyTyping = $derived(Object.values(typing).some(Boolean));
@@ -64,12 +77,25 @@
     }
   }
 
+  /** Closes the open message for `handle`, then shows any authored messages that waited for it. */
   export function endMessage(handle: string): void {
     streaming[handle] = false;
+    const waiting = queued[handle];
+    if (!waiting?.length) return;
+    delete queued[handle];
+    if (!threads[handle]) threads[handle] = [];
+    threads[handle].push(...waiting);
   }
 
-  /** `m.text` must already have passed the stream filter. This pane never filters. */
+  /**
+   * An authored (not streamed) message. `m.text` must already have passed the stream filter.
+   * If `m.handle` is mid-stream the message waits until endMessage, so tokens never land in it.
+   */
   export function addMessage(m: Message): void {
+    if (streaming[m.handle]) {
+      (queued[m.handle] ??= []).push(m);
+      return;
+    }
     if (!threads[m.handle]) threads[m.handle] = [];
     threads[m.handle].push(m);
   }
@@ -81,15 +107,24 @@
 
   function submit() {
     const text = draft.trim();
-    if (!text || anyTyping || !current) return;
+    if (!text || locked || !current) return;
     if (!threads[current]) threads[current] = [];
     threads[current].push({ handle: 'YOU', time: nowLabel(), text, fromPlayer: true });
-    streaming[current] = false;
+    endMessage(current);
     draft = '';
     onsubmit?.(text, current);
   }
 
   function onkeydown(e: KeyboardEvent) {
+    if (locked) {
+      const printable = e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey;
+      const now = Date.now();
+      if ((printable || e.key === 'Enter') && now - lastAttempt >= ATTEMPT_BURST_MS) {
+        lastAttempt = now;
+        onattempt?.();
+      }
+    }
+    // submit() refuses while locked, so Enter on a locked box does nothing but the attempt cue.
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       submit();
@@ -98,38 +133,35 @@
 </script>
 
 <section class="comms" aria-label="Comms">
-  <ul class="presence" aria-label="Users online">
+  <!-- One list: presence and contact picker. Last-seen is never cut off. -->
+  <ul class="presence contacts" aria-label="Contacts">
     {#each contacts as c (c.handle)}
       <li title={presenceTooltip(c)} class:online={c.online}>
-        <span class="dot" aria-hidden="true">{c.online ? '●' : '○'}</span>
-        {presenceLabel(c)}
+        <button
+          type="button"
+          class:active={c.handle === current}
+          class:speaking={c.handle === activeSpeaker}
+          onclick={() => select(c.handle)}
+        >
+          <span class="dot" aria-hidden="true">{c.online ? '●' : '○'}</span>
+          <span class="handle">{c.handle}</span>
+          {#if !c.online && c.lastSeen}<span class="seen">— last seen {c.lastSeen}</span>{/if}
+        </button>
       </li>
     {/each}
   </ul>
 
-  <div class="body">
-    <ul class="contacts" aria-label="Contacts">
-      {#each contacts as c (c.handle)}
-        <li>
-          <button type="button" class:active={c.handle === current} onclick={() => select(c.handle)}>
-            {c.handle}
-          </button>
-        </li>
-      {/each}
-    </ul>
-
-    <div class="thread" role="log" aria-live="polite" aria-relevant="additions">
-      {#each thread as m, i}
-        {#if i > 0 && thread[i - 1].handle !== m.handle}<hr />{/if}
-        <div class="msg" class:player={m.fromPlayer}>
-          <div class="meta">{m.handle} ({m.time})</div>
-          <div class="text">{m.text}</div>
-        </div>
-      {/each}
-      {#if typing[current]}
-        <div class="typing">{current} is typing  <span class="caret">▌</span></div>
-      {/if}
-    </div>
+  <div class="thread" role="log" aria-live="polite" aria-relevant="additions">
+    {#each thread as m, i}
+      {#if i > 0 && thread[i - 1].handle !== m.handle}<hr />{/if}
+      <div class="msg" class:player={m.fromPlayer}>
+        <div class="meta"><span class="who">{m.handle}</span> <span class="time">({m.time})</span></div>
+        <div class="text">{m.text}</div>
+      </div>
+    {/each}
+    {#if typing[current]}
+      <div class="typing">{current} is typing  <span class="caret">▌</span></div>
+    {/if}
   </div>
 
   {#if inputVisible}
@@ -138,8 +170,8 @@
         rows="1"
         placeholder="type a message…"
         aria-label="Message"
-        readonly={anyTyping}
-        aria-disabled={anyTyping}
+        readonly={locked}
+        aria-disabled={locked || anyTyping}
         bind:value={draft}
         {onkeydown}
       ></textarea>
@@ -159,87 +191,103 @@
     height: 100%;
     background: var(--panel-bg);
     color: var(--text);
-    font: 12px 'Courier New', Courier, monospace;
+    font: 1rem/1.4 'Courier New', Courier, monospace;
   }
   .presence {
-    display: flex;
-    gap: 12px;
-    height: 20px;
-    line-height: 20px;
-    margin: 0;
-    padding: 0 6px;
-    list-style: none;
-    overflow: hidden;
-    white-space: nowrap;
-    border-bottom: 1px solid var(--panel-edge);
-    color: var(--text-dim);
-  }
-  .presence .dot {
-    color: var(--text-dim);
-  }
-  .presence li.online {
-    color: var(--text);
-  }
-  .presence li.online .dot {
-    color: var(--accent);
-  }
-  .body {
-    display: flex;
-    flex: 1;
-    min-height: 0;
-  }
-  .contacts {
     margin: 0;
     padding: 0;
     list-style: none;
-    width: 96px;
-    border-right: 1px solid var(--panel-edge);
+    border-bottom: var(--bevel-w) solid var(--panel-edge);
   }
-  .contacts button {
+  .presence button {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--s2);
     width: 100%;
+    min-height: var(--row-h);
+    box-sizing: border-box;
+    padding: var(--s1) var(--s2);
     text-align: left;
     background: none;
     border: 0;
     border-radius: 0;
     color: var(--text-dim);
     font: inherit;
-    padding: 2px 6px;
     cursor: pointer;
   }
-  .contacts button.active {
+  .presence li.online button {
     color: var(--text);
+  }
+  .presence .dot {
+    color: var(--text-dim);
+  }
+  .presence li.online .dot {
+    color: var(--accent);
+  }
+  .presence .seen {
+    font-size: 0.8125rem;
+    color: var(--text-dim);
+  }
+  .presence button.speaking .handle {
+    color: var(--accent);
+  }
+  .presence button.speaking .handle::after {
+    content: ' ▸';
+  }
+  .presence button.active {
     background: var(--bevel-lo);
   }
-  button:focus-visible,
-  textarea:focus-visible {
-    outline: 1px solid var(--accent);
+  .presence button:hover {
+    background: var(--panel-edge);
+  }
+  .presence button:active {
+    background: var(--bevel-lo);
+    padding-top: calc(var(--s1) + 1px);
   }
   .thread {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
-    padding: 0 6px;
+    padding: 0 var(--s2);
   }
   .msg {
-    padding-top: 4px;
+    margin-top: var(--s2);
+    padding-left: var(--s2);
+    border-left: var(--bevel-w) solid var(--bevel-hi);
   }
   .msg.player {
+    padding-left: 0;
+    padding-right: var(--s2);
+    border-left: 0;
+    border-right: var(--bevel-w) solid var(--panel-edge);
     text-align: right;
   }
   .meta {
+    font-size: 0.8125rem;
     color: var(--text-dim);
-    font-size: 11px;
+  }
+  .who {
+    font-family: 'VT323', 'Courier New', monospace;
+    font-size: 1.25rem;
+    line-height: 1;
+    color: var(--accent);
+  }
+  .msg.player .who {
+    color: var(--text-dim);
   }
   .text {
     white-space: pre-wrap;
+    overflow-wrap: anywhere;
     color: var(--text);
   }
   hr {
     border: 0;
-    border-top: 1px solid var(--panel-edge);
-    margin: 4px 0 0;
+    border-top: var(--bevel-w) solid var(--panel-edge);
+    margin: var(--s2) 0 0;
   }
   .typing {
-    padding-top: 4px;
+    padding-top: var(--s2);
     color: var(--text-dim);
     white-space: pre;
   }
@@ -259,33 +307,34 @@
   .input-row {
     display: flex;
     align-items: center;
-    gap: 4px;
-    padding: 2px;
+    gap: var(--s1);
+    padding: var(--s1);
   }
   textarea {
     flex: 1;
     box-sizing: border-box;
-    min-height: 32px;
-    max-height: 80px;
+    min-height: calc(var(--row-h) * 1.25);
+    max-height: 5rem;
     resize: none;
+    padding: var(--s1) var(--s2);
     background: var(--bg);
     color: var(--text);
-    font: 12px 'Courier New', Courier, monospace;
+    font: 1rem/1.4 'Courier New', Courier, monospace;
     border-radius: 0;
     border-style: solid;
-    border-width: 1px;
+    border-width: var(--bevel-w);
     border-color: var(--bevel-lo) var(--bevel-hi) var(--bevel-hi) var(--bevel-lo);
   }
   textarea::placeholder {
     color: var(--text-dim);
   }
   textarea[aria-disabled='true'] {
-    opacity: 0.5;
+    opacity: 0.6;
   }
   .mic {
     color: var(--text-dim);
   }
   .mic.listening {
-    color: var(--alert);
+    color: var(--signal);
   }
 </style>
