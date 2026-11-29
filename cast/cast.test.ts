@@ -19,7 +19,7 @@ describe('buildPrompt', () => {
     expect(buildPrompt(opts)).toBe(
       '<|startoftext|><|im_start|>system\nYou are Dana.<|im_end|>\n' +
         '<|im_start|>user\nhello<|im_end|>\n<|im_start|>assistant\nwho is this<|im_end|>\n' +
-        '<|im_start|>assistant\n',
+        '<|im_start|>user\nwho is this?<|im_end|>\n<|im_start|>assistant\n',
     );
   });
   it('gives a contact that speaks first a player turn to answer, never a bare system turn', () => {
@@ -27,8 +27,15 @@ describe('buildPrompt', () => {
     const p = buildPrompt({ ...opts, conversationHistory: [] });
     expect(p).toBe(
       '<|startoftext|><|im_start|>system\nYou are Dana.<|im_end|>\n' +
-        '<|im_start|>user\nhi<|im_end|>\n<|im_start|>assistant\n',
+        '<|im_start|>user\nwho is this?<|im_end|>\n<|im_start|>assistant\n',
     );
+  });
+  it('adds the arrival turn when the last turn is a contact, e.g. two contacts in a row', () => {
+    const p = buildPrompt({ ...opts, conversationHistory: [{ role: 'contact', content: 'a' }, { role: 'contact', content: 'b' }] });
+    expect(p.endsWith('<|im_start|>assistant\nb<|im_end|>\n<|im_start|>user\nwho is this?<|im_end|>\n<|im_start|>assistant\n')).toBe(true);
+    // A window cut by HISTORY that starts on a contact turn but ends on the player needs nothing added.
+    const q = buildPrompt({ ...opts, conversationHistory: [{ role: 'contact', content: 'a' }, { role: 'player', content: 'x' }] });
+    expect(q).not.toContain('who is this?');
   });
   it('adds the authorised fragment to the system turn', () => {
     const p = buildPrompt({ ...opts, authorisedFragment: { id: 'f', medium: 'chat', value: 'the code is red', verified: false } });

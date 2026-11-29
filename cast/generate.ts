@@ -10,7 +10,7 @@ export interface SampleOpts {
 export const SAMPLE_OPTS: SampleOpts = { temperature: 0.1, topK: 50, repetitionPenalty: 1.05 };
 
 // What a contact that speaks first answers: the player logging on.
-export const ARRIVAL = 'hi';
+export const ARRIVAL = 'who is this?';
 
 // LFM2 chat format. Contact turns are the assistant, player turns are the user.
 export function buildPrompt(opts: GenerateOpts): string {
@@ -23,9 +23,12 @@ export function buildPrompt(opts: GenerateOpts): string {
   for (const t of opts.conversationHistory) {
     out += turn(t.role === 'contact' ? 'assistant' : 'user', t.content);
   }
-  // A contact that speaks first has no turns. Ending on a bare system turn makes the model carry on
-  // the card itself ("lowers", "handle: ..."), so the player's arrival is the turn it answers.
-  if (opts.conversationHistory.length === 0) out += turn('user', ARRIVAL);
+  // A prompt must end on a player turn. With none after the last contact turn (a contact speaks first,
+  // two contacts in a row, or the HISTORY window starts on a contact), the 350M model carries on the
+  // card itself ("lowers", "handle: ..."), so the player's arrival is the turn it answers.
+  // It lives in this string only: it never reaches history, save, echo, parser or contracts.
+  const last = opts.conversationHistory[opts.conversationHistory.length - 1];
+  if (!last || last.role === 'contact') out += turn('user', ARRIVAL);
   return out + '<|im_start|>assistant\n';
 }
 

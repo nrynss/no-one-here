@@ -3,7 +3,7 @@ import { mkdtempSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CARDS, downloadFile } from './eval-gate.js';
+import { CARDS, REGISTER_BANNED, downloadFile } from './eval-gate.js';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -45,5 +45,17 @@ describe('character cards', () => {
   it('stay within the 120-token budget (chars as a proxy; measured with the LFM tokenizer)', () => {
     // shortcut: the real count needs the tokenizer weights, which CI lacks; recount when a card nears this size.
     for (const [handle, card] of Object.entries(CARDS)) expect(card.length, handle).toBeLessThanOrEqual(480);
+  });
+});
+
+describe('eval-gate REGISTER_BANNED card words', () => {
+  const hit = (t: string) => REGISTER_BANNED.some((re) => re.test(t));
+  it('fails a reply that continues the card', () => {
+    for (const t of ['lowers', 'lowercase', 'handle: thin, far away', 'never says', 'style: lowercase, one short line'])
+      expect(hit(t), t).toBe(true);
+  });
+  it('lets every speech example on the shipped cards through', () => {
+    for (const [handle, card] of Object.entries(CARDS))
+      for (const m of card.matchAll(/"([^"]+)"/g)) expect(hit(m[1]), `${handle}: ${m[1]}`).toBe(false);
   });
 });
