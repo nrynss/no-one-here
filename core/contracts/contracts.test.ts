@@ -183,12 +183,13 @@ describe('nudge ladder (horror-tone rule 8)', () => {
     expect(core.submit('what about the site').unlockedFragment?.id).toBe('F3');
   });
 
-  it('a turn that reads a fact but opens nothing is not a miss', () => {
+  it('a turn that reads a fact not yet shown is not a miss', () => {
     const core = new GameCore(generate(0), fresh(0));
     core.submit('hello');
     core.submit('anything');
-    for (let i = 0; i < 5; i++) expect(core.submit('hi again').nudge).toBeUndefined(); // reads greeting
-    expect(core.state.unlockedFragments).toEqual(['F1', 'F2']);
+    const r = core.submit('what about the site'); // site-pointer is new: it opens G3
+    expect(r.nudge).toBeUndefined();
+    expect(r.unlockedFragment?.id).toBe('F3');
   });
 
   it('nothing is pending once every gate is open: no nudge', () => {
@@ -203,5 +204,21 @@ describe('nudge ladder (horror-tone rule 8)', () => {
     expect(core.activeContact()?.id).toBe('ally');
     core.state.contactStates.ally = { online: false, lastSeen: null, disappeared: true };
     expect(core.activeContact()?.id).toBe('watcher');
+  });
+
+  it('R1: a keyword line that only repeats the greeting still climbs the ladder to F3', () => {
+    const core = new GameCore(generate(0), fresh(0));
+    const got: (string | undefined)[] = [];
+    for (let i = 0; i < 12; i++) got.push(core.submit('hello, is anyone here?').unlockedFragment?.id);
+    expect(got.indexOf('F3')).toBe(4); // F1, F2, rung 1, rung 2, F3
+  });
+
+  it('the first-line widening applies only before any fragment: junk later reads no fact', () => {
+    const st = fresh(0);
+    st.unlockedFragments = ['F1', 'F2']; // a resumed save with no 'greeting' recorded
+    const core = new GameCore(generate(0), st);
+    const r = core.submit('zzz');
+    expect(r.facts).toEqual([]);
+    expect(r.nudge).toEqual({ gate: 'G3', rung: 1 });
   });
 });

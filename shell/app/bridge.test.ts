@@ -581,4 +581,20 @@ describe('Bridge interruptions', () => {
     const r = rig([], { lock: new TurnLock() });
     expect(r.bridge.onAttempt('torch042')).toBe(false);
   });
+
+  it('voices after the current audio ends, never over it', async () => {
+    const end = deferredP();
+    const lock = new TurnLock();
+    const r = rig([['one two three four five six']], { lock, speakEnds: () => end.p });
+    const run = r.bridge.onPlayerInput('hi torch042');
+    await settle();
+    r.bridge.onAttempt('torch042');
+    const line = pick('ally', 1)!;
+    await settle(12);
+    expect(r.spoken).not.toContain(line); // the model's voice has not ended
+    end.end();
+    await run;
+    await settle(12);
+    expect(r.spoken).toContain(line);
+  });
 });

@@ -168,10 +168,12 @@ export class GameCore {
         g.requiredFacts.length > 0 &&
         g.requiredFacts.every((k) => have.has(k)),
     );
-    for (const f of facts) if (!st.shownFacts.includes(f)) st.shownFacts.push(f);
+    const fresh = facts.filter((f) => !st.shownFacts.includes(f)); // before they are recorded below
+    for (const f of fresh) st.shownFacts.push(f);
     if (!gate) {
       const pending = this.graph.gates.find((g) => !st.unlockedFragments.includes(g.unlocksFragment));
-      if (!pending || facts.length > 0) return { facts, unlockedFragment: null };
+      // A line that only repeats facts already shown ("hello, anyone here?" again) is a miss too, or rule 8 breaks.
+      if (!pending || fresh.length > 0) return { facts, unlockedFragment: null };
       const n = (this.misses.get(pending.id) ?? 0) + 1;
       this.misses.set(pending.id, n);
       if (n < NUDGE_FRAGMENT_AT) return { facts, unlockedFragment: null, nudge: { gate: pending.id, rung: n } };
