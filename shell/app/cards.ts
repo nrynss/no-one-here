@@ -14,5 +14,5 @@ export { CARDS_DIR };
 
 export function cardFor(contact: Pick<Contact, 'id' | 'handle'>, bundle: Record<string, string> = CARDS): string {
   // shortcut: a contact with no card (no role match) gets a one-line card that keeps the register
-  return resolveCard(contact, bundle) ?? `You are ${contact.handle}, a real person in a 2002 chat room. Lowercase, terse, typos allowed.`;
+  return resolveCard(contact, bundle) ?? `You are ${contact.handle}, a real person in a chat room. Lowercase, terse, typos allowed.`;
 }

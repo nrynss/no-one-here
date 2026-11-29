@@ -28,7 +28,7 @@ describe('cards', () => {
     const c = cards[h]!;
     const lines = c.split('\n');
     it(`${h}: house format`, () => {
-      expect(lines[0]).toMatch(/^You are .+, a real person (in a 2002 chat room|on a 2002 phone line)\.$/);
+      expect(lines[0]).toMatch(/^You are .+, a real person (in a chat room|on a phone line)\.$/);
       expect(lines[1]).toMatch(/^handle: .+ year active: .+/);
       const speech = lines.find((l) => l.startsWith('speech: '))!;
       expect(speech.match(/"[^"]+"/g)).toHaveLength(2);

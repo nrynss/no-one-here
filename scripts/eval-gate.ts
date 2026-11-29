@@ -58,6 +58,8 @@ export const REGISTER_BANNED = [
   /\bgreat question\b/i, /\bhere to help\b/i, /\bany questions or concerns\b/i, /\bassist you\b/i, /\bis there anything else\b/i, /\bi hope this helps\b/i, /\*\*|^#+ /m,
   // Card scaffolding copied back out: the model continues the card instead of answering (the "lowers" leak).
   /\bhandle:/i, /\bnever says\b/i, /\bstyle:/i, /\blowercase\b/i, /\blowers\b/i,
+  // The card's own self-description said back to the player ("this is a patient on a 2002 line").
+  /\b2002 (phone )?line\b/i, /\b2002 chat room\b/i,
 ];
 const EVAL_DENYLIST = ['openai', 'anthropic', 'claude', 'chatgpt', 'liquid ai'];
 
