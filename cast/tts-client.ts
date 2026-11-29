@@ -29,6 +29,7 @@ export class TtsClient {
   private readonly readyPromise: Promise<void>;
   private chain: Promise<unknown> = Promise.resolve();
   private nextId = 0;
+  private disposed = false;
   private playEnd = 0; // context-clock time the last queued chunk ends
 
   constructor(
@@ -99,6 +100,7 @@ export class TtsClient {
   // pack failure speaks it live. Both end the same way: when the last sound has played (the turn lock waits on it).
   async speakLine(voiceId: string, text: string): Promise<void> {
     const pcm = (await this.pack?.get(voiceId, text).catch(() => null)) ?? null;
+    if (this.disposed) return; // the page is closing: do not build a new telephone line
     if (!pcm) return this.speak(voiceId, (async function* () { yield text; })());
     this.chain = this.chain
       .then(async () => {
@@ -117,6 +119,7 @@ export class TtsClient {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.worker.terminate();
   }
 }

@@ -53,6 +53,22 @@ export function ulawDecode(bytes: Uint8Array): Float32Array {
   return out;
 }
 
+/** Longest wait for the manifest or one file. Well under the 75 s speech cap; past it live speech takes over. */
+export const PACK_FETCH_MS = 4000;
+
+/** Runs `fn` with an abort signal; rejects when it has not finished in `ms`, even if `fn` ignores the signal. */
+function within<T>(ms: number, fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const ctl = new AbortController();
+  let timer!: ReturnType<typeof setTimeout>;
+  const expiry = new Promise<never>((_r, rej) => {
+    timer = setTimeout(() => {
+      ctl.abort();
+      rej(new Error('audio pack fetch timed out'));
+    }, ms);
+  });
+  return Promise.race([fn(ctl.signal), expiry]).finally(() => clearTimeout(timer));
+}
+
 /**
  * Looks lines up in the pack. get() resolves to null on a miss and on any failure (no manifest, a failed
  * fetch, a hash mismatch), so the caller always has live speech to fall back to. Decoded lines stay in memory.
@@ -64,15 +80,17 @@ export class AudioPack {
   constructor(
     private readonly fetchFn: typeof fetch,
     private readonly base = '/',
+    private readonly timeoutMs = PACK_FETCH_MS,
   ) {}
 
   private entries(): Promise<Map<string, PackEntry>> {
     return (this.manifest ??= (async () => {
       try {
-        const res = await this.fetchFn(`${this.base}${PACK_MANIFEST}`);
-        if (!res.ok) return new Map();
-        const m = (await res.json()) as PackManifest;
-        return new Map(m.models.map((e) => [e.id, e]));
+        const m = await within(this.timeoutMs, async (signal) => {
+          const res = await this.fetchFn(`${this.base}${PACK_MANIFEST}`, { signal });
+          return res.ok ? ((await res.json()) as PackManifest) : null;
+        });
+        return new Map((m?.models ?? []).map((e) => [e.id, e]));
       } catch {
         return new Map();
       }
@@ -86,9 +104,11 @@ export class AudioPack {
       if (hit) return hit;
       const entry = (await this.entries()).get(key);
       if (!entry) return null;
-      const res = await this.fetchFn(`${this.base}${entry.path}`);
-      if (!res.ok) return null;
-      const buf = await res.arrayBuffer();
+      const buf = await within(this.timeoutMs, async (signal) => {
+        const res = await this.fetchFn(`${this.base}${entry.path}`, { signal });
+        return res.ok ? res.arrayBuffer() : null;
+      });
+      if (!buf) return null;
       await verifySha256(buf, entry.sha256, entry.id);
       const pcm = ulawDecode(new Uint8Array(buf));
       this.decoded.set(key, pcm);

@@ -64,6 +64,26 @@ describe('AudioPack', () => {
   });
 });
 
+describe('AudioPack deadline', () => {
+  const never = (() => new Promise<Response>(() => {})) as typeof fetch;
+  it('a manifest fetch that never answers gives null at the deadline', async () => {
+    expect(await new AudioPack(never, '/', 50).get('am_onyx', 'wait.')).toBeNull();
+  });
+  it('a file that never answers (manifest fine) gives null', async () => {
+    const { fetchFn } = await served();
+    const slowFile = ((u: RequestInfo | URL, i?: RequestInit) => (String(u).endsWith('.ulaw') ? never(u, i) : fetchFn(u, i))) as typeof fetch;
+    expect(await new AudioPack(slowFile, '/', 50).get('am_onyx', 'wait.')).toBeNull();
+  });
+  it('the line is then spoken live', async () => {
+    const sent: TtsRequest[] = [];
+    const worker: TtsWorkerLike = { postMessage: (m) => sent.push(m), onmessage: null, terminate() {} };
+    const client = new TtsClient(worker, { process: () => ({}) as never, play: async () => 0 }, new AudioPack(never, '/', 50));
+    worker.onmessage!({ data: { type: 'ready' } });
+    void client.speakLine('am_onyx', 'wait.');
+    await vi.waitFor(() => expect(sent.map((m) => m.type)).toEqual(['speak', 'text', 'end']));
+  });
+});
+
 describe('TtsClient.speakLine', () => {
   function setup(pack?: { get: (v: string, t: string) => Promise<Float32Array | null> }) {
     const sent: TtsRequest[] = [];
@@ -108,6 +128,16 @@ describe('TtsClient.speakLine', () => {
     expect(sent).toEqual([{ type: 'speak', id: '0', voiceId: 'am_onyx' }, { type: 'text', id: '0', text: 'wait.' }, { type: 'end', id: '0' }]);
     reply({ type: 'done', id: '0' });
     await p;
+  });
+  it('after dispose() it neither plays nor speaks, so no new audio line is built', async () => {
+    let release!: (p: Float32Array) => void;
+    const { sent, client, played } = setup({ get: () => new Promise((r) => (release = r)) });
+    const p = client.speakLine('am_onyx', 'wait.');
+    client.dispose();
+    release(tone);
+    await p;
+    expect(played).toEqual([]);
+    expect(sent).toEqual([]);
   });
   it('without a pack it speaks live', async () => {
     const { sent, client, reply } = setup();
