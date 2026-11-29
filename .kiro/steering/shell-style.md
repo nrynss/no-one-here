@@ -25,12 +25,15 @@ Beveled edges, inset panels, monospace body text, pixel-art iconography (text ch
 | `--bevel-hi` | `#3a3a6a` |
 | `--bevel-lo` | `#0d0d1f` |
 | `--text` | `#c8c8e8` |
-| `--text-dim` | `#5a5a8a` |
-| `--accent` | `#7b68ee` |
+| `--text-dim` | `#9090c8` |
+| `--accent` | `#9b8cff` |
 | `--verified` | `#4a9a4a` |
-| `--alert` | `#cc4444` |
+| `--alert` | `#e86868` |
+| `--signal` | `#e86868` (same value as `--alert`; camera and microphone recording dots only) |
 
-Signal red (recording state only) is for a live microphone or camera. It is never used for errors or for the game's threats. Body text keeps a 4.5:1 contrast on `--panel-bg`.
+Signal red (`--signal`, recording state only) is for a live microphone or camera. It is never used for errors or for the game's threats. Body text keeps a 4.5:1 contrast on `--panel-bg`. `--alert` and `--verified` never carry text on `--panel-edge` title bars. `shell/theme-contrast.test.ts` checks the pairs.
+
+The frame is fluid (inset gutter, 96rem max) and sized in rem; the root steps 16/20/24/32 px by viewport. Panel bevels use two borders plus an outline for the inner line, never `box-shadow`. The ending is a cut to black, not a fade.
 
 ## Fonts (only these)
 

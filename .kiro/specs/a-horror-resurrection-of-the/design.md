@@ -432,10 +432,11 @@ The colour palette (defined in `shell/theme.css`):
   --bevel-hi:   #3a3a6a;
   --bevel-lo:   #0d0d1f;
   --text:       #c8c8e8;
-  --text-dim:   #5a5a8a;
-  --accent:     #7b68ee;    /* MediumSlateBlue — period-accurate link colour */
+  --text-dim:   #9090c8;    /* lightened for 4.5:1 on --panel-bg and --panel-edge */
+  --accent:     #9b8cff;    /* MediumSlateBlue — period-accurate link colour */
   --verified:   #4a9a4a;    /* "verified" fragment mark */
-  --alert:      #cc4444;
+  --alert:      #e86868;
+  --signal:     #e86868;    /* recording dots (camera, mic) only; same value as --alert */
 }
 ```
 

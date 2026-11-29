@@ -68,7 +68,7 @@
     display: grid;
     grid-template-columns: 1.4fr 1fr;
     grid-template-rows: 1fr 1fr;
-    gap: 4px;
+    gap: 0.25rem;
     height: 100%;
     opacity: 1;
     transition: opacity var(--fade-ms, 1500ms) linear;

@@ -83,9 +83,9 @@ describe('StatusBar', () => {
     vi.useRealTimers();
   });
 
-  it('is 28 px tall (shell-ux §8)', () => {
+  it('is one row (--row-h, 1.75rem) tall (shell-ux §8)', () => {
     // jsdom does not apply component CSS, so check the stylesheet source.
-    expect(readFileSync('shell/StatusBar.svelte', 'utf8')).toMatch(/\.status\s*\{[^}]*height: 28px/);
+    expect(readFileSync('shell/StatusBar.svelte', 'utf8')).toMatch(/\.status\s*\{[^}]*height: var\(--row-h\)/);
   });
 });
 

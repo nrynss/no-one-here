@@ -10,7 +10,6 @@ vi.mock('./StatusBar.svelte', () => ({
 }));
 
 const css = (f: string) => readFileSync(`shell/${f}`, 'utf8');
-const px = (src: string, re: RegExp) => Number(re.exec(src)?.[1]);
 
 describe('App frame', () => {
   it('passes a sessionStart to the status bar so the clock can run', async () => {
@@ -24,13 +23,42 @@ describe('App frame', () => {
     unmount(c);
   });
 
-  it('rows add up to the client height (no overflow)', () => {
+  it('is a fluid frame: inset to the viewport, 96rem max, no translate centring', () => {
     const app = css('App.svelte');
-    const client = px(app, /\.client\s*\{[^}]*?height:\s*(\d+)px/s);
-    const title = px(app, /\.title\s*\{[^}]*?height:\s*(\d+)px/s);
-    const menu = px(app, /\.menu\s*\{[^}]*?height:\s*(\d+)px/s);
-    const rows = /grid-template-rows:\s*(\d+)px\s+(\d+)px/.exec(app)!;
-    const status = px(css('StatusBar.svelte'), /\.status\s*\{[^}]*?height:\s*(\d+)px/s);
-    expect(title + menu + Number(rows[1]) + Number(rows[2]) + status).toBe(client);
+    const client = /\.client\s*\{([^}]*)\}/s.exec(app)![1];
+    expect(client).toMatch(/position:\s*fixed/);
+    expect(client).toMatch(/inset:\s*var\(--gutter\)/);
+    expect(client).toMatch(/max-width:\s*96rem/);
+    expect(client).not.toMatch(/translate|\bwidth:\s*\d+px|\bheight:\s*\d+px/);
+    expect(app).not.toMatch(/translate\(/);
+  });
+
+  it('sizes the chrome rows in rem and lets the panels take the rest', () => {
+    const app = css('App.svelte');
+    const rem = (re: RegExp) => Number(re.exec(app)?.[1]);
+    expect(rem(/\.title\s*\{[^}]*?height:\s*([\d.]+)rem/s)).toBe(1.5);
+    expect(rem(/\.menu\s*\{[^}]*?height:\s*([\d.]+)rem/s)).toBe(1.25);
+    expect(app).toMatch(/grid-template-rows:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*1fr\)/);
+    expect(css('StatusBar.svelte')).toMatch(/\.status\s*\{[^}]*?height:\s*var\(--row-h\)/s);
+    expect(css('theme.css')).toMatch(/--row-h:\s*1\.75rem/);
+  });
+
+  it('steps the root size 16 / 20 / 24 / 32 px', () => {
+    const theme = css('theme.css');
+    const sizes = [...theme.matchAll(/html\s*\{[^}]*?font-size:\s*(\d+)px/gs)].map((m) => Number(m[1]));
+    expect(sizes).toEqual([16, 20, 24, 32]);
+  });
+
+  it('docks the camera and the close button in the dialer column, not over the archive', () => {
+    const app = css('App.svelte');
+    expect(app).toMatch(/\.dock\s*\{[^}]*grid-area:\s*dialer/s);
+    expect(app).toMatch(/\.surveillance\s*\{[^}]*height:\s*var\(--cam-h\)/s);
+    expect(/\.close-case\s*\{([^}]*)\}/s.exec(app)![1]).toMatch(/position:\s*static/);
+  });
+
+  it('ending is a cut: no animation and no off-token black', () => {
+    const app = css('App.svelte');
+    expect(app).not.toMatch(/@keyframes|animation:/);
+    expect(app).not.toMatch(/#[0-9a-f]{3,6}\b/i);
   });
 });
