@@ -1,0 +1,47 @@
+{
+  "ladder": {
+    "ally": {
+      "G1": [{ "kind": "absence" }, { "kind": "line", "text": "go on, love. tell me you're listening." }, { "kind": "fragment" }],
+      "G2": [{ "kind": "absence" }, { "kind": "line", "text": "give it a minute. the line will ring." }, { "kind": "fragment" }],
+      "G3": [{ "kind": "absence" }, { "kind": "line", "text": "ask me where it's kept, love." }, { "kind": "fragment" }]
+    },
+    "watcher": {
+      "G1": [{ "kind": "absence" }, { "kind": "line", "text": "say something." }, { "kind": "fragment" }],
+      "G2": [{ "kind": "absence" }, { "kind": "line", "text": "it rings. you wait." }, { "kind": "fragment" }],
+      "G3": [{ "kind": "absence" }, { "kind": "line", "text": "ask where it's kept. once." }, { "kind": "fragment" }]
+    },
+    "gone": {
+      "G1": [{ "kind": "absence" }, { "kind": "line", "text": "say something. anything." }, { "kind": "fragment" }],
+      "G2": [{ "kind": "absence" }, { "kind": "line", "text": "it'll ring. wait." }, { "kind": "fragment" }],
+      "G3": [{ "kind": "absence" }, { "kind": "line", "text": "ask me where it's kept." }, { "kind": "fragment" }]
+    }
+  },
+  "medium": {
+    "ally": {
+      "mail": "check your mail. i sent the log.",
+      "fax": "have a look at the fax. go on.",
+      "archive": "the archive. open it. go on.",
+      "voicemail": "listen to the voicemail, love."
+    },
+    "watcher": {
+      "mail": "mail. check it.",
+      "fax": "the fax. read it.",
+      "archive": "archive. look.",
+      "voicemail": "voicemail. listen."
+    },
+    "gone": {
+      "mail": "there's mail for you.",
+      "fax": "there's a fax.",
+      "archive": "the archive has it.",
+      "voicemail": "there's a voicemail. play it."
+    }
+  },
+  "dialer": {
+    "ally": "it's all there. dial it.",
+    "watcher": "that's all of it. dial.",
+    "gone": "it's all there. dial it."
+  },
+  "close": {
+    "voice": "you can leave. nobody has, yet."
+  }
+}
