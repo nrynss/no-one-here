@@ -52,7 +52,7 @@ const PLAYER_LINES = ['hi, i am here', 'who are you?', 'what is going on', 'what
 
 // Modern assistant phrasing that must never reach the player. Only unmistakable AI-assistant
 // phrases: a 2002 moderator can say "happy to help", so ordinary service words are not listed.
-const REGISTER_BANNED = [
+export const REGISTER_BANNED = [
   /\bas an ai\b/i, /\blanguage model\b/i, /\bi('m| am) (an? )?(ai|assistant|chatbot|bot|llm|tool)\b/i,
   /\bdesigned to (assist|help)\b/i, /\bhow (can|may) i (help|assist) you\b/i, /\bi (can('|no)?t|cannot) (assist|help) with\b/i,
   /\bgreat question\b/i, /\bhere to help\b/i, /\bany questions or concerns\b/i, /\bassist you\b/i, /\bis there anything else\b/i, /\bi hope this helps\b/i, /\*\*|^#+ /m,

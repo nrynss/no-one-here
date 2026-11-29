@@ -1,0 +1,62 @@
+{
+  "ally": {
+    "tier1": 4,
+    "lines": [
+      "i am talking, mate.",
+      "hang on. let me finish.",
+      "nearly there. bear with me.",
+      "mate. please. let me get this out.",
+      "i'm trying to tell you something.",
+      "you keep doing that. it's alright. just wait.",
+      "i can hear you typing. just wait.",
+      "sorry. sorry. i'm not cross. just wait.",
+      "i've lost my place now.",
+      "listen. just listen. it's"
+    ]
+  },
+  "watcher": {
+    "tier1": 4,
+    "lines": [
+      "wait.",
+      "not yet.",
+      "don't talk over me.",
+      "you're early. or i am.",
+      "stop. i heard that.",
+      "you didn't say that. i didn't hear it.",
+      "quiet. i can hear you typing.",
+      "i'm not finished. i'm never finished.",
+      "i saw that.",
+      "i was going to say"
+    ]
+  },
+  "gone": {
+    "tier1": 4,
+    "lines": [
+      "hold on.",
+      "not done.",
+      "i was saying.",
+      "you can wait. it's ok.",
+      "i was in the middle of something.",
+      "mm. wait.",
+      "i heard that. it's ok.",
+      "mm. not done.",
+      "i'll stop soon.",
+      "it's quiet now. isn't it."
+    ]
+  },
+  "voice": {
+    "tier1": 4,
+    "lines": [
+      "shh.",
+      "wait.",
+      "not yet.",
+      "i'm speaking.",
+      "listen.",
+      "you called me.",
+      "let it finish.",
+      "stay.",
+      "still here.",
+      "quiet. i like"
+    ]
+  }
+}
