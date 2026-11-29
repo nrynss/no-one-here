@@ -18,6 +18,11 @@ export interface LineLike {
   readonly now?: number;
 }
 
+function once(fn?: () => void): (() => void) | undefined {
+  let called = false;
+  return fn && (() => (called ? undefined : ((called = true), fn())));
+}
+
 interface Pending {
   resolve(): void;
   reject(e: Error): void;
@@ -31,6 +36,7 @@ export class TtsClient {
   private nextId = 0;
   private disposed = false;
   private playEnd = 0; // context-clock time the last queued chunk ends
+  private readonly starts = new Map<string, () => void>(); // per speak: called once, when its first sound starts
 
   constructor(
     private readonly worker: TtsWorkerLike,
@@ -51,7 +57,9 @@ export class TtsClient {
         // Playback is queued in arrival order; the line keeps the chunks gapless.
         this.chain = this.chain
           .then(async () => {
-            this.playEnd = await this.line.play(this.line.process(m.pcm, m.sampleRate));
+            const buf = this.line.process(m.pcm, m.sampleRate);
+            this.playEnd = await this.line.play(buf);
+            this.signalStart(m.id, this.playEnd - buf.duration);
           })
           .catch(() => {});
       } else if (m.type === 'done') {
@@ -78,9 +86,24 @@ export class TtsClient {
 
   // Voices a token stream as it arrives. Resolves when the last chunk has finished playing
   // (or, with a line that has no clock, when the worker has sent every sentence).
-  async speak(voiceId: string, tokenStream: AsyncIterable<string>): Promise<void> {
-    await this.readyPromise;
-    const id = String(this.nextId++);
+  // `onStart` is called once: when the first sound of this line starts, or when the line ends without sound.
+  async speak(voiceId: string, tokenStream: AsyncIterable<string>, start?: () => void): Promise<void> {
+    const onStart = once(start);
+    try {
+      await this.readyPromise;
+      const id = String(this.nextId++);
+      if (onStart) this.starts.set(id, onStart);
+      try {
+        await this.speakOne(id, voiceId, tokenStream);
+      } finally {
+        this.starts.delete(id);
+      }
+    } finally {
+      onStart?.(); // a no-op when it already fired; else the caller must not keep its text hidden
+    }
+  }
+
+  private async speakOne(id: string, voiceId: string, tokenStream: AsyncIterable<string>): Promise<void> {
     const done = new Promise<void>((resolve, reject) => this.pending.set(id, { resolve, reject }));
     done.catch(() => {});
     this.worker.postMessage({ type: 'speak', id, voiceId });
@@ -98,16 +121,37 @@ export class TtsClient {
 
   // One whole authored line. A line in the audio pack plays from its file with no synthesis; a miss or any
   // pack failure speaks it live. Both end the same way: when the last sound has played (the turn lock waits on it).
-  async speakLine(voiceId: string, text: string): Promise<void> {
+  async speakLine(voiceId: string, text: string, start?: () => void): Promise<void> {
+    const onStart = once(start);
     const pcm = (await this.pack?.get(voiceId, text).catch(() => null)) ?? null;
-    if (this.disposed) return; // the page is closing: do not build a new telephone line
-    if (!pcm) return this.speak(voiceId, (async function* () { yield text; })());
+    if (this.disposed) return onStart?.(); // the page is closing: do not build a new telephone line
+    if (!pcm) return this.speak(voiceId, (async function* () { yield text; })(), onStart);
     this.chain = this.chain
       .then(async () => {
-        this.playEnd = await this.line.play(this.line.process(pcm, PACK_SAMPLE_RATE));
+        const buf = this.line.process(pcm, PACK_SAMPLE_RATE);
+        this.playEnd = await this.line.play(buf);
+        this.later(this.playEnd - buf.duration, onStart);
       })
       .catch(() => {});
-    await this.untilHeard();
+    try {
+      await this.untilHeard();
+    } finally {
+      onStart?.();
+    }
+  }
+
+  // Calls `fn` when the context clock reaches `startAt` (at once when the line has no clock).
+  private later(startAt: number, fn?: () => void): void {
+    if (!fn) return;
+    const wait = this.line.now === undefined ? 0 : startAt - this.line.now;
+    if (wait > 0) setTimeout(fn, wait * 1000);
+    else fn();
+  }
+
+  private signalStart(id: string, startAt: number): void {
+    const fn = this.starts.get(id);
+    this.starts.delete(id);
+    this.later(startAt, fn);
   }
 
   // Resolves when everything queued on the line has finished playing.

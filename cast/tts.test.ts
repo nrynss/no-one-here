@@ -232,6 +232,70 @@ describe('TtsClient routing', () => {
     }
   });
 
+  it('onStart fires when the first sound starts, not when the line ends', async () => {
+    vi.useFakeTimers();
+    try {
+      const worker: TtsWorkerLike = { postMessage() {}, onmessage: null, terminate() {} };
+      const line = {
+        process: () => ({ duration: 1 }) as never,
+        play: async () => 3, // the chunk is queued behind earlier sound: it plays from 2 s to 3 s
+        get now() { return 0; },
+      };
+      const client = new TtsClient(worker, line);
+      const reply = (m: TtsResponse) => worker.onmessage!({ data: m });
+      reply({ type: 'ready' });
+      const starts: number[] = [];
+      const t0 = Date.now();
+      const p = client.speak('am_onyx', tokens('hi'), () => starts.push(Date.now() - t0));
+      await vi.advanceTimersByTimeAsync(0);
+      reply({ type: 'audioChunk', id: '0', pcm: new Float32Array(3), sampleRate: 24000 } as never);
+      reply({ type: 'done', id: '0' } as never);
+      await vi.advanceTimersByTimeAsync(1900);
+      expect(starts).toEqual([]);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(starts).toEqual([2000]); // once, at the sound start
+      await vi.advanceTimersByTimeAsync(1500);
+      await p;
+      expect(starts).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('onStart still fires once when the line ends with no sound or fails', async () => {
+    const { client, reply } = setup();
+    reply({ type: 'ready' });
+    let n = 0;
+    const p = client.speak('am_onyx', tokens('hi'), () => n++);
+    await new Promise((r) => setTimeout(r, 0));
+    reply({ type: 'done', id: '0' });
+    await p;
+    expect(n).toBe(1);
+    const q = client.speak('am_onyx', tokens('x'), () => n++);
+    await new Promise((r) => setTimeout(r, 0));
+    reply({ type: 'error', id: '1', message: 'boom' });
+    await expect(q).rejects.toThrow('boom');
+    expect(n).toBe(2);
+  });
+  it('speakLine from the pack calls onStart at the sound start', async () => {
+    vi.useFakeTimers();
+    try {
+      const worker: TtsWorkerLike = { postMessage() {}, onmessage: null, terminate() {} };
+      const line = { process: () => ({ duration: 1 }) as never, play: async () => 4, get now() { return 0; } };
+      const client = new TtsClient(worker, line, { get: async () => new Float32Array(2) });
+      let at = -1;
+      const t0 = Date.now();
+      const p = client.speakLine('am_onyx', 'hello', () => (at = Date.now() - t0));
+      await vi.advanceTimersByTimeAsync(2900);
+      expect(at).toBe(-1);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(at).toBe(3000);
+      await vi.advanceTimersByTimeAsync(2000);
+      await p;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('sends every audio chunk through the filter before playing it', async () => {
     const { reply, log } = setup();
     reply({ type: 'audioChunk', id: '0', pcm: new Float32Array(5), sampleRate: 24000 });

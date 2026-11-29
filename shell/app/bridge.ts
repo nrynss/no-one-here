@@ -31,9 +31,10 @@ export interface UiPort {
 }
 
 export interface Voice {
-  speak(voiceId: string, tokens: AsyncIterable<string>): Promise<void>;
+  /** `onStart` fires once, when the first sound starts (or when the voice ends with none). */
+  speak(voiceId: string, tokens: AsyncIterable<string>, onStart?: () => void): Promise<void>;
   /** One whole authored line: played from the audio pack when it holds the line, else spoken live. */
-  speakLine?(voiceId: string, text: string): Promise<void>;
+  speakLine?(voiceId: string, text: string, onStart?: () => void): Promise<void>;
 }
 
 export interface BridgeDeps {
@@ -59,6 +60,8 @@ export const FALLBACK_LINE = "hold on. the line's breaking up.";
 export const MAX_TOKENS = 60;
 /** The most the bridge waits for a voice to finish before it moves on (the lock's own cap is 75 s). */
 const SPEAK_CAP_MS = 75_000;
+/** The most a line's text waits for its voice to start. After this it shows anyway, so no text stays hidden. */
+const REVEAL_CAP_MS = 12_000;
 const NO_RELEASE: Release = Object.assign(() => {}, { touch() {} });
 const HISTORY = 12;
 /** How long "typing…" shows on a rung-1 nudge before it stops with no message. */
@@ -284,7 +287,24 @@ export class Bridge {
     ui.showTyping(handle);
     const card = await this.d.loadCard(contact).catch(() => `You are ${handle}.`);
     const out = channel<string>();
-    const spoken = (async () => tts.speak(contact.voiceId, out.iterable))().catch(() => {}); // the text is the caption: no voice, still a message
+    // The text shows when its voice starts (or the voice ends, or the cap runs out), never before.
+    // The typing cue stays up until then. Filtered text is buffered in `held` and goes to the pane in reveal().
+    let held = '';
+    let open = false;
+    let capTimer: ReturnType<typeof setTimeout> | undefined;
+    let openGate!: () => void;
+    const gate = new Promise<void>((r) => (openGate = r));
+    const reveal = (): void => {
+      if (open) return;
+      open = true;
+      clearTimeout(capTimer);
+      if (held) ui.appendToken(handle, held);
+      held = '';
+      openGate();
+    };
+    const spoken = (async () => tts.speak(contact.voiceId, out.iterable, reveal))()
+      .catch(() => {}) // the text is the caption: no voice, still a message
+      .finally(reveal);
     // Authored lines (nudges, interruptions) wait for this voice to end; they never talk over it.
     this.voiceTail = Promise.all([this.voiceTail, this.bounded(spoken)]);
     const filter = createStreamFilter(this.d.denylist);
@@ -300,7 +320,11 @@ export class Bridge {
       }
       if (!text) return;
       shown += text;
-      ui.appendToken(handle, text);
+      if (open) ui.appendToken(handle, text);
+      else {
+        held += text;
+        capTimer ??= setTimeout(reveal, REVEAL_CAP_MS);
+      }
       out.push(text);
       release?.touch();
     };
@@ -355,9 +379,11 @@ export class Bridge {
       }
       show(filter.flush());
     } finally {
+      out.close(); // the voice has every word now
+      if (held) await gate; // the cue stays up until the voice starts; the cap bounds this
+      reveal();
       ui.hideTyping(handle);
       ui.endMessage(handle);
-      out.close();
       this.streaming = false;
       this.flush(); // authored lines that arrived mid-stream go in now, after the message has ended
       release?.touch();
@@ -436,20 +462,34 @@ export class Bridge {
     if (release) this.queuedHolds.add(release);
     const touchQueued = (): void => this.queuedHolds.forEach((h) => h.touch()); // a line waiting behind others is alive
     const run = (): void => {
-      this.d.ui.addMessage({ handle: speaker.handle, time: timeLabel(this.now()), text, fromPlayer: false });
+      // The message shows when this line's voice starts (after the earlier voices and the pack lookup).
+      let called = false;
+      let capTimer: ReturnType<typeof setTimeout> | undefined;
+      const add = (): void => this.d.ui.addMessage({ handle: speaker.handle, time: timeLabel(this.now()), text, fromPlayer: false });
+      const showMessage = (): void => {
+        if (called) return;
+        called = true;
+        clearTimeout(capTimer);
+        // Never mid-stream: a model message is open in the pane and would swallow this one.
+        if (this.streaming) this.queued.push(add);
+        else add();
+      };
       const p = this.voiceTail
         .then(async () => {
           touchQueued(); // this line's turn starts now, not when it was queued
+          capTimer = setTimeout(showMessage, REVEAL_CAP_MS);
           try {
             const { tts } = this.d;
-            await (tts.speakLine ? tts.speakLine(speaker.voiceId, voiced) : tts.speak(speaker.voiceId, (async function* () { yield voiced; })()));
+            await (tts.speakLine ? tts.speakLine(speaker.voiceId, voiced, showMessage) : tts.speak(speaker.voiceId, (async function* () { yield voiced; })(), showMessage));
           } finally {
+            showMessage(); // no sound, a failure or a silent voice: the text still shows
             touchQueued();
           }
         })
         .catch(() => {});
       this.voiceTail = p;
       void this.bounded(p).then(() => {
+        showMessage(); // a queue that never drains must not hide this text for good
         if (release) this.queuedHolds.delete(release);
         release?.();
       });
