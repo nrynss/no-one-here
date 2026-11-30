@@ -84,9 +84,8 @@ describe('thread', () => {
     pane.showTyping('torch042');
     flushSync();
     expect(target.querySelector('.typing')?.textContent).toContain('torch042 is typing');
-    // While a contact types the box is shut, so there is no gap before the turn lock takes over.
-    expect(target.querySelector('textarea')?.readOnly).toBe(true);
-    expect(target.querySelector('textarea')?.getAttribute('aria-disabled')).toBe('true');
+    // The box stays editable while a contact types; only the send waits.
+    expect(target.querySelector('textarea')?.readOnly).toBe(false);
 
     pane.appendToken('torch042', 'hel');
     pane.appendToken('torch042', 'lo');
@@ -152,15 +151,14 @@ describe('input', () => {
   it('has an accessible name and keeps focus while a reply streams', () => {
     const { pane, target } = setup();
     const ta = target.querySelector('textarea') as HTMLTextAreaElement;
-    expect(ta.getAttribute('aria-label')).toBe('Message');
+    expect(ta.getAttribute('aria-label')).toBe('Reply to torch042');
     ta.focus();
     pane.showTyping('torch042');
     flushSync();
-    expect(ta.getAttribute('aria-disabled')).toBe('true');
+    expect(ta.readOnly).toBe(false);
     expect(document.activeElement).toBe(ta);
     pane.appendToken('torch042', 'x');
     flushSync();
-    expect(ta.getAttribute('aria-disabled')).toBe('false');
     expect(document.activeElement).toBe(ta);
   });
 
@@ -217,7 +215,7 @@ describe('locked', () => {
   const key = (ta: HTMLElement, k: string, init: KeyboardEventInit = {}) =>
     ta.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init }));
 
-  it('makes the box readonly and blocks submit, even with text in the draft', () => {
+  it('keeps the box editable while locked: the draft survives, Enter sends nothing, it sends after unlock', () => {
     const onsubmit = vi.fn();
     const props = reactiveProps({ contacts, locked: false, onsubmit });
     const target = document.createElement('div');
@@ -228,29 +226,37 @@ describe('locked', () => {
       target.remove();
     };
     const ta = target.querySelector('textarea') as HTMLTextAreaElement;
+    props.locked = true;
+    flushSync();
     expect(ta.readOnly).toBe(false);
     ta.value = 'hi';
     ta.dispatchEvent(new Event('input', { bubbles: true }));
-    props.locked = true;
-    flushSync();
-    expect(ta.readOnly).toBe(true);
-    expect(ta.getAttribute('aria-disabled')).toBe('true');
     key(ta, 'Enter');
+    flushSync();
     expect(onsubmit).not.toHaveBeenCalled();
     expect(target.querySelectorAll('.msg')).toHaveLength(0);
+    expect(ta.value).toBe('hi');
+    props.locked = false;
+    flushSync();
+    expect(ta.value).toBe('hi');
+    key(ta, 'Enter');
+    flushSync();
+    expect(onsubmit).toHaveBeenCalledWith('hi', 'torch042');
   });
 
-  it('onattempt fires once per 1.5 s burst for printable keys and Enter, never adds a message', () => {
+  it('onattempt fires once per 1.5 s burst for Enter only, never for printable keys, never adds a message', () => {
     vi.useFakeTimers();
     const onattempt = vi.fn();
     const { target } = setup({ locked: true, onattempt });
     const ta = target.querySelector('textarea') as HTMLTextAreaElement;
     key(ta, 'a');
     key(ta, 'b');
+    expect(onattempt).not.toHaveBeenCalled();
+    key(ta, 'Enter');
     key(ta, 'Enter');
     expect(onattempt).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(1499);
-    key(ta, 'c');
+    key(ta, 'Enter');
     expect(onattempt).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(1);
     key(ta, 'Enter');
@@ -358,5 +364,133 @@ describe('mic row', () => {
     expect(target.querySelector('.notice.mail')?.textContent).toBe('✉ NEW MAIL — see INBOX');
     (target.querySelector('.notice.mail') as HTMLButtonElement).click();
     expect(onmailseen).toHaveBeenCalled();
+  });
+});
+
+const type = (target: HTMLElement, text: string) => {
+  const ta = target.querySelector('textarea') as HTMLTextAreaElement;
+  ta.value = text;
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
+  flushSync();
+  return ta;
+};
+
+describe('recipient', () => {
+  const chosen = (target: HTMLElement) => target.querySelector('[data-testid=to-line]')?.textContent?.replace(/\s+/g, ' ').trim();
+
+  it('shows To: and labels the box for the selected contact, and onsubmit passes that handle', () => {
+    const onsubmit = vi.fn();
+    const { target } = setup({ onsubmit });
+    expect(chosen(target)).toBe('To: torch042');
+    expect(target.querySelector('textarea')?.getAttribute('aria-label')).toBe('Reply to torch042');
+    expect(target.querySelector('.presence button[aria-current=true]')?.textContent).toContain('torch042');
+    (target.querySelectorAll('.presence button')[1] as HTMLElement).click();
+    flushSync();
+    expect(chosen(target)).toBe('To: spectre');
+    expect(target.querySelector('textarea')?.getAttribute('aria-label')).toBe('Reply to spectre');
+    const ta = type(target, 'yo');
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(onsubmit).toHaveBeenCalledWith('yo', 'spectre');
+  });
+
+  it('a line from another contact does not change the recipient, and marks that thread unread', () => {
+    const { pane, target } = setup();
+    pane.showTyping('spectre');
+    pane.appendToken('spectre', 'hey');
+    pane.endMessage('spectre');
+    pane.addMessage({ handle: 'm0xie', time: '1:00 AM', text: 'x', fromPlayer: false });
+    flushSync();
+    expect(chosen(target)).toBe('To: torch042');
+    const rows = [...target.querySelectorAll('.presence li')];
+    expect(rows.map((r) => !!r.querySelector('.unread'))).toEqual([false, true, true]);
+    expect(target.querySelectorAll('.msg')).toHaveLength(0);
+    (rows[1].querySelector('button') as HTMLElement).click();
+    flushSync();
+    expect(target.querySelector('.msg .text')?.textContent).toBe('hey');
+    expect(target.querySelector('.presence li:nth-child(2) .unread')).toBeNull();
+  });
+});
+
+describe('chat actions and hint', () => {
+  it('an action chip calls onaction once with the action', () => {
+    const onaction = vi.fn();
+    const action = { label: 'Open fax', kind: 'fax' as const, id: 'f1' };
+    const { pane, target } = setup({ onaction });
+    pane.addMessage({ handle: 'torch042', time: '1:00 AM', text: 'look at the fax', fromPlayer: false });
+    pane.offerAction('torch042', action);
+    flushSync();
+    const chip = target.querySelector('.action') as HTMLElement;
+    expect(chip.textContent).toBe('[ Open fax ]');
+    chip.click();
+    expect(onaction).toHaveBeenCalledTimes(1);
+    expect(onaction).toHaveBeenCalledWith(action);
+  });
+
+  it('a message added with an action shows the chip, and none shows without an action', () => {
+    const { pane, target } = setup();
+    pane.addMessage({ handle: 'torch042', time: '1:00 AM', text: 'plain', fromPlayer: false });
+    flushSync();
+    expect(target.querySelector('.action')).toBeNull();
+  });
+
+  it('the hint button shows only with onhint, calls it, and hintLine is a system line', () => {
+    const onhint = vi.fn();
+    const none = setup();
+    expect(none.target.querySelector('.hintbtn')).toBeNull();
+    cleanup?.();
+    const props = reactiveProps({ contacts, onhint, hintLine: '' });
+    const target = document.createElement('div');
+    document.body.append(target);
+    const pane = mount(CommsPane, { target, props });
+    cleanup = () => {
+      unmount(pane);
+      target.remove();
+    };
+    const btn = target.querySelector('.hintbtn') as HTMLElement;
+    expect(btn.textContent).toBe('[ NEED A HINT? ]');
+    expect(target.querySelector('[data-testid=hint-line]')).toBeNull();
+    btn.click();
+    expect(onhint).toHaveBeenCalledTimes(1);
+    props.hintLine = 'ask torch042 about the fax';
+    flushSync();
+    const line = target.querySelector('[data-testid=hint-line]');
+    expect(line?.textContent).toContain('ask torch042 about the fax');
+    expect(target.querySelectorAll('.msg')).toHaveLength(0);
+  });
+});
+
+describe('review fixes', () => {
+  it('a queued player line does not mark a thread unread', () => {
+    const { pane, target } = setup({ activeHandle: 'spectre' });
+    pane.appendToken('spectre', 'a');
+    // spectre is the recipient and is mid-stream: the player's line queues for spectre.
+    pane.addMessage({ handle: 'spectre', time: '1', text: 'mine', fromPlayer: true });
+    (target.querySelectorAll('.presence button')[0] as HTMLElement).click();
+    flushSync();
+    pane.endMessage('spectre');
+    flushSync();
+    expect(target.querySelector('.presence li:nth-child(2) .unread')).toBeNull();
+    (target.querySelectorAll('.presence button')[1] as HTMLElement).click();
+    flushSync();
+    expect([...target.querySelectorAll('.msg.player .text')].map((e) => e.textContent)).toEqual(['mine']);
+  });
+
+  it('offerAction falls back to the thread when the queue holds only player lines', () => {
+    const { pane, target } = setup();
+    pane.addMessage({ handle: 'torch042', time: '1', text: 'hello', fromPlayer: false });
+    pane.appendToken('torch042', 'x');
+    pane.addMessage({ handle: 'torch042', time: '1', text: 'me', fromPlayer: true });
+    pane.offerAction('torch042', { label: 'Open fax', kind: 'fax', id: 'f1' });
+    flushSync();
+    expect(target.querySelector('.action')).not.toBeNull();
+  });
+
+  it('Enter during IME composition is ignored', () => {
+    const onattempt = vi.fn();
+    const onsubmit = vi.fn();
+    const { target } = setup({ locked: true, onattempt, onsubmit });
+    const ta = type(target, 'x');
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true }));
+    expect(onattempt).not.toHaveBeenCalled();
   });
 });

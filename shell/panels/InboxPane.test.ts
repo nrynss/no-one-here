@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import InboxPane from './InboxPane.svelte';
+import { reactiveProps } from './dialer/props.svelte';
 import type { EmailItem, FaxItem } from './inbox/types';
 
 const emails: EmailItem[] = [
@@ -154,5 +155,61 @@ describe('InboxPane layout', () => {
     expect(src).toMatch(/object-fit:\s*contain/);
     expect(src).not.toMatch(/image-rendering:\s*pixelated/);
     expect(src).toMatch(/\.viewer\s*\{[^}]*min-height:\s*40%/);
+  });
+
+  it('a fax request switches to the FAX tab and opens the row in one step', async () => {
+    const props = reactiveProps({ emails, faxes, openRequest: null as null | { n: number; id: string; kind?: 'mail' | 'fax' } });
+    cmp = mount(InboxPane, { target: document.body, props });
+    props.openRequest = { n: 1, id: 'f1', kind: 'fax' };
+    flushSync();
+    expect(tab('FAX')?.getAttribute('aria-selected')).toBe('true');
+    expect(q('[data-testid=fax-viewer] img')).not.toBeNull();
+  });
+
+  it('a request without a kind still opens a mail row as before', () => {
+    const props = reactiveProps({ emails, faxes, openRequest: null as null | { n: number; id: string } });
+    cmp = mount(InboxPane, { target: document.body, props });
+    props.openRequest = { n: 1, id: 'e2' };
+    flushSync();
+    expect(tab('INBOX')?.getAttribute('aria-selected')).toBe('true');
+    expect(q('[data-testid=email-body]')!.textContent).toContain('We regret');
+  });
+
+  it('onopened fires for a request and for a click, with the kind', () => {
+    const onopened = vi.fn();
+    const props = reactiveProps({ emails, faxes, onopened, openRequest: null as null | { n: number; id: string; kind?: 'mail' | 'fax' } });
+    cmp = mount(InboxPane, { target: document.body, props });
+    props.openRequest = { n: 1, id: 'f1', kind: 'fax' };
+    flushSync();
+    expect(onopened).toHaveBeenLastCalledWith('fax', 'f1');
+    click(tab('INBOX'));
+    click(document.body.querySelectorAll('.row')[1]);
+    expect(onopened).toHaveBeenLastCalledWith('mail', 'e2');
+    expect(onopened).toHaveBeenCalledTimes(2);
+  });
+
+  it('a voicemail row shows the transcript first, then the who-to-tell line, then the body', () => {
+    const vm = { ...emails[1], id: 'vm', transcript: 'you called. it is 086', body: 'voicemail from the line' };
+    render({ emails: [vm], whoToTell: 'tell torch042 what you heard' });
+    click(q('.row'));
+    const body = q('[data-testid=email-body]')!;
+    const text = body.textContent!;
+    expect(q('[data-testid=transcript]')!.textContent).toBe('you called. it is 086');
+    expect(q('[data-testid=who-to-tell]')!.textContent).toBe('tell torch042 what you heard');
+    expect(text.indexOf('you called')).toBeLessThan(text.indexOf('tell torch042'));
+    expect(text.indexOf('tell torch042')).toBeLessThan(text.indexOf('voicemail from the line'));
+  });
+
+  it('a mail row without a transcript shows no who-to-tell line', () => {
+    render({ emails, whoToTell: 'tell torch042' });
+    click(q('.row'));
+    expect(q('[data-testid=who-to-tell]')).toBeNull();
+  });
+
+  it('reports the initially open email through onopened', () => {
+    const onopened = vi.fn();
+    render({ emails, initialOpenEmailId: 'e2', onopened });
+    flushSync();
+    expect(onopened).toHaveBeenCalledWith('mail', 'e2');
   });
 });

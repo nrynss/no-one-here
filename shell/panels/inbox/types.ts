@@ -14,6 +14,8 @@ export interface EmailItem {
   body: string;
   unread?: boolean;
   attachments?: Attachment[];
+  /** A voicemail's words, shown at the top of the body. Already passed the filter. */
+  transcript?: string;
 }
 
 export interface FaxItem {

@@ -119,7 +119,8 @@ describe('ArchivePane', () => {
     await render({ startUrl: 'http://archive.thehum.invalid/logs/a.html' });
     expect(frame()!.getAttribute('srcdoc')).not.toContain('hidden clue');
     const toggle = document.body.querySelector<HTMLButtonElement>('.src')!;
-    expect(toggle.textContent).toBe('[SRC]');
+    expect(toggle.textContent).toBe('[VIEW SOURCE]');
+    expect(toggle.title).toContain('VIEW SOURCE');
     toggle.click();
     flushSync();
     expect(toggle.textContent).toBe('[RENDERED]');
@@ -155,6 +156,48 @@ describe('ArchivePane', () => {
     vi.advanceTimersByTime(1);
     flushSync();
     expect(document.body.querySelector('.banner')).toBeNull();
+  });
+
+  it('a request shows the rendered page even when the player left source on', async () => {
+    const onsource = vi.fn();
+    const props = reactiveProps<{ request: { id: number; url: string } | null }>({ request: null });
+    cmp = mount(ArchivePane, { target: document.body, props: Object.assign(props, { fetchPage, onsource }) as never });
+    flushSync();
+    await settle();
+    document.body.querySelector<HTMLButtonElement>('.src')!.click();
+    flushSync();
+    expect(document.body.querySelector('[data-testid=source]')).not.toBeNull();
+    expect(onsource).toHaveBeenLastCalledWith(true);
+    props.request = { id: 1, url: 'http://archive.thehum.invalid/logs/b.html' };
+    flushSync();
+    await settle();
+    expect(document.body.querySelector('[data-testid=source]')).toBeNull();
+    expect(frame()).not.toBeNull();
+    expect(onsource).toHaveBeenLastCalledWith(false);
+  });
+
+  it('a bad request does not reset the source view', async () => {
+    const props = reactiveProps<{ request: { id: number; url: string } | null }>({ request: null });
+    cmp = mount(ArchivePane, { target: document.body, props: Object.assign(props, { fetchPage }) as never });
+    flushSync();
+    await settle();
+    document.body.querySelector<HTMLButtonElement>('.src')!.click();
+    flushSync();
+    props.request = { id: 1, url: 'https://example.com/' };
+    flushSync();
+    expect(document.body.querySelector('[data-testid=source]')).not.toBeNull();
+  });
+
+  it('onopened fires for a request, not for the start page', async () => {
+    const onopened = vi.fn();
+    const props = reactiveProps<{ request: { id: number; url: string } | null }>({ request: null });
+    cmp = mount(ArchivePane, { target: document.body, props: Object.assign(props, { fetchPage, onopened }) as never });
+    flushSync();
+    await settle();
+    expect(onopened).not.toHaveBeenCalled();
+    props.request = { id: 1, url: 'http://archive.thehum.invalid/logs/b.html' };
+    flushSync();
+    expect(onopened).toHaveBeenCalledWith('archive', 'http://archive.thehum.invalid/logs/b.html');
   });
 
   it('ignores requests for URLs outside the fiction', async () => {

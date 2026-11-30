@@ -3,7 +3,8 @@
 declare module '*/CommsPane.svelte' {
   import type { Component } from 'svelte';
   type Contact = { handle: string; online: boolean; lastSeen?: string };
-  type Message = { handle: string; time: string; text: string; fromPlayer: boolean };
+  type ChatAction = { label: string; kind: 'fax' | 'mail' | 'archive'; id: string };
+  type Message = { handle: string; time: string; text: string; fromPlayer: boolean; action?: ChatAction };
   type Props = {
     contacts: Contact[];
     initialMessages?: Record<string, Message[]>;
@@ -18,6 +19,9 @@ declare module '*/CommsPane.svelte' {
     onattempt?: () => void;
     onsubmit?: (text: string, handle: string) => void;
     onselect?: (handle: string) => void;
+    onaction?: (action: ChatAction) => void;
+    onhint?: () => void;
+    hintLine?: string;
   };
   type Exports = {
     appendToken(handle: string, token: string): void;
@@ -27,6 +31,7 @@ declare module '*/CommsPane.svelte' {
     hideTyping(handle: string): void;
     notify(text: string): void;
     clearNotice(text: string): void;
+    offerAction(handle: string, action: ChatAction): void;
   };
   const C: Component<Props, Exports>;
   export default C;

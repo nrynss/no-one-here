@@ -61,7 +61,7 @@ test('seed 0: the correct solution path reaches the Escape ending as a guest', a
   await say(page, 'where is the case file kept?');
   await expect(page.getByText('NEW FILE RECEIVED')).toBeVisible();
   await expect(page.getByTestId('url-bar')).toHaveText(/wakefield\/case-files-f3\.html/);
-  await page.getByRole('button', { name: '[SRC]' }).click();
+  await page.getByRole('button', { name: 'View source' }).click();
   await expect(page.getByTestId('source')).toContainText('group 086');
   await expect(slots).toHaveCount(6); // delivered, not found
   await say(page, 'the page says zero eight six');
