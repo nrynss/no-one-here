@@ -245,9 +245,7 @@ describe('F9: the NEW MAIL line stays until the player opens the INBOX', () => {
     await send('hi torch042, i am here'); // F1 lands: a fax (a chip and the strip say so, no notice line), and no mail yet
     expect(text('.notice.mail')).toBeUndefined();
     expect(text('.notice:not(.mail)')).toBeUndefined();
-    await send('the fax says three one four'); // F1 found: F2 (the voicemail) lands; its transcript opens as the lead, no NEW MAIL line
-    expect(text('.notice.mail')).toBeUndefined();
-    await send('she says nine seven one'); // F2 found: the site-pointer mail arrives
+    await send('the fax says three one four'); // F1 found: F2 (the voicemail) lands as mail
     expect(text('.notice.mail')).toBe('✉ NEW MAIL — see INBOX');
     (document.getElementById('inbox-tab-inbox') as HTMLButtonElement).click();
     await settle();

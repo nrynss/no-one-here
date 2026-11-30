@@ -59,6 +59,7 @@ test('seed 0: the correct solution path reaches the Escape ending as a guest', a
   await expect.poll(() => artefacts.get('/artefacts/wakefield/emails/torch042-site-pointer.txt')).toBe('ok');
   // F3: the archive page. The group is in a comment, so the player views the source.
   await say(page, 'where is the case file kept?');
+  await page.getByRole('button', { name: /Open archive/ }).click(); // delivered is not opened: the chip under the line takes the player there
   await expect(page.getByText('NEW FILE RECEIVED')).toBeVisible();
   await expect(page.getByTestId('url-bar')).toHaveText(/wakefield\/case-files-f3\.html/);
   await page.getByRole('button', { name: 'View source' }).click();

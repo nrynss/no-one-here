@@ -93,6 +93,7 @@
   let activeSpeaker = $state('');
   // One cue: "go and open this". It clears when the item is opened from any pane (a chip, a tab, a link), or when its lead is found.
   let cue = $state<Cue | null>(null);
+  let mailNew = $state(false); // CommsPane's NEW MAIL line: stays until the player looks at the INBOX (apart from the strip cue)
   let hintLine = $state(''); // the text of the last [ NEED A HINT? ]; cleared when its lead is found
   let dialing = $state(false); // DIAL answered: the voice's lines are coming
   let yourTurn = $state(false);
@@ -189,6 +190,7 @@
       if (!lead) selfOpened.add(`mail:${id}`);
       inboxRequest = { n: (inboxRequest?.n ?? 0) + 1, id, kind: 'mail' };
     }
+    mailNew = true;
     if (!lead && !cue?.lead) cue = { lead: '', kind: 'mail', itemId: id, text: 'new mail — open INBOX' };
   }
 
@@ -406,6 +408,7 @@
 
   /** The player looked at the INBOX: a plain "new mail" cue is done. A lead's cue waits for its own item to open. */
   function seeInbox(): void {
+    mailNew = false;
     if (cue && !cue.lead) cue = null;
   }
 
@@ -586,7 +589,7 @@
               inputVisible={readingGone}
               {micState}
               onmic={engines ? enableMic : undefined}
-              mailWaiting={!!cue && !cue.lead}
+              mailWaiting={mailNew}
               onmailseen={seeInbox}
               onaction={openAction}
               {onhint}

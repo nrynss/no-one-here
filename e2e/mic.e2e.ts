@@ -55,15 +55,16 @@ test('F4: a line heard while a contact talks gets a notice and an authored answe
   expect(await page.locator('.msg.player').count()).toBe(you);
 });
 
-test('F6: after Beat 1 line the strip says to reply; a quiet box says "your turn"', async ({ page }) => {
+test('F6: after Beat 1 line the strip says to reply; a delivered fax shows its cue, then what to do with it', async ({ page }) => {
   await toBeat1Line(page);
-  await expect(hint(page)).toHaveText('reply to torch042: type your name, or press [ MIC ]', { timeout: 20_000 });
+  await expect(hint(page)).toHaveText('reply to torch042: say hi, or ask who it is. [ MIC ] to speak.', { timeout: 20_000 });
   await say(page, 'hi torch042, i am here');
   await expect(page.getByText('tell me what it says, love.')).toBeVisible();
   await expect(box(page)).toBeEditable();
-  await expect(hint(page)).toHaveText('new mail — open INBOX'); // the cold-open mail is waiting
-  await page.getByRole('tab', { name: /INBOX/ }).click();
-  await expect(hint(page)).toHaveText('your turn. type.', { timeout: 40_000 });
+  await expect(hint(page)).toHaveText(/a fax came through/); // F1 landed: its cue outranks the cold-open mail
+  await page.getByRole('tab', { name: /FAX/ }).click();
+  await page.locator('[role="tabpanel"] button').first().click(); // the fax itself, opened from the INBOX pane, ends the cue
+  await expect(hint(page)).toHaveText('read the fax. tell torch042 the group on it.');
 });
 
 test('F9: NEW MAIL stays on screen until the INBOX is opened', async ({ page }) => {
