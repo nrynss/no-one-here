@@ -56,7 +56,9 @@ mkdirSync(dir, { recursive: true });
 const manifest: PackManifest = add
   ? (JSON.parse(readFileSync('public/audio-pack.json', 'utf8')) as PackManifest)
   : { format: 'ulaw8', sampleRate: PACK_SAMPLE_RATE, models: [] };
-const have = new Set(manifest.models.map((m) => m.id));
+// A line counts as present only when its manifest entry and its file both exist; a missing file is rendered again.
+const have = new Set(manifest.models.filter((m) => existsSync(resolve(weights, m.path))).map((m) => m.id));
+manifest.models = manifest.models.filter((m) => have.has(m.id) || !add);
 let id = 0;
 for (const l of fixedLines(longNight)) {
   if (have.has(await lineKey(l.voiceId, l.text))) continue;
