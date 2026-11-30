@@ -386,12 +386,13 @@
   }
   .input-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--s1);
     padding: var(--s1);
   }
   textarea {
-    flex: 1;
+    flex: 1 1 12rem;
     box-sizing: border-box;
     min-height: calc(var(--row-h) * 1.25);
     max-height: 5rem;

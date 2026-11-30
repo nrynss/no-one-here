@@ -158,7 +158,7 @@ describe('ArchivePane', () => {
     expect(document.body.querySelector('.banner')).toBeNull();
   });
 
-  it('a request shows the rendered page even when the player left source on; own link clicks keep the mode', async () => {
+  it('a request shows the rendered page even when the player left source on', async () => {
     const onsource = vi.fn();
     const props = reactiveProps<{ request: { id: number; url: string } | null }>({ request: null });
     cmp = mount(ArchivePane, { target: document.body, props: Object.assign(props, { fetchPage, onsource }) as never });
