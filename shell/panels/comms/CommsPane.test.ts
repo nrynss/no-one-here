@@ -461,15 +461,18 @@ describe('chat actions and hint', () => {
 
 describe('review fixes', () => {
   it('a queued player line does not mark a thread unread', () => {
-    const { pane, target } = setup();
+    const { pane, target } = setup({ activeHandle: 'spectre' });
     pane.appendToken('spectre', 'a');
+    // spectre is the recipient and is mid-stream: the player's line queues for spectre.
     pane.addMessage({ handle: 'spectre', time: '1', text: 'mine', fromPlayer: true });
-    (target.querySelectorAll('.presence button')[1] as HTMLElement).click();
-    flushSync();
     (target.querySelectorAll('.presence button')[0] as HTMLElement).click();
+    flushSync();
     pane.endMessage('spectre');
     flushSync();
     expect(target.querySelector('.presence li:nth-child(2) .unread')).toBeNull();
+    (target.querySelectorAll('.presence button')[1] as HTMLElement).click();
+    flushSync();
+    expect([...target.querySelectorAll('.msg.player .text')].map((e) => e.textContent)).toEqual(['mine']);
   });
 
   it('offerAction falls back to the thread when the queue holds only player lines', () => {

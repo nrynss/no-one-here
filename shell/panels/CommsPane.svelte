@@ -412,9 +412,12 @@
   textarea::placeholder {
     color: var(--text-dim);
   }
+  /* On --bg so the dim-free text and the accent handle both keep 4.5:1. */
   .to-line {
-    padding: var(--s1) var(--s2) 0;
-    color: var(--text-dim);
+    margin: var(--s1) var(--s1) 0;
+    padding: 0 var(--s2);
+    background: var(--bg);
+    color: var(--text);
     font-size: 0.875rem;
   }
   .to-handle {
@@ -454,7 +457,7 @@
     overflow-wrap: anywhere;
   }
   .sys {
-    color: var(--text-dim);
+    color: var(--text);
   }
   .notice {
     margin: 0 var(--s1);
