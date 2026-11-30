@@ -1,7 +1,7 @@
 // The turn lock, the interruption ladder, HELP and the seed default, through the real App.
 // The harness TTS has a controllable end (window.__tts), so "the contact is speaking" can be held open.
 import { expect, test, type Page } from '@playwright/test';
-import { say, startGame } from './helpers.js';
+import { begin, box, say, theirs } from './helpers.js';
 import { readFileSync } from 'node:fs';
 import { generate } from '../core/case/generator.js';
 import { serialise } from '../core/save/index.js';
@@ -11,33 +11,7 @@ import { newSave } from '../shell/app/session.js';
 const table = JSON.parse(readFileSync('core/case/seeds/wakefield/interrupts.json', 'utf8')) as Record<string, { lines: string[] }>;
 const pick = (role: string, n: number): string | undefined => table[role]?.lines[n - 1];
 
-const box = (page: Page) => page.locator('textarea');
 const youCount = (page: Page) => page.locator('.msg.player').count();
-const theirs = (page: Page) => page.locator('.msg:not(.player) .text');
-
-interface BeginOpts {
-  /** The player's first line. It is a real turn: any line starts the exchange and delivers F1. */
-  first?: string;
-  /** Runs after "who is this?" and before the first line (to set a harness control). */
-  before?: (page: Page) => Promise<void>;
-  /** Wait for the F1 pointer and ask lines (default). False leaves the first turn running. */
-  settle?: boolean;
-}
-
-/** Installer, Beat 1 and the player's first line: the state a player is in when they first can type. F1 (the fax) is delivered. */
-async function begin(page: Page, url = '/e2e/harness.html', o: BeginOpts = {}): Promise<void> {
-  await page.goto(url);
-  await startGame(page);
-  await expect(page.getByText('Press any key to continue')).toBeVisible({ timeout: 30_000 });
-  await page.keyboard.press('Space');
-  await expect(page.getByText('who is this?')).toBeVisible({ timeout: 15_000 });
-  await o.before?.(page);
-  await say(page, o.first ?? 'hi torch042, i am here');
-  if (o.settle === false) return;
-  await expect(page.getByText('the fax is in your inbox.')).toBeVisible();
-  await expect(page.getByText('tell me what it says, love.')).toBeVisible(); // the last scripted line of the F1 turn
-  await expect(box(page)).toHaveAttribute('aria-busy', 'false');
-}
 
 /** The ack and F2 lines have been shown (their text is complete); the audio is still "playing". The box is open, the mic is shut. */
 async function voicePlaying(page: Page): Promise<void> {

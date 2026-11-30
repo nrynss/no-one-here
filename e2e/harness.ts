@@ -18,11 +18,13 @@ const SCRIPT: string[][] = [
 // Test controls on window.__tts and window.__stt (the lock tests drive them).
 //  __tts.hold = true  -> every speak() waits for __tts.end() after its text is drained (the audio "plays").
 //  __tts.gate = true  -> the first sound of every speak() waits for __tts.start() (the bridge shows no text until then).
+//  __tts.fail = true  -> every speak() rejects once its text is drained (a voice that errors).
+//  __tts.stall = true -> every speak() drains its text and then never sounds and never returns (a voice that hangs).
 //  __tts.pending      -> how many speak() calls are waiting.
 //  __stt.paused / pauseCalls / resumeCalls / emit(text): emit() is a heard line; it is dropped while paused, like the real client.
 type Hold = (() => void) & { touch(): void };
 interface BridgeControl { hold(handle: string): Hold }
-interface TtsControl { hold: boolean; gate: boolean; pending: number; end(): void; start(): void }
+interface TtsControl { hold: boolean; gate: boolean; fail: boolean; stall: boolean; pending: number; end(): void; start(): void }
 interface SttControl { paused: boolean; pauseCalls: number; resumeCalls: number; emit(text: string): void }
 declare global {
   interface Window { __tts: TtsControl; __stt: SttControl; __bridge: BridgeControl }
@@ -32,6 +34,8 @@ const starting: Array<() => void> = [];
 const ttsControl: TtsControl = {
   hold: false,
   gate: false,
+  fail: false,
+  stall: false,
   start() {
     ttsControl.gate = false;
     for (const r of starting.splice(0)) r();
@@ -56,6 +60,8 @@ const engineFactory: EngineFactory = (_denylist, onTranscript) => {
       ready: async () => {},
       speak: async (_v, s, onStart) => {
         for await (const _ of s);
+        if (ttsControl.fail) throw new Error('voice failed');
+        if (ttsControl.stall) await new Promise<void>(() => {});
         if (ttsControl.gate) await new Promise<void>((r) => starting.push(r)); // the first sound has not started
         onStart?.();
         if (!ttsControl.hold) return;
