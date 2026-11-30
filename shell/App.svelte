@@ -16,6 +16,7 @@
   import ReadingBackground from './reading/ReadingBackground.svelte';
   import StatusBar from './StatusBar.svelte';
   import { Bridge, type UiPort } from './app/bridge.js';
+  import type { ChatAction } from './app/guided-types.js';
   import { TurnLock } from './app/turn-lock.js';
   import { cardFor } from './app/cards.js';
   import { ESCAPE, LONG_NIGHT } from './app/endings.js';
@@ -24,7 +25,7 @@
   import { DENYLIST } from './app/denylist.js';
   import type { Engines, EngineFactory } from './app/engines.js';
   import { chooseStart, closeCase, persist, startSeed } from './app/session.js';
-  import { allDigits, archiveUrlFor, COLD_OPEN_EMAIL, dialDigits, emailFor, faxFor, readback, REVEAL_LINES } from './app/script.js';
+  import { allDigits, archiveUrlFor, COLD_OPEN_EMAIL, emailFor, faxFor, mediumOf, readback, REVEAL_LINES } from './app/script.js';
   import { readSignals, type Signals } from './app/signals.js';
   import { playVoicemail, VOICEMAIL_EMAIL, voicemailFor } from './app/voicemail.js';
   import { canStartMic, MIC_BLOCKED_TEXT, MIC_FAILED_TEXT, TALKING_NOTICE, type Contact as PaneContact, type Message, type MicState } from './panels/comms/types.js';
@@ -83,10 +84,12 @@
   let emails = $state<EmailItem[]>([]);
   let faxes = $state<FaxItem[]>([]);
   let archiveReq = $state<{ id: number; url: string; announce?: boolean } | null>(null);
-  let digits = $state<(string | null)[]>(dialDigits(graph, core.state.unlockedFragments));
+  // The dialer shows FOUND groups only: delivery alone never fills a slot (core.dialDigits reads the found ids).
+  let digits = $state<(string | null)[]>(core.dialDigits());
   let cameraOpen = $state(false);
   let helpOpen = $state(false);
-  let locked = $state(false); // the turn lock: a contact is typing or speaking
+  let locked = $state(false); // the turn lock: a contact is typing, or a line is not shown yet
+  let voicing = $state(false); // a voice plays on after its text is complete: the box is open, the mic is shut
   let activeSpeaker = $state('');
   let mailWaiting = $state(false); // a NEW MAIL line stays until the player looks at the INBOX
   let faxWaiting = $state(false);
@@ -94,7 +97,7 @@
   let playerTick = $state(0); // bumps on every line the player sends or speaks
   let mailRequest = $state<{ n: number; id: string } | null>(null);
   const groupsFilled = $derived([0, 1, 2].filter((g) => digits.slice(g * 3, g * 3 + 3).every((d) => d !== null)).length);
-  const micState = $derived<MicState>(micBase !== 'on' ? micBase : locked ? 'paused' : readingGone ? 'listening' : 'idle');
+  const micState = $derived<MicState>(micBase !== 'on' ? micBase : locked || voicing ? 'paused' : readingGone ? 'listening' : 'idle');
   let showClose = $state(start.state.endingReached === 'unfinished'); // the reveal already happened
   let ending = $state<'none' | 'dimming' | 'held' | 'silence'>('none');
   let comms = $state<unknown>();
@@ -139,45 +142,70 @@
     if (!contacts.some((c) => c.handle === handle)) contacts.push({ handle, online: true });
   }
 
+  // The voicemail is the open message until the player has reported it: a later mail must not replace it.
+  let voicemailPinned = false;
+
   function place(f: Fragment, ask = true): void {
-    if (f.medium === 'email') {
-      const m = emailFor(f);
-      emails.push(m);
-      if (ask) newMail(m.id);
-    } else if (f.medium === 'fax') {
+    const m = mediumOf(graph, f);
+    if (m === 'fax') {
       faxes.push(faxFor(f, graph.seed));
       if (ask) {
         faxWaiting = true;
         pane().notify('✉ NEW FAX — open the FAX tab');
       }
-    }
-    else if (f.medium === 'archive') archiveReq = { id: (archiveReq?.id ?? 0) + 1, url: archiveUrlFor(f, graph.seed), announce: true };
-    if (f.id === 'F1')
-      void sitePointerMail(graph.seed).then((m) => {
-        if (!m) return;
-        emails.push(m);
-        if (ask) newMail(m.id); // a save restore stays silent
-      });
-    // F2 is a voicemail. The transcript is always in the inbox; the sound plays only when it first arrives.
-    const vm = voicemailFor(graph.seed, f);
-    if (vm) {
+    } else if (m === 'archive') archiveReq = { id: (archiveReq?.id ?? 0) + 1, url: archiveUrlFor(f, graph.seed), announce: true };
+    else if (m === 'mail') {
+      // email, and a chat or dialer fragment on a random seed (no sound or log of its own): a mail in the INBOX
+      const mail = emailFor(f);
+      emails.push(mail);
+      if (ask) newMail(mail.id);
+    } else {
+      // F2 is a voicemail. The transcript is always in the inbox and opens at once; the sound plays only when it first arrives.
+      // Nothing holds the box: the voice keeps only the mic shut, and a failed sound changes nothing.
       emails.push(VOICEMAIL_EMAIL);
       if (ask) {
-        // The box stays shut while the recording plays. Releasing twice is safe (end of play, or no play at all).
-        const release = bridge.hold(graph.contacts[0]!.handle);
-        void playVoicemail(vm, { ctx: unlockAudio(), onEnd: release }).then((played) => played || release());
+        voicemailPinned = true;
+        const vm = voicemailFor(graph.seed, f)!;
+        engines?.stt.pause?.();
+        const done = (): void => {
+          if (!lock.busy && !lock.voicing) engines?.stt.resume?.();
+        };
+        void playVoicemail(vm, { ctx: unlockAudio(), onEnd: done }).then((played) => played || done());
         newMail(VOICEMAIL_EMAIL.id);
       }
     }
-    digits = dialDigits(graph, core.state.unlockedFragments);
-    // Beat 7: the camera is asked for when the code is whole, before the dial.
-    if (ask && allDigits(digits) && !cameraOpen) cameraOpen = true;
+    // The dialer is NOT filled here. A group fills when the player reports it (acknowledge).
   }
 
-  /** A message just arrived: open it in the INBOX and say so in the comms pane. */
-  function newMail(id: string): void {
-    mailRequest = { n: (mailRequest?.n ?? 0) + 1, id };
+  /** A message just arrived: open it in the INBOX and say so in the comms pane. `steal` false leaves the open message alone. */
+  function newMail(id: string, steal = true): void {
+    if (steal && !(voicemailPinned && id !== VOICEMAIL_EMAIL.id)) mailRequest = { n: (mailRequest?.n ?? 0) + 1, id };
     mailWaiting = true; // CommsPane shows the line until the player looks at the INBOX
+  }
+
+  /** torch042 points at the site once the voicemail (F2) is reported, not when the fax lands. `ask` false (a restore) stays silent. */
+  function sitePointer(ask: boolean): void {
+    void sitePointerMail(graph.seed).then((m) => {
+      if (!m || emails.some((e) => e.id === m.id)) return;
+      emails.push(m);
+      if (ask) newMail(m.id);
+    });
+  }
+
+  /** A finding was accepted (reported, or the floor): its group fills now, once. */
+  function acknowledge(leadId: string): void {
+    digits = core.dialDigits();
+    if (leadId === 'F2') {
+      voicemailPinned = false;
+      sitePointer(true);
+    }
+    if (allDigits(digits) && !cameraOpen) cameraOpen = true; // Beat 7: the third finding opens the camera, before the dial
+  }
+
+  /** The contact's "Open ..." chip. Panes have no new props yet (slice S5), so this uses the paths that exist. */
+  function offerOpen(_handle: string, a: ChatAction): void {
+    if (a.kind === 'mail') newMail(a.id);
+    else if (a.kind === 'archive') archiveReq = { id: (archiveReq?.id ?? 0) + 1, url: a.id, announce: true };
   }
 
   const ui: UiPort = {
@@ -193,7 +221,12 @@
         c.lastSeen = lastSeen;
       }
     },
-    deliver: place,
+    deliver: (f) => place(f), // opts.cue is for the strip (slice S5); the notices in place() are the cue until then
+    acknowledge: (leadId) => acknowledge(leadId),
+    dialReady: () => {
+      if (!cameraOpen) cameraOpen = true;
+    },
+    offerOpen,
     deliverColdOpen: () => emails.push(COLD_OPEN_EMAIL),
   };
 
@@ -211,15 +244,23 @@
   let tts: { speak(v: string, t: AsyncIterable<string>): Promise<void>; speakLine?(v: string, t: string): Promise<void> } = silent;
 
   const lock = new TurnLock();
-  let wasBusy = false;
+  let micShut = false;
+  // The microphone is shut while a contact types or its voice plays, and opened again on every idle.
+  const syncMic = (): void => {
+    const shut = lock.busy || lock.voicing;
+    if (shut === micShut) return;
+    micShut = shut;
+    if (shut) engines?.stt.pause?.();
+    else engines?.stt.resume?.();
+  };
   lock.onChange((busy, handle) => {
     locked = busy;
     activeSpeaker = busy ? (handle ?? '') : ''; // follows the newest hold, so it is the real talker
-    if (busy === wasBusy) return; // only the talker changed: leave the microphone alone
-    wasBusy = busy;
-    // The microphone is shut while a contact talks, and opened again on every idle.
-    if (busy) engines?.stt.pause?.();
-    else engines?.stt.resume?.();
+    syncMic();
+  });
+  lock.onVoice((v) => {
+    voicing = v;
+    syncMic();
   });
 
   const bridge = new Bridge({
@@ -260,7 +301,7 @@
   }
 
   function onTranscript(text: string): void {
-    if (lock.busy) {
+    if (lock.busy || lock.voicing) {
       // A line heard while a contact talks is dropped, like a typed one. It counts as an attempt, and the player is told.
       bridge.onAttempt(activeSpeaker);
       pane().notify(TALKING_NOTICE);
@@ -269,7 +310,7 @@
     playerTick++;
     ui.addMessage({ handle: 'YOU', time: timeLabel(new Date()), text, fromPlayer: true });
     select(activeHandle);
-    void bridge.onPlayerInput(text);
+    void bridge.onPlayerInput(text, activeHandle);
   }
 
   async function enableMic(): Promise<void> {
@@ -279,7 +320,7 @@
       await engines.stt.enable();
       micBase = 'on';
       pane().clearNotice(MIC_FAILED_TEXT);
-      if (lock.busy) engines.stt.pause?.(); // opened mid-line: it stays shut until the line ends
+      if (lock.busy || lock.voicing) engines.stt.pause?.(); // opened mid-line: it stays shut until the line ends
     } catch (e) {
       const denied = (e as { name?: string } | null)?.name === 'NotAllowedError';
       micBase = denied ? 'denied' : 'error'; // an error can be retried; a block needs the browser setting
@@ -328,7 +369,6 @@
           emails.push(m);
           newMail(m.id);
         });
-        await bridge.startBeat2();
       }
       if (locationDenied) bridge.bluff('location', watcher);
     })();
@@ -337,27 +377,8 @@
   async function onanswer(): Promise<void> {
     // The voice reads the code back as words, group by group; see script.ts for why.
     ensureContact(voice.handle);
-    // One hold across the whole reveal, so the box stays shut in the gaps between lines.
-    const holdReveal = bridge.hold(voice.handle);
-    bridge.setScareBeat(true);
-    try {
-      bridge.say(voice, readback(graph.relayCode));
-      for (const line of REVEAL_LINES) {
-        await sleep(3000);
-        bridge.say(voice, line);
-      }
-    } finally {
-      holdReveal();
-      // The scare flag stays up until the last line has been voiced (the lock goes idle).
-      if (!lock.busy) bridge.setScareBeat(false);
-      else {
-        const off = lock.onChange((busy) => {
-          if (busy) return;
-          off();
-          bridge.setScareBeat(false);
-        });
-      }
-    }
+    // One hold across the whole reveal, kept inside bridge.reveal; each line shows with its voice, or after ~1.5 s without one.
+    await bridge.reveal(voice, [readback(graph.relayCode), ...REVEAL_LINES]);
     // The last community thread surfaces (Beat 9), in the archive pane, from its authored file.
     const thread = revealThreadFor(graph.seed);
     if (thread) archiveReq = { id: (archiveReq?.id ?? 0) + 1, url: thread, announce: true };
@@ -426,6 +447,15 @@
     for (const id of core.state.unlockedFragments) {
       const f = graph.fragments.find((x) => x.id === id);
       if (f) place(f, false);
+    }
+    // The mail for a found F2 is not tied to a delivery: put it back (silently) with the rest.
+    if (core.found('F2')) sitePointer(false);
+    // The open lead's cue comes back with it; the hint rung is rebuilt by the core from shownFacts.
+    const lead = core.currentLead();
+    if (lead) {
+      const m = mediumOf(graph, lead);
+      if (m === 'fax') faxWaiting = true;
+      else if (m === 'mail' || m === 'voicemail') mailWaiting = true;
     }
     if (longNight) {
       bridge.say(voice, LONG_NIGHT);
@@ -505,7 +535,7 @@
               {locked}
               {activeSpeaker}
               onattempt={() => bridge.onAttempt(activeSpeaker)}
-              onsubmit={(text) => (playerTick++, void bridge.onPlayerInput(text))}
+              onsubmit={(text: string, to?: string) => (playerTick++, void bridge.onPlayerInput(text, to ?? activeHandle))}
             />
           {:else if s.id === 'inbox'}
             <InboxPane {emails} {faxes} openRequest={mailRequest} onseen={seeInbox} onviewattachment={(url) => (archiveReq = { id: (archiveReq?.id ?? 0) + 1, url })} />

@@ -21,16 +21,16 @@ const GENERIC: Record<Fragment['medium'], Texts> = {
     hints: ['the message is in the INBOX, on the MAIL tab. open it.', 'read the message through. tell your contact the group in it.'],
   },
   chat: {
-    cue: 'a voicemail came through. tell them to listen and say what group it gives.',
-    hints: ['the voicemail is in the INBOX. open the message and listen.', 'the message has a transcript if you cannot hear it. tell your contact the group.'],
+    cue: 'a message came through. tell them to open it and say what group it gives.',
+    hints: ['the message is in the INBOX. open it.', 'read the message through. tell your contact the group in it.'],
   },
   archive: {
     cue: 'a page is up in the archive. tell them to open it and say what group it gives.',
     hints: ['a page is waiting in the ARCHIVE. open it.', 'read the page through. tell your contact the group you find.'],
   },
   dialer: {
-    cue: 'the dialer log has an entry. tell them to read it and say what group it shows.',
-    hints: ['the DIALER log has an entry. read it.', 'tell your contact the group in the log.'],
+    cue: 'a call log came through. tell them to open it and say what group it shows.',
+    hints: ['the call log is in the INBOX. open it.', 'tell your contact the group in the log.'],
   },
 };
 

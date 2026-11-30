@@ -7,16 +7,18 @@
 //  - Nothing here sends player data anywhere. There is no fetch in this file.
 import type { CaseGraph, Contact, Fragment } from '../../core/case/types.js';
 import { ECHO_ID, type GameCore, type Permission, type ScheduledContact } from '../../core/contracts/index.js';
-import { createStreamFilter } from '../../core/filter/index.js';
+import { createStreamFilter, hasForeignGroup } from '../../core/filter/index.js';
+import { ackLine, partialLine } from '../../core/guided/lines.js';
 import type { CastEngine, Turn } from '../../cast/harness.js';
 import type { Message } from '../panels/comms/types.js';
-import type { Release, TurnLock } from './turn-lock.js';
-import { closeLine, dialerHint, mediumLine, nudge, type Gate, type Medium, type Role as NudgeRole } from './nudges.js';
+import { VOICE_MAX_MS, type Release, type TurnLock } from './turn-lock.js';
+import { askLine, closeLine, dialerHint, identityLine, isIdentityQuestion, mediumLine, nudge, partialIn, type Gate, type Role as NudgeRole } from './nudges.js';
 import { pick, type Role as InterruptRole } from './interrupts.js';
-import { voicemailFor } from './voicemail.js';
+import { cueOf, mediumOf, openActionOf } from './script.js';
+import type { DeliverOptions, GuidedUiPort } from './guided-types.js';
 
 /** What the bridge needs from the screen. App.svelte implements it over the panes. */
-export interface UiPort {
+export interface UiPort extends GuidedUiPort {
   showTyping(handle: string): void;
   hideTyping(handle: string): void;
   appendToken(handle: string, token: string): void;
@@ -24,8 +26,8 @@ export interface UiPort {
   addMessage(m: Message): void;
   /** Flips a contact's dot in one frame. */
   setPresence(handle: string, online: boolean, lastSeen?: string): void;
-  /** Puts an unlocked fragment in its panel (inbox, fax, archive, dialer). */
-  deliver(f: Fragment): void;
+  /** Puts a delivered fragment in its panel (inbox, fax, archive). It does NOT fill the dialer: that waits for `acknowledge`. */
+  deliver(f: Fragment, opts?: DeliverOptions): void;
   /** The cold-open email of Beat 1. */
   deliverColdOpen(): void;
 }
@@ -54,29 +56,29 @@ export interface BridgeDeps {
   now?(): Date;
   /** The turn lock. Optional: without it the bridge behaves as before. */
   lock?: TurnLock;
+  /** How long a reveal line waits for its voice to start before the text shows anyway (default 1.5 s). */
+  revealMs?: number;
 }
 
 export const FALLBACK_LINE = "hold on. the line's breaking up.";
 export const MAX_TOKENS = 60;
-/** The most the bridge waits for a voice to finish before it moves on (the lock's own cap is 75 s). */
+/** The most the bridge waits for a voice to finish before it moves on. */
 const SPEAK_CAP_MS = 75_000;
 /** The most a line's text waits for its voice to start. After this it shows anyway, so no text stays hidden. */
 const REVEAL_CAP_MS = 12_000;
+/** The same wait for an acknowledgement: the dialer waits on it, so a stalled voice must not hold it for long. */
+const ACK_CAP_MS = 3_000;
+/** The same wait for the reveal lines (App.svelte onanswer): nobody should stare at a blank thread. */
+const REVEAL_FAST_MS = 1_500;
 const NO_RELEASE: Release = Object.assign(() => {}, { touch() {} });
 const HISTORY = 12;
 /** How long "typing…" shows on a rung-1 nudge before it stops with no message. */
 const ABSENCE_MS = 1800;
 const ROLES = ['ally', 'watcher', 'gone', 'voice'];
 
-/** Where a fragment landed, as the word the ally says. Chat fragments are said in chat (the F2 voicemail is the one exception). */
-function mediumOf(graph: CaseGraph, f: Fragment): Medium | null {
-  if (f.medium === 'email') return 'mail';
-  if (f.medium === 'fax' || f.medium === 'archive') return f.medium;
-  return voicemailFor(graph.seed, f) ? 'voicemail' : null;
-}
-
 // Beat 1 script (shell-ux, bible Part 3 beat 1). Pre-authored: no inference.
 export const BEAT1_WHO = 'who is this?';
+/** No longer said: the player's first line is a real turn now. Kept because the audio pack still holds it (shell/app/audio-lines.ts). */
 export const BEAT1_WAITING = "we've been waiting.";
 /** The voice's first reply is authored: the 350M model cannot hold its card on a first turn (PR #47). */
 export const VOICE_FIRST = 'you called.';
@@ -130,29 +132,40 @@ export class Bridge {
 
   constructor(private readonly d: BridgeDeps) {
     this.sleep = d.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
-    d.lock?.onChange((busy) => {
-      if (!busy) this.interruptedThisWindow = false;
-    });
+    // A new busy window starts when the box is shut and no voice plays; one interruption per window.
+    const reopen = (): void => {
+      if (!d.lock?.busy && !d.lock?.voicing) this.interruptedThisWindow = false;
+    };
+    d.lock?.onChange(reopen);
+    d.lock?.onVoice(reopen);
   }
 
   private get ally(): Contact {
     return this.d.graph.contacts[0]!;
   }
 
-  /** Player typed (or spoke) a line. Lines are handled one at a time, in order. */
-  onPlayerInput(text: string): Promise<void> {
+  /**
+   * Player typed (or spoke) a line. Lines are handled one at a time, in order. `to` is the contact the pane shows
+   * as the recipient; without it (or when that contact is gone or offline) the active contact answers.
+   */
+  onPlayerInput(text: string, to?: string): Promise<void> {
     const t = text.trim();
     if (!t) return Promise.resolve();
-    if (this.inBeat1 && !this.waiter) return Promise.resolve(); // Beat 1 is scripted: nothing reaches the core or the model
+    if (this.inBeat1 && !this.waiter) return Promise.resolve(); // Beat 1 is scripted until its question has been asked
     if (this.waiter) {
-      // Beat 1: the handle. It is not a fact and goes nowhere but the script.
+      // Beat 1: the first line is a real turn (runBeat1 takes it from here). It is not eaten as a handle.
       const w = this.waiter;
       this.waiter = null;
       w(t);
       return Promise.resolve();
     }
+    if (this.d.lock?.busy) return Promise.resolve(); // the pane is locked too; this covers a spoken line or a race
+    return this.takeTurn(t, to);
+  }
+
+  /** One player turn: the hold starts now, then the line goes through the core. `reply` is an authored answer in place of the model. */
+  private takeTurn(t: string, to?: string, reply?: string): Promise<void> {
     const lock = this.d.lock;
-    if (lock?.busy) return Promise.resolve(); // the pane is locked too; this covers a spoken line or a race
     // The hold starts now, not when the contact starts: the d1 classifier can take seconds, and the box must stay shut.
     let release: Release | undefined;
     let typing: string | undefined;
@@ -161,29 +174,40 @@ export class Bridge {
       release = lock.enter(typing);
       this.d.ui.showTyping(typing);
     }
-    const run = this.chain.then(() => this.handleInput(t, typing)).finally(() => release?.());
+    const run = this.chain.then(() => this.handleInput(t, typing, to, reply)).finally(() => release?.());
     this.chain = run.catch(() => {});
     return run;
   }
 
-  /** A hold for something the bridge does not play itself (the voicemail). The caller releases it. */
+  /** A hold for something the bridge does not play itself (the reveal). The caller releases it. */
   hold(handle: string): Release {
     return this.d.lock?.enter(handle) ?? NO_RELEASE;
   }
 
-  private async handleInput(text: string, typing?: string): Promise<void> {
-    const { core, ui } = this.d;
+  /** The contact who answers a line sent `to` a handle: that contact when online, else the active one. */
+  private speakerFor(to?: string): Contact | null {
+    const { core, graph } = this.d;
+    const c = to ? graph.contacts.find((x) => x.handle === to && x.id !== 'voice') : undefined;
+    const st = c ? core.state.contactStates[c.id] : undefined;
+    return c && st?.online && !st.disappeared ? c : core.activeContact();
+  }
+
+  private async handleInput(text: string, typing?: string, to?: string, reply?: string): Promise<void> {
+    const { core, ui, graph } = this.d;
     const idle = (): void => {
       if (typing) ui.hideTyping(typing); // no contact is scheduled: the cue goes away with the lock
     };
     this.remember({ role: 'player', content: text });
     const r = await core.submitAsync(text); // deterministic; reads the PLAYER's words only
+    const speaker = this.speakerFor(to);
+    // A finding: the contact says so first, once, then the dialer fills. The next item (if any) comes after it.
+    if (r.found && speaker) await this.acknowledge(r.found, r.viaFloor === true, speaker, typing);
     let contact: ScheduledContact | null = null;
     let truncateAt: number | undefined;
     let gone: ReturnType<GameCore['scheduleDisappearance']> = null;
     if (r.unlockedFragment) {
       core.authorise(r.unlockedFragment);
-      ui.deliver(r.unlockedFragment);
+      ui.deliver(r.unlockedFragment, { cue: cueOf(graph, r.unlockedFragment) });
       this.d.onSave(); // every gate unlock (11.9)
     } else {
       gone = core.scheduleDisappearance(this.d.now?.());
@@ -194,16 +218,24 @@ export class Bridge {
     }
     contact ??= core.scheduleContact();
     if (!contact) {
-      // Nothing queued. A line that matched no contract climbs the ladder: absence, then words (rung 3 is a fragment, above).
-      const speaker = r.nudge ? core.activeContact() : null;
-      if (r.nudge && speaker) return this.climb(speaker, r.nudge.gate, r.nudge.rung, typing);
+      // Nothing queued. A plausible try at the open lead gets a useful reply; a line that matched nothing climbs the ladder.
+      if (r.partial && speaker) return this.partialReply(speaker, r.partial, typing);
+      const laddered = r.nudge ? core.activeContact() : null;
+      if (r.nudge && laddered) return this.climb(laddered, r.nudge.gate, r.nudge.rung, typing);
+      if (!r.found && speaker && core.currentLead()) return this.absence(speaker, typing); // a lead is open: the cue, then nothing
       return idle();
     }
+    // The player wrote to a contact who is online: that contact answers (the cut-off line stays the ally's).
+    if (!gone && speaker && contact.id !== speaker.id && contact.id !== 'voice') contact = { ...speaker, authorisedFragment: contact.authorisedFragment };
     if (typing && typing !== contact.handle) ui.hideTyping(typing);
     const scare = gone !== null || contact.authorisedFragment?.id === ECHO_ID;
     this.scareBeat ||= scare;
     try {
-      await this.scheduleNextContact(contact, truncateAt);
+      if (reply && r.unlockedFragment && !gone) {
+        // Beat 1, "who are you?": the contact's own authored answer stands in for the model.
+        ui.hideTyping(contact.handle);
+        await this.authoredLine(contact, reply, reply).shown;
+      } else await this.scheduleNextContact(contact, truncateAt);
     } finally {
       if (scare) this.scareBeat = false;
     }
@@ -215,6 +247,38 @@ export class Bridge {
     if (r.unlockedFragment) this.afterFragment(contact, r.unlockedFragment);
   }
 
+  /** The contact accepts a finding: one authored line (the floor's own flat line the first time), then the dialer. */
+  private async acknowledge(found: Fragment, viaFloor: boolean, speaker: Contact, typing?: string): Promise<void> {
+    const { core, ui, graph } = this.d;
+    const role = speaker.id as NudgeRole;
+    const line = (viaFloor ? core.floorAck(speaker.id) : null) ?? ackLine(speaker.id);
+    if (typing) ui.hideTyping(typing);
+    await this.authoredLine(speaker, line, line, ACK_CAP_MS).shown;
+    ui.acknowledge?.(found.id, viaFloor ? 'floor' : 'report');
+    this.d.onSave();
+    if (core.foundIds().length >= graph.fragments.length) {
+      const hint = dialerHint(role);
+      if (hint) this.authored(speaker, hint, hint);
+      ui.dialReady?.();
+    }
+  }
+
+  /** A plausible but incomplete try: the lead stays open, and the reply says where to look again, never what is there. */
+  private async partialReply(speaker: Contact, leadId: string, typing?: string): Promise<void> {
+    const lead = this.d.graph.fragments.find((f) => f.id === leadId);
+    const line = (lead ? partialIn(speaker.id as NudgeRole, mediumOf(this.d.graph, lead)) : null) ?? partialLine(speaker.id);
+    if (typing) this.d.ui.hideTyping(typing);
+    await this.authoredLine(speaker, line, line, ACK_CAP_MS).shown;
+  }
+
+  /** The cue, then nothing: the lead is open and the line said nothing about it. */
+  private async absence(speaker: Contact, typing?: string): Promise<void> {
+    if (typing && typing !== speaker.handle) this.d.ui.hideTyping(typing);
+    this.d.ui.showTyping(speaker.handle);
+    await this.sleep(ABSENCE_MS);
+    this.d.ui.hideTyping(speaker.handle);
+  }
+
   /** Rung 1 is absence: the cue, then nothing. Rung 2 is one in-voice line. */
   private async climb(speaker: Contact, gate: string, rung: number, typing?: string): Promise<void> {
     const step = nudge(speaker.id as NudgeRole, gate as Gate, rung);
@@ -224,21 +288,17 @@ export class Bridge {
       this.authored(speaker, step.text, step.text);
       return;
     }
-    this.d.ui.showTyping(speaker.handle);
-    await this.sleep(ABSENCE_MS);
-    this.d.ui.hideTyping(speaker.handle);
+    return this.absence(speaker);
   }
 
-  /** After a fragment lands: where to look, then (when the last group is in) the dialer. All scripted. */
+  /** After a fragment lands: where to look, what to do with it, and the chip that opens it. All scripted. */
   private afterFragment(speaker: Contact, f: Fragment): void {
     const role = speaker.id as NudgeRole;
-    const m = mediumOf(this.d.graph, f);
-    const where = m ? mediumLine(role, m) : null;
+    const where = mediumLine(role, mediumOf(this.d.graph, f));
     if (where) this.authored(speaker, where, where);
-    if (this.d.core.state.unlockedFragments.length >= this.d.graph.fragments.length) {
-      const hint = dialerHint(role);
-      if (hint) this.authored(speaker, hint, hint);
-    }
+    const ask = askLine(role);
+    if (ask) void this.authoredLine(speaker, ask, ask).shown.then(() => this.d.ui.offerOpen?.(speaker.handle, openActionOf(this.d.graph, f)));
+    else this.d.ui.offerOpen?.(speaker.handle, openActionOf(this.d.graph, f));
   }
 
   /** Before the close-the-case button: the voice says it is optional and final. */
@@ -262,12 +322,13 @@ export class Bridge {
   }
 
   /**
-   * An authored interruption from `role`. At most one per busy window, none from a contact who is
-   * offline (the lock just holds in silence), tier 1 only in a scare beat, and a counter per role.
+   * An authored interruption from `role`. At most one per busy window (a box shut, or a voice still playing),
+   * none from a contact who is offline (the lock just holds in silence), tier 1 only in a scare beat, and a counter per role.
    * It is shown after the open message has ended and voiced after the current speech.
    */
   interrupt(role: InterruptRole, n?: number): boolean {
-    if (!this.d.lock?.busy || this.interruptedThisWindow || !ROLES.includes(role)) return false;
+    const lock = this.d.lock;
+    if (!lock || !(lock.busy || lock.voicing) || this.interruptedThisWindow || !ROLES.includes(role)) return false;
     const contact = this.d.graph.contacts.find((c) => c.id === role);
     const st = this.d.core.state.contactStates[role];
     if (!contact || st?.disappeared || (st?.online === false && role !== 'voice')) return false;
@@ -283,23 +344,26 @@ export class Bridge {
   /**
    * Typing indicator, then the model's tokens to the pane and the voice together, then the indicator is gone.
    * `truncateAt` cuts the message at that many characters (the disappearance beat).
+   * The box (text hold) opens when the TEXT is complete. The voice may play on: its own hold keeps only the
+   * microphone shut, and it has a short cap, so a stalled voice never strands typed play.
    */
   async scheduleNextContact(contact: ScheduledContact, truncateAt?: number): Promise<void> {
     const { ui, cast, tts } = this.d;
     const handle = contact.handle;
     // An authored first reply, through the same path as Beat 1 and the nudges: the lock, its own voice, no model.
-    // Not when this turn must carry text the model would say: the echo, a cut-off line, or a chat fragment with no other home.
+    // Not when this turn must carry text the model would say: the echo or a cut-off line.
     const firstLine = AUTHORED_FIRST[contact.id];
     const f = contact.authorisedFragment;
     if (firstLine && !this.firstDone.has(contact.id)) {
       this.firstDone.add(contact.id); // a generated first turn still counts: later turns are never the authored line
-      if (truncateAt === undefined && f?.id !== ECHO_ID && (!f || mediumOf(this.d.graph, f) !== null)) {
+      if (truncateAt === undefined && f?.id !== ECHO_ID) {
         ui.hideTyping(handle);
         return this.authored(contact, firstLine, firstLine);
       }
     }
     this.speaking = handle;
     const release = this.d.lock?.enter(handle);
+    const voiceHold = this.d.lock?.enterVoice(handle);
     this.streaming = true;
     ui.showTyping(handle);
     const card = await this.d.loadCard(contact).catch(() => `You are ${handle}.`);
@@ -311,6 +375,8 @@ export class Bridge {
     let capTimer: ReturnType<typeof setTimeout> | undefined;
     let openGate!: () => void;
     const gate = new Promise<void>((r) => (openGate = r));
+    let deadVoice!: () => void;
+    const dead = new Promise<void>((r) => (deadVoice = r)); // the cap ran out with no sound: later lines need not wait for this voice
     const reveal = (): void => {
       if (open) return;
       open = true;
@@ -319,14 +385,15 @@ export class Bridge {
       held = '';
       openGate();
     };
-    const spoken = (async () => tts.speak(contact.voiceId, out.iterable, reveal, () => release?.touch()))()
+    const spoken = (async () => tts.speak(contact.voiceId, out.iterable, reveal, () => (release?.touch(), voiceHold?.touch())))()
       .catch(() => {}) // the text is the caption: no voice, still a message
-      .finally(reveal);
-    // Authored lines (nudges, interruptions) wait for this voice to end; they never talk over it.
-    this.voiceTail = Promise.all([this.voiceTail, this.bounded(spoken)]);
-    const filter = createStreamFilter(this.d.denylist);
+      .finally(() => (reveal(), voiceHold?.()));
+    // Authored lines (nudges, interruptions) wait for this voice to end; they never talk over it. A voice that never starts is dropped from the wait.
+    this.voiceTail = Promise.all([this.voiceTail, Promise.race([this.bounded(spoken, VOICE_MAX_MS), dead])]);
+    let filter = createStreamFilter(this.d.denylist);
     let shown = '';
     let cut = false;
+    let foreign = false;
     // show() is the only way text reaches the pane and the voice. It takes text the filter has released.
     const show = (released: string): void => {
       if (cut) return;
@@ -336,14 +403,21 @@ export class Bridge {
         cut = true;
       }
       if (!text) return;
+      // The model was never told a group, so any group it says is invented (or a case group it must not say). The line stops here.
+      if (hasForeignGroup(shown.slice(-24) + text, [])) {
+        foreign = true;
+        cut = true;
+        return;
+      }
       shown += text;
       if (open) ui.appendToken(handle, text);
       else {
         held += text;
-        capTimer ??= setTimeout(reveal, REVEAL_CAP_MS);
+        capTimer ??= setTimeout(() => (deadVoice(), reveal()), REVEAL_CAP_MS);
       }
       out.push(text);
       release?.touch();
+      voiceHold?.touch();
     };
     const emit = (chunk: string): void => show(filter.push(chunk));
 
@@ -395,6 +469,14 @@ export class Bridge {
         if (cut) stop();
       }
       show(filter.flush());
+      if (foreign && !shown) {
+        // The first words were an invented group: nothing has been shown. The in-fiction line stands in (a fresh filter, nothing held back).
+        foreign = false;
+        cut = false;
+        filter = createStreamFilter(this.d.denylist);
+        this.fallback(contact, emit);
+        show(filter.flush());
+      }
     } finally {
       out.close(); // the voice has every word now
       if (held) await gate; // the cue stays up until the voice starts; the cap bounds this
@@ -404,19 +486,20 @@ export class Bridge {
       this.streaming = false;
       this.flush(); // authored lines that arrived mid-stream go in now, after the message has ended
       release?.touch();
-      // The lock lasts until the voice has finished, not until the last token.
-      if (release) await this.bounded(spoken);
+      // The box opens now, with the text complete. The voice may play on: its own hold keeps the microphone shut.
       release?.();
     }
     if (shown) this.remember({ role: 'contact', content: shown });
   }
 
-  /** Slow or failed inference: the in-fiction line, then the authorised text itself (shell-ux 4.2). */
+  /**
+   * Slow or failed inference: the in-fiction line. A fragment's own words are never said here (the cue is a note for the
+   * model, in the third person, and the contact's pointer and ask follow as authored lines). Only the echo says its text.
+   */
   private fallback(contact: ScheduledContact, emit: (chunk: string) => void): void {
     emit(FALLBACK_LINE + ' ');
     const f = contact.authorisedFragment;
-    if (f && f.id !== ECHO_ID) emit(f.value);
-    else if (f) emit(`"${f.value}"`);
+    if (f?.id === ECHO_ID) emit(`"${f.value}"`);
   }
 
   private remember(t: Turn): void {
@@ -425,8 +508,9 @@ export class Bridge {
   }
 
   /**
-   * Beat 1, pre-authored: cold-open email, "who is this?", the player's handle, "we've been waiting.".
-   * No inference. Resolves once the script is done; input arriving meanwhile is the handle.
+   * Beat 1, pre-authored up to the player's first line: cold-open email, "who is this?". That line is a real turn
+   * (core.submit, F1 and the pointer to it follow). "who are you?" gets the contact's own authored answer; anything else
+   * gets the model's. Resolves when that turn is done.
    */
   async runBeat1(): Promise<void> {
     const { ui, core } = this.d;
@@ -438,23 +522,13 @@ export class Bridge {
     await this.sleep(1200);
     ui.hideTyping(handle);
     // Voiced like every other line (from the audio pack, so no model load is waited on); the text shows with the voice.
-    await this.authored(this.ally, BEAT1_WHO, BEAT1_WHO);
-    await new Promise<string>((r) => (this.waiter = r));
-    ui.showTyping(handle);
-    await this.sleep(2500); // "a long pause"
-    ui.hideTyping(handle);
-    await this.authored(this.ally, BEAT1_WAITING, BEAT1_WAITING); // done before Beat 2 so the two voices never cross
-    core.enterBeat(2);
+    // The player may answer as soon as the text is up: the voice finishing is not waited for.
+    await this.authoredLine(this.ally, BEAT1_WHO, BEAT1_WHO).shown;
+    const first = await new Promise<string>((r) => (this.waiter = r));
     this.inBeat1 = false;
+    core.enterBeat(2);
+    await this.takeTurn(first, undefined, isIdentityQuestion(first) ? identityLine() : undefined);
     this.d.onSave();
-  }
-
-  /** Beat 2: the first live call. The ally opens; no fragment is attached, so nothing can unlock. */
-  startBeat2(): Promise<void> {
-    this.d.core.enterBeat(2);
-    const run = this.chain.then(() => this.scheduleNextContact({ ...this.ally }));
-    this.chain = run.catch(() => {});
-    return run;
   }
 
   /** A permission was refused: the contact claims to know anyway. Fiction only; nothing is read or sent. */
@@ -471,53 +545,99 @@ export class Bridge {
   }
 
   /**
+   * The reveal (Beat 8): `lines` in order, `gapMs` apart, the box shut throughout. Each line shows when its voice
+   * starts, or after about 1.5 s if no sound has started (a silent, failed or stalled voice). Resolves when the last
+   * line is shown; its voice may play on.
+   */
+  async reveal(speaker: Contact, lines: string[], gapMs = 3000): Promise<void> {
+    const release = this.hold(speaker.handle); // one hold across the whole reveal, so the box stays shut in the gaps
+    this.scareBeat = true;
+    try {
+      let last: { shown: Promise<void>; done: Promise<void> } | undefined;
+      for (const [i, line] of lines.entries()) {
+        if (i > 0) await this.sleep(gapMs);
+        last = this.authoredLine(speaker, line, line, this.d.revealMs ?? REVEAL_FAST_MS);
+        await last.shown;
+      }
+      // The scare flag stays up until the last line has been voiced.
+      void (last?.done ?? Promise.resolve()).finally(() => (this.scareBeat = false));
+    } catch (e) {
+      this.scareBeat = false;
+      throw e;
+    } finally {
+      release();
+    }
+  }
+
+  /** One authored line, resolving when it has been voiced. */
+  private authored(speaker: Contact, text: string, voiced: string): Promise<void> {
+    return this.authoredLine(speaker, text, voiced).done;
+  }
+
+  /**
    * One authored line: a hold, the message, the voice. Never mid-stream: CommsPane.appendToken extends the
    * last message, so a line added while a contact is streaming would swallow its next tokens.
+   * `shown` resolves when the text is in the pane (the box may open); `done` when the voice has finished.
+   * The text hold starts when this line's turn starts and ends when the text is shown, not when the voice ends.
    */
-  private authored(speaker: Contact, text: string, voiced: string): Promise<void> {
+  private authoredLine(speaker: Contact, text: string, voiced: string, capMs = REVEAL_CAP_MS): { shown: Promise<void>; done: Promise<void> } {
     this.speaking = speaker.handle;
-    const release = this.d.lock?.enter(speaker.handle);
-    if (release) this.queuedHolds.add(release);
+    const lock = this.d.lock;
+    let shownNow!: () => void;
+    const shown = new Promise<void>((r) => (shownNow = r));
+    let unlink!: () => void;
+    const link = new Promise<void>((r) => (unlink = r)); // the next line need not wait for a voice that never started
     const touchQueued = (): void => this.queuedHolds.forEach((h) => h.touch()); // a line waiting behind others is alive
+    let release: Release | undefined;
+    let called = false;
+    let capTimer: ReturnType<typeof setTimeout> | undefined;
+    const add = (): void => {
+      this.d.ui.addMessage({ handle: speaker.handle, time: timeLabel(this.now()), text, fromPlayer: false });
+      if (release) this.queuedHolds.delete(release);
+      release?.(); // the text is complete: the box opens
+      shownNow();
+    };
+    // The message shows when this line's voice starts (after the earlier voices and the pack lookup).
+    const showMessage = (viaCap = false): void => {
+      if (called) return;
+      called = true;
+      clearTimeout(capTimer);
+      if (viaCap) unlink();
+      // Never mid-stream: a model message is open in the pane and would swallow this one.
+      if (this.streaming) this.queued.push(add);
+      else add();
+    };
     const run = (): Promise<void> => {
-      // The message shows when this line's voice starts (after the earlier voices and the pack lookup).
-      let called = false;
-      let capTimer: ReturnType<typeof setTimeout> | undefined;
-      const add = (): void => this.d.ui.addMessage({ handle: speaker.handle, time: timeLabel(this.now()), text, fromPlayer: false });
-      const showMessage = (): void => {
-        if (called) return;
-        called = true;
-        clearTimeout(capTimer);
-        // Never mid-stream: a model message is open in the pane and would swallow this one.
-        if (this.streaming) this.queued.push(add);
-        else add();
-      };
       const p = this.voiceTail
         .then(async () => {
+          release = lock?.enter(speaker.handle);
+          if (release) this.queuedHolds.add(release);
+          const voiceHold = lock?.enterVoice(speaker.handle);
           touchQueued(); // this line's turn starts now, not when it was queued
-          capTimer = setTimeout(showMessage, REVEAL_CAP_MS);
+          capTimer = setTimeout(() => showMessage(true), capMs);
           try {
             const { tts } = this.d;
-            await (tts.speakLine ? tts.speakLine(speaker.voiceId, voiced, showMessage, touchQueued) : tts.speak(speaker.voiceId, (async function* () { yield voiced; })(), showMessage, touchQueued));
+            // The cap counts from this line's own start: a voice that never ends frees the line behind it after VOICE_MAX_MS.
+            await this.bounded(tts.speakLine ? tts.speakLine(speaker.voiceId, voiced, () => showMessage(), touchQueued) : tts.speak(speaker.voiceId, (async function* () { yield voiced; })(), () => showMessage(), touchQueued), VOICE_MAX_MS);
           } finally {
             showMessage(); // no sound, a failure or a silent voice: the text still shows
             touchQueued();
+            voiceHold?.();
           }
         })
         .catch(() => {});
-      this.voiceTail = p;
-      return this.bounded(p).then(() => {
+      this.voiceTail = Promise.race([p, link]);
+      return p.then(() => {
         showMessage(); // a queue that never drains must not hide this text for good
-        if (release) this.queuedHolds.delete(release);
-        release?.();
+        unlink();
       });
     };
     // Resolves when this line has been voiced. A line parked behind a streaming message does not wait for it.
     if (this.streaming) {
       this.queued.push(() => void run());
-      return Promise.resolve();
+      return { shown, done: Promise.resolve() };
     }
-    return run();
+    return { shown, done: run() };
   }
 
   private flush(): void {
@@ -526,10 +646,10 @@ export class Bridge {
     for (const run of q) run();
   }
 
-  /** Waits for a promise, but never longer than SPEAK_CAP_MS: a voice that never ends must not hold the queue. */
-  private async bounded(p: Promise<unknown>): Promise<void> {
+  /** Waits for a promise, but never longer than `ms` (the voice cap): a voice that never ends must not hold the queue. */
+  private async bounded(p: Promise<unknown>, ms = SPEAK_CAP_MS): Promise<void> {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const cap = new Promise<void>((r) => (timer = setTimeout(r, SPEAK_CAP_MS)));
+    const cap = new Promise<void>((r) => (timer = setTimeout(r, ms)));
     try {
       await Promise.race([p, cap]);
     } finally {

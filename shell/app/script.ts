@@ -3,7 +3,10 @@
 // the readback spells each digit out, one group at a time (see readback()).
 import type { CaseGraph, Fragment } from '../../core/case/types.js';
 import type { EmailItem, FaxItem } from '../panels/inbox/types.js';
+import type { ChatAction, Cue } from './guided-types.js';
+import type { Medium } from './nudges.js';
 import { ARCHIVE_F3_URL, FAX_F1, FICTION_HOST, GENERATED_BASE, WAKEFIELD_SEED } from './artefacts.js';
+import { VOICEMAIL_EMAIL, voicemailFor } from './voicemail.js';
 
 export const COLD_OPEN_EMAIL: EmailItem = {
   id: 'beat1-cold-open',
@@ -51,3 +54,29 @@ export function faxFor(f: Fragment, seed: number): FaxItem {
 /** The archive page for a fragment: WAKEFIELD's F3 is authored; other pages are not shipped and show as dead links. */
 export const archiveUrlFor = (f: Fragment, seed: number): string =>
   seed === WAKEFIELD_SEED && f.id === 'F3' ? ARCHIVE_F3_URL : `${FICTION_HOST}/generated/case-files-${f.id.toLowerCase()}.html`;
+
+/**
+ * Where a delivered fragment lands, as the word a contact says. Every fragment has a home the player can open:
+ * a fax, the archive, the voicemail (case 0's F2), or a mail in the INBOX (email, and a chat or dialer fragment on a
+ * random seed, which has no sound or log of its own). So the cue never says "voicemail" for a seed with no voicemail.
+ */
+export function mediumOf(graph: CaseGraph, f: Fragment): Medium {
+  if (voicemailFor(graph.seed, f)) return 'voicemail';
+  return f.medium === 'fax' || f.medium === 'archive' ? f.medium : 'mail';
+}
+
+/** The strip cue for a delivered fragment. `text` is the fragment's own cue: digit-free, no hidden-page text. */
+export function cueOf(graph: CaseGraph, f: Fragment): Cue {
+  const m = mediumOf(graph, f);
+  const itemId = m === 'voicemail' ? VOICEMAIL_EMAIL.id : m === 'archive' ? archiveUrlFor(f, graph.seed) : `frag-${f.id}`;
+  return { lead: f.id, kind: m === 'mail' ? 'mail' : m, itemId, text: f.cue ?? '' };
+}
+
+/** The "Open ..." chip that goes under the contact's line about this fragment. */
+export function openActionOf(graph: CaseGraph, f: Fragment): ChatAction {
+  const m = mediumOf(graph, f);
+  const id = cueOf(graph, f).itemId;
+  if (m === 'fax') return { label: 'Open fax', kind: 'fax', id };
+  if (m === 'archive') return { label: 'Open archive', kind: 'archive', id };
+  return { label: m === 'voicemail' ? 'Open voicemail' : 'Open mail', kind: 'mail', id };
+}

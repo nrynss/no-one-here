@@ -7,8 +7,12 @@ import { newSave } from './session.js';
 import { AUTHORED_FIRST, Bridge, BEAT1_WAITING, BEAT1_WHO, FALLBACK_LINE, VOICE_FIRST, type UiPort } from './bridge.js';
 import { DENYLIST } from './denylist.js';
 import { TurnLock } from './turn-lock.js';
-import { closeLine, dialerHint, mediumLine, nudge } from './nudges.js';
+import { askLine, closeLine, dialerHint, identityLine, isIdentityQuestion, mediumLine, nudge, partialIn } from './nudges.js';
 import { pick } from './interrupts.js';
+import { ackLine, floorLine } from '../../core/guided/lines.js';
+import { digitsOf } from '../../core/parser/digits.js';
+import { hasForeignGroup } from '../../core/filter/index.js';
+import { buildPrompt } from '../../cast/generate.js';
 
 function rig(script: string[][], opts: { cast?: CastEngine; fallbackMs?: number; stallMs?: number; lock?: TurnLock; speakEnds?: (alive?: () => void) => Promise<void>; startGate?: () => Promise<void>; lines?: string[] } = {}) {
   const graph = generate(0); // WAKEFIELD: ally torch042, F1 fax 314, F2 chat 971, F3 archive 086
@@ -25,7 +29,10 @@ function rig(script: string[][], opts: { cast?: CastEngine; fallbackMs?: number;
     endMessage: (h) => log.push(`end:${h}`),
     addMessage: (m) => ((text[m.handle] = (text[m.handle] ?? '') + m.text), log.push(`msg:${m.handle}`)),
     setPresence: (h, on, seen) => log.push(`presence:${h}:${on}:${seen ?? ''}`),
-    deliver: (f) => log.push(`deliver:${f.id}`),
+    deliver: (f, o) => log.push(`deliver:${f.id}`, ...(o?.cue ? [`cue:${o.cue.kind}:${o.cue.itemId}`] : [])),
+    acknowledge: (id, via) => log.push(`ack:${id}:${via}`),
+    dialReady: () => log.push('dialReady'),
+    offerOpen: (h, a) => log.push(`open:${h}:${a.kind}:${a.id}`),
     deliverColdOpen: () => log.push('coldopen'),
   };
   const bridge = new Bridge({
@@ -115,7 +122,7 @@ describe('Bridge', () => {
 
   it('a model that says the magic words unlocks nothing', async () => {
     const r = rig([['the site is here. group 971. hi hello hey']]);
-    await r.bridge.startBeat2();
+    await r.bridge.scheduleNextContact({ ...r.graph.contacts[0]! }); // a turn with no fragment attached
     expect(r.core.state.unlockedFragments).toEqual([]);
     expect(r.core.state.shownFacts).toEqual([]);
     expect(r.cast.calls[0]!.authorisedFragment).toBeUndefined();
@@ -131,7 +138,7 @@ describe('Bridge', () => {
     expect(r.cast.calls[0]!.maxTokens).toBeLessThanOrEqual(60);
   });
 
-  it('falls back to the in-fiction line, then the authorised text, when the model is too slow', async () => {
+  it('falls back to the in-fiction line, and never says the fragment value, when the model is too slow', async () => {
     const slow: CastEngine = {
       ready: async () => {},
       async *generate() {
@@ -143,7 +150,7 @@ describe('Bridge', () => {
     const r = rig([], { cast: slow, fallbackMs: 10 });
     await r.bridge.onPlayerInput('hello');
     expect(r.text.torch042).toContain(FALLBACK_LINE);
-    expect(r.text.torch042).toContain('Group 314');
+    expect(r.text.torch042).not.toMatch(/314|Group|back to front/); // the value stays in the document
     expect(r.text.torch042).not.toContain('late');
   });
 
@@ -197,17 +204,39 @@ describe('Bridge', () => {
     expect(r.text.spectre).toBeDefined(); // the watcher carries F3: the case is still solvable
   });
 
-  it('Beat 1 is scripted: no model call, the handle never reaches the core', async () => {
-    const r = rig([['x']]);
+  it('Beat 1: the first line is a real turn. "hello" reaches the core, delivers F1, and the model answers', async () => {
+    const r = rig([['there you are.']]);
     const run = r.bridge.runBeat1();
-    await settle(); // the first line is voiced before the handle prompt
-    await r.bridge.onPlayerInput('xX_hello_Xx'); // the handle
+    await settle(); // "who is this?" is voiced before the player may answer
+    await r.bridge.onPlayerInput('hello');
     await run;
-    expect(r.text.torch042).toBe(BEAT1_WHO + BEAT1_WAITING);
+    await settle(); // the pointer and the ask are authored lines that follow
     expect(r.log).toContain('coldopen');
+    expect(r.core.state.shownFacts).toContain('greeting'); // the line reached core.submit (it was not eaten as a handle)
+    expect(r.core.state.unlockedFragments).toEqual(['F1']);
+    expect(r.log).toContain('deliver:F1');
+    expect(r.cast.calls).toHaveLength(1);
+    expect(r.cast.calls[0]!.conversationHistory[0]).toEqual({ role: 'player', content: 'hello' });
+    expect(r.text.torch042).toBe(BEAT1_WHO + 'there you are.' + mediumLine('ally', 'fax') + askLine('ally'));
+    expect(r.core.state.currentBeat).toBeGreaterThanOrEqual(2);
+  });
+
+  it('Beat 1: "who are you?" gets the authored identity line (no model), and F1 still lands', async () => {
+    const r = rig([['never used']]);
+    const run = r.bridge.runBeat1();
+    await settle();
+    await r.bridge.onPlayerInput('who are you?');
+    await run;
+    await settle();
     expect(r.cast.calls).toHaveLength(0);
-    expect(r.core.state.shownFacts).toEqual([]);
-    expect(r.core.state.currentBeat).toBe(2);
+    expect(r.text.torch042).toBe(BEAT1_WHO + identityLine() + mediumLine('ally', 'fax') + askLine('ally'));
+    expect(r.core.state.unlockedFragments).toEqual(['F1']);
+    expect(identityLine()).not.toMatch(/we've been waiting/);
+  });
+
+  it('isIdentityQuestion tells who-are-you from a greeting', () => {
+    for (const t of ['who are you?', 'who is this', 'what is your name', "who's there"]) expect(isIdentityQuestion(t), t).toBe(true);
+    for (const t of ['hello', 'hi torch042', 'is anyone here?', 'where is the fax']) expect(isIdentityQuestion(t), t).toBe(false);
   });
 
   it('a refused permission gets its bluff once and nothing else happens', async () => {
@@ -230,8 +259,7 @@ describe('Bridge', () => {
     await settle();
     await r.bridge.onPlayerInput('handle');
     await run;
-    await r.bridge.onPlayerInput('hi torch042'); // Beat 2 has begun: now it counts
-    expect(r.core.state.unlockedFragments).toEqual(['F1']);
+    expect(r.core.state.unlockedFragments).toEqual(['F1']); // the line typed at the prompt was the first turn
   });
 
   it('R6: a stream that stops after one token is cut, and the next input is still answered', async () => {
@@ -298,25 +326,24 @@ describe('Bridge with a turn lock', () => {
   };
   const tick = () => new Promise((r) => setTimeout(r, 0));
 
-  it('holds from the moment input is accepted until the voice ends, and drops input meanwhile', async () => {
+  it('the box shuts from the moment input is accepted and opens when the TEXT is complete; the voice plays on with the mic shut', async () => {
     const d = deferred();
     const lock = new TurnLock();
     const r = rig([['hi. ', 'there.'], ['second.']], { lock, speakEnds: () => d.p });
     const run = r.bridge.onPlayerInput('hi torch042, i am here');
     expect(lock.busy).toBe(true); // before any model work
     expect(r.log[0]).toBe('typing:torch042'); // the cue is up from accept
-    await tick();
-    await tick();
-    expect(r.log).toContain('end:torch042'); // every token shown...
-    expect(lock.busy).toBe(true); // ...and still locked: the voice has not ended
-    const before = r.log.length;
-    await r.bridge.onPlayerInput('anyone there'); // dropped
-    expect(r.log.length).toBe(before);
-    expect(r.core.state.shownFacts).not.toContain('anyone there');
+    await run; // every token is shown
+    expect(r.log).toContain('end:torch042');
+    expect(lock.busy).toBe(false); // the box is open: the text is complete...
+    expect(lock.voicing).toBe(true); // ...and the voice has not ended: the mic stays shut
+    const typings = r.log.filter((l) => l === 'typing:torch042').length;
+    await r.bridge.onPlayerInput('anyone there'); // a typed line is taken while the voice plays on (not dropped as locked)
+    expect(r.log.filter((l) => l === 'typing:torch042').length).toBeGreaterThan(typings);
     d.end();
-    await run;
-    for (let i = 0; i < 6; i++) await tick(); // the scripted "check the fax" line plays out too
+    for (let i = 0; i < 8; i++) await tick(); // the scripted "check the fax" line plays out too
     expect(lock.busy).toBe(false);
+    expect(lock.voicing).toBe(false);
   });
 
   it('releases the hold and hides the cue when no contact is scheduled', async () => {
@@ -347,6 +374,7 @@ describe('Bridge with a turn lock', () => {
     expect(r.log).not.toContain(`msg:${other.handle}`);
     gate.end();
     await run;
+    await settle();
     expect(r.log).toContain(`msg:${other.handle}`);
     expect(r.log.indexOf('end:torch042')).toBeLessThan(r.log.indexOf(`msg:${other.handle}`));
   });
@@ -387,10 +415,10 @@ describe('Bridge with a turn lock', () => {
 
   it('an authored line shows after the earlier voice has ended, not when it is queued', async () => {
     const end = deferred();
-    const r = rig([['one two three. ']], { lock: new TurnLock(), speakEnds: () => end.p });
+    const r = rig([['wait for me. ']], { lock: new TurnLock(), speakEnds: () => end.p });
     void r.bridge.onPlayerInput('hi torch042, i am here');
     await settle();
-    expect(r.text.torch042).toBe('one two three. '); // the model voice is playing
+    expect(r.text.torch042).toBe('wait for me. '); // the model voice is playing
     const other = r.graph.contacts[1]!;
     r.bridge.say(other, 'authored line');
     await settle();
@@ -415,31 +443,41 @@ describe('Bridge with a turn lock', () => {
     }
   });
 
-  it('say and bluff take a hold until their voice ends', async () => {
+  it('say and bluff keep the mic shut until their voice ends; the box opens when the text shows', async () => {
     const d = deferred();
     const lock = new TurnLock();
     const r = rig([['x']], { lock, speakEnds: () => d.p });
     r.bridge.say(r.graph.contacts[0]!, 'line one');
     r.bridge.say(r.graph.contacts[0]!, 'line two');
-    expect(lock.busy).toBe(true);
+    await tick();
+    await tick();
+    expect(lock.busy).toBe(false); // line one is on screen; line two waits for its own turn without holding the box
+    expect(lock.voicing).toBe(true);
     d.end();
-    await tick();
-    await tick();
-    await tick();
+    for (let i = 0; i < 6; i++) await tick();
     expect(lock.busy).toBe(false);
+    expect(lock.voicing).toBe(false);
+    expect(r.text.torch042).toBe('line oneline two');
   });
 
-  it('does not wait for a voice that never ends, longer than 75 s', async () => {
+  it('a voice that never ends never strands typed play: the box is open once the text is complete, the mic opens at 20 s', async () => {
     vi.useFakeTimers();
     try {
       const lock = new TurnLock({ warn: () => {} });
-      const r = rig([['hi. ']], { lock, speakEnds: () => new Promise<void>(() => {}) });
+      let first = true; // only the first voice is stuck; the lines behind it play normally
+      const r = rig([['hi. '], ['again.']], { lock, speakEnds: () => (first ? ((first = false), new Promise<void>(() => {})) : Promise.resolve()) });
       let done = false;
       void r.bridge.onPlayerInput('hi torch042, i am here').then(() => (done = true));
-      await vi.advanceTimersByTimeAsync(31_000);
-      expect(lock.busy).toBe(false); // the lock's 30 s stall watchdog
-      await vi.advanceTimersByTimeAsync(45_000);
-      expect(done).toBe(true); // the bridge's own cap, so the queue moves on
+      await vi.advanceTimersByTimeAsync(100);
+      expect(done).toBe(true); // the turn does not wait for the voice
+      expect(lock.busy).toBe(false);
+      expect(lock.voicing).toBe(true);
+      await vi.advanceTimersByTimeAsync(21_000);
+      expect(lock.voicing).toBe(false); // the voice-only hold has its own short cap
+      const typed = r.bridge.onPlayerInput('the fax says three one four'); // typed play goes on after a stuck voice
+      await vi.advanceTimersByTimeAsync(25_000);
+      await typed;
+      expect(r.core.found('F1')).toBe(true); // the report was taken and acknowledged, not stranded
     } finally {
       vi.useRealTimers();
     }
@@ -459,54 +497,59 @@ describe('Bridge with a turn lock', () => {
         }, 6_000);
       });
   };
-  it('a voice that runs 48 s after the last token keeps the lock shut while it reports alive, then frees it', async () => {
+  it('a voice that runs 48 s after the last token keeps only the mic shut, and for 20 s at most', async () => {
     vi.useFakeTimers();
     try {
       const lock = new TurnLock({ warn: () => {} });
       const r = rig([['hi. ']], { lock, speakEnds: longVoice() });
       void r.bridge.onPlayerInput('hi torch042, i am here');
-      await vi.advanceTimersByTimeAsync(45_000);
-      expect(lock.busy).toBe(true);
-      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.advanceTimersByTimeAsync(15_000);
       expect(lock.busy).toBe(false);
+      expect(lock.voicing).toBe(true);
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(lock.voicing).toBe(false);
     } finally {
       vi.useRealTimers();
     }
   });
-  it('an authored line that plays 48 s keeps its hold while it reports alive', async () => {
+  it('an authored line that plays 48 s opens the box when its text shows and the mic after 20 s', async () => {
     vi.useFakeTimers();
     try {
       const lock = new TurnLock({ warn: () => {} });
       const r = rig([['x']], { lock, speakEnds: longVoice() });
       r.bridge.say(r.graph.contacts[0]!, 'a long authored line');
-      await vi.advanceTimersByTimeAsync(45_000);
-      expect(lock.busy).toBe(true);
-      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.advanceTimersByTimeAsync(15_000);
       expect(lock.busy).toBe(false);
+      expect(lock.voicing).toBe(true);
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(lock.voicing).toBe(false);
     } finally {
       vi.useRealTimers();
     }
   });
-  it('Beat 1 voices both of its lines and the text shows with the voice', async () => {
+  it('Beat 1 voices its question, then the pointer and the ask; the text shows with the voice', async () => {
     const lines: string[] = [];
     const r = rig([['x']], { lines });
     const run = r.bridge.runBeat1();
     await settle();
     await r.bridge.onPlayerInput('handle');
     await run;
-    expect(lines.map((l) => l.split('|')[1])).toEqual([BEAT1_WHO, BEAT1_WAITING]);
+    await settle();
+    expect(lines.map((l) => l.split('|')[1])).toEqual([BEAT1_WHO, mediumLine('ally', 'fax'), askLine('ally')]);
     expect(lines.every((l) => l.startsWith(r.graph.contacts[0]!.voiceId + '|'))).toBe(true);
   });
 
-  it('four queued 10 s lines keep the lock shut until the last one ends', async () => {
+  it('four queued 10 s lines show one after another, and the mic stays shut until the last voice ends', async () => {
     vi.useFakeTimers();
     try {
       const lock = new TurnLock({ warn: () => {} });
       const r = rig([['x']], { lock, speakEnds: () => new Promise<void>((res) => setTimeout(res, 10_000)) });
       for (let i = 0; i < 4; i++) r.bridge.say(r.graph.contacts[0]!, `line ${i}`);
-      await vi.advanceTimersByTimeAsync(35_000); // past the 30 s stall: only a touch at each voice start keeps it
-      expect(lock.busy).toBe(true);
+      await vi.advanceTimersByTimeAsync(35_000);
+      expect(r.text.torch042).toBe('line 0line 1line 2line 3');
+      expect(lock.voicing).toBe(true); // the last voice is still playing
       await vi.advanceTimersByTimeAsync(6_000);
+      expect(lock.voicing).toBe(false);
       expect(lock.busy).toBe(false);
     } finally {
       vi.useRealTimers();
@@ -598,22 +641,25 @@ describe('Bridge nudge ladder', () => {
     expect(r.core.state.unlockedFragments).toEqual(['F1']);
   });
 
-  it('after each fragment lands the ally names where to look; the last also gets the dialer hint', async () => {
-    const r = rig([['a'], ['b'], ['c']]);
+  it('after each fragment lands the contact names where to look; the dialer hint waits for the third finding', async () => {
+    const r = rig([['a'], ['b'], ['c'], ['d'], ['e'], ['f']]);
     await r.bridge.onPlayerInput('hi torch042');
     await settle();
     expect(r.text.torch042).toContain(mediumLine('ally', 'fax')!);
     await r.bridge.onPlayerInput('314');
     await settle();
     expect(r.text.torch042).toContain(mediumLine('ally', 'voicemail')!);
-    expect(r.text.torch042).not.toContain(dialerHint('ally')!);
     await r.bridge.onPlayerInput('971');
     await r.bridge.onPlayerInput('site');
     await settle();
     expect(r.core.state.unlockedFragments).toHaveLength(3);
-    const all = r.core.state.contactStates.ally!.disappeared ? r.text.spectre! : r.text.torch042!;
-    expect(all).toContain(mediumLine(r.core.activeContact()!.id as 'ally', 'archive')!);
-    expect(all).toContain(dialerHint(r.core.activeContact()!.id as 'ally')!);
+    const speaker = r.core.activeContact()!;
+    const all = r.text[speaker.handle]!;
+    expect(all).toContain(mediumLine(speaker.id as 'ally', 'archive')!);
+    expect(all).not.toContain(dialerHint(speaker.id as 'ally')!); // delivered is not found: the dialer line waits
+    await r.bridge.onPlayerInput('086');
+    await settle();
+    expect(r.text[speaker.handle]).toContain(dialerHint(speaker.id as 'ally')!);
   });
 
   it('sayCloseLine: the voice says its line, voiced', async () => {
@@ -765,5 +811,185 @@ describe('Bridge interruptions', () => {
     await run;
     await settle(12);
     expect(r.spoken).toContain(line);
+  });
+});
+
+
+// The guided path (slice S2): found is not delivered, the contact acknowledges once, the model never carries a group.
+describe('Bridge guided path', () => {
+  const reportsAll = async (r: ReturnType<typeof rig>) => {
+    for (const t of ['hi torch042', 'the fax says three one four', 'she says nine seven one', 'where is the case file kept?', 'zero eight six']) {
+      await r.bridge.onPlayerInput(t);
+      await settle();
+    }
+  };
+
+  it('delivery carries a cue (kind and item), not the dialer: the dialer waits for acknowledge', async () => {
+    const r = rig([['a']]);
+    await r.bridge.onPlayerInput('hi torch042');
+    await settle();
+    expect(r.log).toContain('deliver:F1');
+    expect(r.log).toContain('cue:fax:frag-F1');
+    expect(r.log.some((l) => l.startsWith('ack:'))).toBe(false);
+  });
+
+  it('a report is acknowledged once, by an authored digit-free line, and the dialer updates once', async () => {
+    const r = rig([['a'], ['b'], ['c'], ['d']]);
+    await r.bridge.onPlayerInput('hi torch042');
+    await settle();
+    await r.bridge.onPlayerInput('the fax says three one four');
+    await settle();
+    expect(r.log.filter((l) => l.startsWith('ack:'))).toEqual(['ack:F1:report']);
+    expect(r.text.torch042).toContain(ackLine('ally'));
+    expect(ackLine('ally')).not.toMatch(/\d/);
+    const msgs = r.log.length;
+    await r.bridge.onPlayerInput('three one four'); // the same group again, at the next lead: nothing is acknowledged twice
+    await settle();
+    expect(r.log.filter((l) => l.startsWith('ack:'))).toEqual(['ack:F1:report']);
+    expect(r.log.length).toBeGreaterThan(msgs - 1);
+  });
+
+  it('the acknowledgement comes before the next item arrives', async () => {
+    const r = rig([['a'], ['b']]);
+    await r.bridge.onPlayerInput('hi torch042');
+    await r.bridge.onPlayerInput('314');
+    await settle();
+    expect(r.log.indexOf('ack:F1:report')).toBeLessThan(r.log.indexOf('deliver:F2'));
+  });
+
+  it('a partial guess keeps the lead open and names where to look again, without the answer', async () => {
+    const r = rig([['a']]);
+    await r.bridge.onPlayerInput('hi torch042');
+    await settle();
+    await r.bridge.onPlayerInput('it is some kind of ledger');
+    await settle();
+    expect(r.core.found('F1')).toBe(false);
+    expect(r.text.torch042).toContain(partialIn('ally', 'fax')!);
+    expect(partialIn('ally', 'fax')).not.toMatch(/\d|group/);
+    expect(r.log.some((l) => l.startsWith('ack:'))).toBe(false);
+    expect(r.cast.calls).toHaveLength(1); // authored, no model call
+  });
+
+  it('the floor accepts a lead after five unaccepted turns, with the flat line once', async () => {
+    const r = rig([['a'], ['b'], ['c']]);
+    await r.bridge.onPlayerInput('hi torch042');
+    await settle();
+    for (let i = 0; i < 5; i++) {
+      await r.bridge.onPlayerInput('zzz');
+      await settle();
+    }
+    expect(r.log).toContain('ack:F1:floor');
+    expect(r.text.torch042).toContain(floorLine('ally'));
+  });
+
+  it('the third finding says the dialer line and opens the dialer once', async () => {
+    const r = rig([['a'], ['b'], ['c'], ['d'], ['e'], ['f']]);
+    await reportsAll(r);
+    expect(r.log.filter((l) => l === 'dialReady')).toHaveLength(1);
+    expect(r.log.filter((l) => l.startsWith('ack:'))).toEqual(['ack:F1:report', 'ack:F2:report', 'ack:F3:report']);
+    const speaker = r.core.activeContact()!;
+    expect(r.text[speaker.handle]).toContain(dialerHint(speaker.id as 'ally')!);
+  });
+
+  it('a chip is offered under the pointer line, for the fax and for the voicemail', async () => {
+    const r = rig([['a'], ['b']]);
+    await r.bridge.onPlayerInput('hi torch042');
+    await r.bridge.onPlayerInput('314');
+    await settle();
+    expect(r.log).toContain('open:torch042:fax:frag-F1');
+    expect(r.log).toContain('open:torch042:mail:frag-F2-voicemail');
+  });
+
+  it('no chat line ever holds a group of the case, in a full run with a model that tries to say one', async () => {
+    const r = rig([['the fax has group 314 on it.'], ['she said nine seven one.'], ['it says 0 8 6, love.'], ['x'], ['y'], ['z']]);
+    await reportsAll(r);
+    const groups = r.graph.relayCode.split('-');
+    for (const [handle, t] of Object.entries(r.text)) {
+      for (const g of groups) {
+        expect(digitsOf(t), `${handle}: ${t}`).not.toContain(g);
+        expect(t, `${handle}: ${t}`).not.toContain(g);
+      }
+      expect(hasForeignGroup(t, []), `${handle}: ${t}`).toBe(false);
+    }
+    expect(Object.keys(r.text).length).toBeGreaterThan(0);
+  });
+
+  it('an invented group is dropped: the first words of a line, or the rest of it', async () => {
+    const r = rig([['3 1 9 is the one. ']]);
+    await r.bridge.onPlayerInput('hi torch042');
+    await settle();
+    expect(r.text.torch042).toContain(FALLBACK_LINE); // nothing was shown: the in-fiction line stands in
+    expect(hasForeignGroup(r.text.torch042!, [])).toBe(false);
+    const r2 = rig([['hold on. it is 3 1 9 and more words after it that are never shown']]);
+    await r2.bridge.onPlayerInput('hi torch042');
+    await settle();
+    expect(r2.text.torch042).toContain('hold on.');
+    expect(r2.text.torch042).not.toMatch(/9|and more/);
+  });
+
+  it('the model is told the cue and never the value (the fragment stays authorised, the group stays in the document)', async () => {
+    const r = rig([['ok.']]);
+    await r.bridge.onPlayerInput('hi torch042');
+    const f = r.cast.calls[0]!.authorisedFragment!;
+    expect(f.cue).toBeTruthy();
+    const prompt = buildPrompt(r.cast.calls[0]!);
+    expect(prompt).toContain(f.cue!);
+    expect(prompt).not.toContain('314');
+  });
+
+  it('the line is answered by the contact it was sent to when that contact is online', async () => {
+    const r = rig([['from the watcher.']]);
+    await r.bridge.onPlayerInput('hello', 'spectre');
+    await settle();
+    expect(r.text.spectre).toContain('from the watcher.');
+    expect(r.text.torch042).toBeUndefined();
+    const r2 = rig([['from the ally.']]);
+    await r2.bridge.onPlayerInput('hello', 'm0xie'); // offline: the active contact answers
+    expect(r2.text.torch042).toContain('from the ally.');
+  });
+
+  it('Enter during a voice (box open, mic shut) fires one interruption per window; a new window fires the next', async () => {
+    const lock = new TurnLock();
+    const r = rig([], { lock });
+    const v = lock.enterVoice('torch042');
+    expect(r.bridge.onAttempt('torch042')).toBe(true);
+    expect(r.bridge.onAttempt('torch042')).toBe(false);
+    v();
+    await settle();
+    const v2 = lock.enterVoice('torch042');
+    expect(r.bridge.onAttempt('torch042')).toBe(true);
+    v2();
+  });
+
+  it('reveal: every line shows within the cap with a silent voice', async () => {
+    const r = rig([], { lines: [] });
+    const voice = r.graph.contacts[3]!;
+    await r.bridge.reveal(voice, ['one line.', 'two line.', 'three line.'], 0);
+    expect(r.text['the-voice']).toBe('one line.two line.three line.');
+  });
+
+  it('reveal: a voice that rejects still shows every line at once', async () => {
+    const r = rig([]);
+    (r.bridge as unknown as { d: { tts: { speak: () => Promise<void> } } }).d.tts.speak = () => Promise.reject(new Error('no audio'));
+    await r.bridge.reveal(r.graph.contacts[3]!, ['a line.', 'b line.'], 0);
+    expect(r.text['the-voice']).toBe('a line.b line.');
+  });
+
+  it('reveal: a voice that never resolves or starts shows each line after the short cap, not 12 s', async () => {
+    vi.useFakeTimers();
+    try {
+      const r = rig([], { startGate: () => new Promise<void>(() => {}) });
+      let done = false;
+      void r.bridge.reveal(r.graph.contacts[3]!, ['a line.', 'b line.', 'c line.'], 0).then(() => (done = true)); // the rig has no gap sleep
+      await vi.advanceTimersByTimeAsync(1_600);
+      expect(r.text['the-voice']).toBe('a line.');
+      await vi.advanceTimersByTimeAsync(1_600);
+      expect(r.text['the-voice']).toBe('a line.b line.');
+      await vi.advanceTimersByTimeAsync(1_600);
+      expect(r.text['the-voice']).toBe('a line.b line.c line.');
+      expect(done).toBe(true); // resolves when the last line is shown
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
