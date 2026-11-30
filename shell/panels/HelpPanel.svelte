@@ -14,12 +14,12 @@
 <div class="help" role="dialog" aria-label="Help">
   <h3>HELP</h3>
   <ul>
-    <li>type to the contacts. say hi.</li>
-    <li>talk: press [ MIC ] and speak. wait for them to finish first.</li>
-    <li>if nothing happens, say hi.</li>
-    <li>check INBOX, FAX and ARCHIVE for what they send.</li>
-    <li>when all nine slots fill, press DIAL.</li>
-    <li>the contacts will not answer while they talk. wait for them.</li>
+    <li>say hi to torch042 and press Enter. ask who it is.</li>
+    <li>when they send something, press the button under their line.</li>
+    <li>read it, then tell them what it says. they act on what you say.</li>
+    <li>stuck? press [ NEED A HINT? ]. the first hint names a place. the second narrows it.</li>
+    <li>talk instead: press [ MIC ] and speak. wait for them to finish first.</li>
+    <li>when all three groups are in, press DIAL. then close the case, or stay.</li>
   </ul>
   <button type="button" bind:this={ok} onclick={() => onclose?.()}>[ OK ]</button>
 </div>
