@@ -1,4 +1,5 @@
 import type { CaseGraph, FactKey, Fragment } from '../case/types.js';
+import { playTyped } from './ladder.js';
 
 export class UnsolvableCaseError extends Error {
   report?: SolverReport; // partial report, set by solve() so callers can inspect softLocks
@@ -13,13 +14,11 @@ export interface SolverReport {
   elapsed: number; // ms
 }
 
-// shortcut: fact sources are hardcoded here, not read from the graph; G2's `has-fragment`
-// is met by any unlock, so G2 is reachable right after G1 by design. Upgrade when
-// graphs carry their own fact producers (v2 generator).
+// shortcut: fact sources are hardcoded here, not read from the graph. The player can always say hello and
+// ask where the case file is kept; reporting a delivered fragment produces its `found:` fact. Upgrade when
+// graphs carry their own fact producers (v2 generator). The typed walk below runs the real GameCore too.
 /** Facts the player can always produce by talking. */
-const ROOT_FACTS: FactKey[] = ['greeting'];
-/** Facts earned by unlocking fragments (F1 makes torch042 point at the site). */
-const FRAGMENT_FACTS: Record<string, FactKey[]> = { F1: ['site-pointer'] };
+const ROOT_FACTS: FactKey[] = ['greeting', 'where-kept'];
 
 const GROUP_RE = /\b(\d{3})\b/;
 
@@ -60,7 +59,7 @@ export function solve(graph: CaseGraph): SolverReport {
   const available = (): FactKey[] => {
     const out = new Set<FactKey>(ROOT_FACTS);
     if (unlocked.size > 0) out.add('has-fragment');
-    for (const id of unlocked) for (const k of FRAGMENT_FACTS[id] ?? []) out.add(k);
+    for (const id of unlocked) out.add(`found:${id}`);
     return [...out];
   };
   const reachable = (g: CaseGraph['gates'][number]): boolean => {
@@ -89,8 +88,7 @@ export function solve(graph: CaseGraph): SolverReport {
     const g = next[0]!; // BFS: take the first reachable gate per level
     for (const k of available()) facts.add(k);
     path.push(g.id);
-    // TODO(G-parser): submit g.solution to the base parser and assert it unlocks the gate.
-    // Until the parser exists, require a real, non-empty solution string.
+    // A real, non-empty solution string; the typed walk below proves the parser opens every group.
     const ok = fragIds.has(g.unlocksFragment) && g.solution.trim().length > 0;
     report.gates.push({ id: g.id, solution: g.solution, pass: ok, path: [...path] });
     if (!ok) fail(`gate ${g.id} has empty solution or unlocks a missing fragment`);
@@ -107,6 +105,11 @@ export function solve(graph: CaseGraph): SolverReport {
   if (!report.reachesEnding) {
     report.softLocks.push(`S${step}`);
     fail(`final state cannot reach an ending (seed ${graph.seed})`);
+  }
+  try {
+    playTyped(graph); // the parser, the lead, the dialer: typed solutions through digitsOf
+  } catch (e) {
+    fail((e as Error).message);
   }
   report.passed = code !== null && code === graph.relayCode && report.gates.every((x) => x.pass);
   if (!report.passed) fail(`relay code not assemblable (seed ${graph.seed})`);

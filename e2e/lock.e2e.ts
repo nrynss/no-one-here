@@ -101,10 +101,12 @@ test('a contact who has gone offline does not interrupt', async ({ page }) => {
   await begin(page);
   await say(page, 'hi torch042, i am here'); // F1
   await expect(page.getByText('group 314 is on the fax.')).toBeVisible();
-  await say(page, 'what about the site?'); // F2: two fragments are out
+  await say(page, 'the fax says three one four'); // F1 reported: F2 arrives
   await expect(page.getByText('she left a voicemail.')).toBeVisible();
-  await say(page, 'what about the site?'); // F3
+  await say(page, 'she says nine seven one'); // F2 reported
+  await say(page, 'where is the case file kept?'); // F3
   await expect(page.getByText('the site has it.')).toBeVisible();
+  await say(page, 'zzz'); // the echo takes this turn
   await page.evaluate(() => (window.__tts.hold = true));
   await say(page, 'zzz'); // the next turn without a fragment: the ally is cut off and goes offline
   await expect.poll(() => page.evaluate(() => window.__tts.pending)).toBeGreaterThan(0);
@@ -181,8 +183,8 @@ test('a new player reaches every fragment with on-screen cues only (no keywords)
   await say(page, 'zzz');
   await expect(slots).not.toHaveCount(0); // the first fragment is in by the third line at the latest
   await expect(page.getByText(/FAX\[1\]/)).toBeVisible();
-  await say(page, 'zzz');
-  await say(page, 'zzz');
+  // Each open lead is accepted by the floor on its fifth unaccepted turn; the archive follows the ladder (3 more).
+  for (let i = 0; i < 11; i++) await say(page, 'zzz');
   await expect(slots).toHaveCount(9, { timeout: 15_000 }); // nothing in the game needed a word the player was not shown
   await expect(page.getByRole('button', { name: 'DIAL' })).toBeEnabled();
 });
@@ -190,7 +192,7 @@ test('a new player reaches every fragment with on-screen cues only (no keywords)
 test('a new fragment opens its mail and shows a NEW MAIL line in the comms pane', async ({ page }) => {
   await begin(page);
   await say(page, 'hi torch042, i am here');
-  await say(page, 'what about the site?'); // F2: the voicemail transcript is mail
+  await say(page, 'the fax says 314'); // F1 reported, F2 arrives: the voicemail transcript is mail
   await expect(page.getByRole('button', { name: /NEW MAIL/ })).toBeVisible();
   await expect(page.getByTestId('email-body')).toContainText('she');
 });
@@ -221,8 +223,9 @@ test('?seed=5 still starts that case', async ({ page }) => {
 test('when the watcher is the one talking, an attempt is answered by the watcher, in the watcher thread', async ({ page }) => {
   await begin(page);
   await say(page, 'zzz'); // F1
-  await say(page, 'zzz'); // F2
-  await say(page, 'zzz'); // two fragments are out: the ally is cut off and the watcher takes over
+  await say(page, '314'); // F2
+  await say(page, '971'); // F2 found (bare digits leave the echo nothing to swap, so the cut comes next)
+  await say(page, 'zzz'); // the ally is cut off and the watcher takes over
   await page.evaluate(() => (window.__tts.hold = true));
   await say(page, 'zzz'); // the watcher's own line
   await expect.poll(() => page.evaluate(() => window.__tts.pending)).toBeGreaterThan(0);
@@ -235,8 +238,7 @@ test('when the watcher is the one talking, an attempt is answered by the watcher
 
 test('an email fragment opens in the INBOX with a NEW MAIL line', async ({ page }) => {
   await begin(page, '/e2e/harness.html?seed=1'); // seed 1: F2 is an email
-  await say(page, 'zzz');
-  await say(page, 'zzz');
+  for (let i = 0; i < 6; i++) await say(page, 'zzz'); // F1 at once, then the floor accepts it on the fifth turn and F2 arrives
   await expect(page.getByRole('button', { name: /NEW MAIL/ })).toBeVisible();
   await expect(page.getByTestId('email-body')).toContainText('Recovered: F2');
 });

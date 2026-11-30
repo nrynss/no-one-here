@@ -47,15 +47,17 @@ test('seed 0: the correct solution path reaches the Escape ending as a guest', a
   await expect(page.getByTestId('fax-viewer')).not.toContainText('NO IMAGE');
   await page.getByRole('tab', { name: /INBOX/ }).click();
 
-  // F2 (voicemail, group 971). The gate order in the case graph fires G2 before G3.
-  await say(page, 'what about the site?');
+  // F2 (voicemail, group 971): it arrives when the player reports the fax group.
+  await say(page, 'the fax says three one four');
   await expect(page.getByText('she left a voicemail.')).toBeVisible();
   await expect(slots).toHaveCount(6);
   await expect(inbox).toContainText('Voicemail (1 new message)'); // transcript in the inbox, so the clue works without sound
   await expect.poll(() => artefacts.get('/artefacts/wakefield/voicemail-f2.mp3')).toBe('ok');
 
+  // The voicemail group is reported (F2 found); the archive opens once the player asks where the file is kept.
+  await say(page, 'she says nine seven one');
   // F3: the archive page. The group is in a comment, so the player views the source.
-  await say(page, 'what about the site?');
+  await say(page, 'where is the case file kept?');
   await expect(page.getByText('NEW FILE RECEIVED')).toBeVisible();
   await expect(page.getByTestId('url-bar')).toHaveText(/wakefield\/case-files-f3\.html/);
   await page.getByRole('button', { name: '[SRC]' }).click();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import {
-  createStreamFilter, filterToken, replaceDenylist, replaceHandles, rewriteEmails, rewritePhones, rewriteUrls,
+  createStreamFilter, filterToken, hasForeignGroup, replaceDenylist, replaceHandles, rewriteEmails, rewritePhones, rewriteUrls,
 } from './index';
 
 const deny = ['Jane Doe', 'Acme Corp', 'Zoë Müller'];
@@ -167,5 +167,19 @@ describe('CodeRabbit follow-ups (PR #4)', () => {
   );
   it('keeps the email fix after the handle rule', () => {
     expect(filterToken('alice!@a.io', [])).toBe('alice!@thehum.invalid');
+  });
+});
+
+describe('hasForeignGroup', () => {
+  const groups = ['314', '971', '086'];
+  it('rejects a line that holds a 3-digit group the case does not have', () => {
+    expect(hasForeignGroup("it's 3 1 9", groups)).toBe(true);
+    expect(hasForeignGroup('try three one nine', groups)).toBe(true);
+    expect(hasForeignGroup('319', groups)).toBe(true);
+  });
+  it('passes a line with no group, or with one of the case groups', () => {
+    expect(hasForeignGroup('have a look at the fax. go on.', groups)).toBe(false);
+    expect(hasForeignGroup('it says 314', groups)).toBe(false);
+    expect(hasForeignGroup('it was 2002', groups)).toBe(false);
   });
 });

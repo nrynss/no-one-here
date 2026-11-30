@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { generate } from '../case/generator.js';
 import { solve, UnsolvableCaseError } from './index.js';
-import { solveWithLadder } from './ladder.js';
+import { playTyped, solveWithLadder, turnLimit } from './ladder.js';
+import { ACCEPT_FLOOR_AT, NUDGE_FRAGMENT_AT } from '../contracts/index.js';
 
 describe('solver', () => {
   it('passes seeds 0-99', () => {
@@ -56,8 +57,31 @@ describe('solver', () => {
   });
 });
 
-describe('nudge ladder (rule 8)', () => {
-  it('every seed 0..99 opens all fragments from text no contract matches, in 5 turns (1 + 1 + 3)', () => {
-    for (let s = 0; s < 100; s++) expect(solveWithLadder(generate(s)).turns).toBeLessThanOrEqual(5);
+describe('rule 8: the full state machine reaches nine digits', () => {
+  it('seeds 0-99: junk-only and location-only input open every group within the derived limit', () => {
+    for (let s = 0; s < 100; s++) {
+      const g = generate(s);
+      const { turns } = solveWithLadder(g);
+      expect(turns).toBeLessThanOrEqual(turnLimit(g));
+    }
+  });
+
+  it('the limit comes from the constants: gates x (ladder + floor)', () => {
+    expect(turnLimit(generate(0))).toBe(3 * (NUDGE_FRAGMENT_AT + ACCEPT_FLOOR_AT));
+  });
+
+  it('seeds 0-99: typed solutions in four spoken forms fill the dialer with the relay code', () => {
+    for (let s = 0; s < 100; s++) {
+      const g = generate(s);
+      expect(playTyped(g)).toBeLessThanOrEqual(turnLimit(g));
+    }
+  });
+
+  it('a duplicate-group seed still solves (acceptance is per lead)', () => {
+    const g = generate(0);
+    g.fragments[1]!.value = g.fragments[1]!.value.replaceAll('971', '314');
+    g.relayCode = '086-314-314';
+    expect(playTyped(g)).toBeGreaterThan(0);
+    expect(solveWithLadder(g).turns).toBeLessThanOrEqual(turnLimit(g));
   });
 });

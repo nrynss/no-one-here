@@ -41,6 +41,21 @@
     "watcher": "that's all of it. dial.",
     "gone": "it's all there. dial it."
   },
+  "ack": {
+    "ally": "yes. that's the one, love.",
+    "watcher": "yes. that one.",
+    "gone": "yes. i know that one."
+  },
+  "partial": {
+    "ally": "close, love. look at it again.",
+    "watcher": "not that. again.",
+    "gone": "nearly. read it again."
+  },
+  "floor": {
+    "ally": "all right. that's that one, then.",
+    "watcher": "fine. that one.",
+    "gone": "ok. that one."
+  },
   "close": {
     "voice": "you can leave. nobody has, yet."
   }

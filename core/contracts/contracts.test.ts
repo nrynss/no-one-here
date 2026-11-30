@@ -45,22 +45,25 @@ describe('GameCore', () => {
   it('the widening is for the first gate only: a later line that matches nothing does not unlock by itself', () => {
     const { core } = make();
     core.submit('hello'); // F1
-    core.submit('anything'); // F2 (has-fragment)
+    core.submit('it says 314'); // F1 found, F2 delivered
+    core.submit('971'); // F2 found
     const r = core.submit('what is the weather like');
     expect(r.unlockedFragment).toBeNull();
     expect(r.nudge).toEqual({ gate: 'G3', rung: 1 });
   });
 
-  it('the site keyword reads as no fact before F1 is held', () => {
+  it('a where-kept ask before F1 is remembered, and the first line still counts as the greeting', () => {
     const { core } = make();
-    expect(core.submit('tell me about the site').facts).toEqual(['greeting']); // the widened first line, not the site
+    expect(core.submit('tell me about the site').facts).toEqual(['where-kept', 'greeting']);
+    expect(core.asked('where-kept')).toBe(true);
   });
 
-  it('site question works once F1 is held', () => {
+  it('the archive opens only once F2 is found and the file was asked about', () => {
     const { core } = make();
     core.submit('hello');
-    expect(core.submit('what about the site?').unlockedFragment?.id).toBe('F2');
-    expect(core.submit('what about the site?').unlockedFragment?.id).toBe('F3');
+    expect(core.submit('what about the site?').unlockedFragment).toBeNull(); // F1 is the open lead
+    core.submit('314'); // F2 delivered
+    expect(core.submit('971').unlockedFragment?.id).toBe('F3'); // asked earlier: counts now
   });
 
   it('does not mutate the state passed in', () => {
@@ -142,11 +145,12 @@ describe('GameCore d1 rung (submitAsync)', () => {
     expect(core.state.shownFacts).not.toContain('invented-fact');
   });
 
-  it('d1 cannot skip the fragment rule: site-pointer needs F1 first', async () => {
+  it('d1 cannot skip the gates: a where-kept answer before F1 opens nothing but the greeting gate', async () => {
     const core = withD1(async (_i, c) => ({ factKey: c.factKey, confidence: 0.95 }));
     const r = await core.submitAsync('zzz');
-    expect(r.facts).toEqual(['greeting']); // site-pointer filtered out before F1
+    expect(r.facts).toEqual(['greeting', 'where-kept']); // d1 may name where-kept; G3 still needs F2 found
     expect(r.unlockedFragment?.id).toBe('F1');
+    expect(core.state.unlockedFragments).toEqual(['F1']);
   });
 
   it('a failing classifier falls back to the base layer', async () => {
@@ -162,7 +166,8 @@ describe('nudge ladder (horror-tone rule 8)', () => {
     const graph = generate(0);
     const core = new GameCore(graph, fresh(0));
     core.submit('hello'); // F1
-    core.submit('anything'); // F2
+    core.submit('314'); // F1 found, F2 delivered
+    core.submit('971'); // F2 found
     return core;
   };
 
@@ -180,21 +185,23 @@ describe('nudge ladder (horror-tone rule 8)', () => {
     const core = atG3();
     core.submit('zzz');
     core.submit('zzz');
-    expect(core.submit('what about the site').unlockedFragment?.id).toBe('F3');
+    expect(core.submit('where is the case file kept?').unlockedFragment?.id).toBe('F3');
   });
 
   it('a turn that reads a fact not yet shown is not a miss', () => {
     const core = new GameCore(generate(0), fresh(0));
     core.submit('hello');
-    core.submit('anything');
-    const r = core.submit('what about the site'); // site-pointer is new: it opens G3
+    core.submit('314');
+    core.submit('971');
+    const r = core.submit('what about the site'); // where-kept is new: it opens G3
     expect(r.nudge).toBeUndefined();
     expect(r.unlockedFragment?.id).toBe('F3');
   });
 
   it('nothing is pending once every gate is open: no nudge', () => {
     const core = atG3();
-    core.submit('site');
+    core.submit('site'); // F3 delivered
+    core.submit('086'); // F3 found
     expect(core.submit('zzz').nudge).toBeUndefined();
   });
 
@@ -209,13 +216,15 @@ describe('nudge ladder (horror-tone rule 8)', () => {
   it('R1: a keyword line that only repeats the greeting still climbs the ladder to F3', () => {
     const core = new GameCore(generate(0), fresh(0));
     const got: (string | undefined)[] = [];
-    for (let i = 0; i < 12; i++) got.push(core.submit('hello, is anyone here?').unlockedFragment?.id);
-    expect(got.indexOf('F3')).toBe(4); // F1, F2, rung 1, rung 2, F3
+    for (let i = 0; i < 24; i++) got.push(core.submit('hello, is anyone here?').unlockedFragment?.id);
+    expect(got.indexOf('F1')).toBe(0);
+    expect(got.indexOf('F2')).toBe(5); // F1 is the open lead: five turns, then the floor accepts it and F2 arrives
+    expect(got.indexOf('F3')).toBe(13); // five more for F2, then the ladder: found turn is free, rung 1, rung 2, F3
   });
 
   it('the first-line widening applies only before any fragment: junk later reads no fact', () => {
     const st = fresh(0);
-    st.unlockedFragments = ['F1', 'F2']; // a resumed save with no 'greeting' recorded
+    st.unlockedFragments = ['F1', 'F2']; // an old save with no 'greeting' recorded: both count as found
     const core = new GameCore(generate(0), st);
     const r = core.submit('zzz');
     expect(r.facts).toEqual([]);
