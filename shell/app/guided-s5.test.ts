@@ -158,9 +158,14 @@ describe('S5: dial and ending', () => {
     await settle();
     expect(document.querySelector('[data-testid="source"]')).toBeTruthy();
     const voice = generate(0).contacts.find((c) => c.id === 'voice')!.handle;
+    let sawTyping = false;
+    const watch = new MutationObserver(() => (sawTyping ||= !!document.querySelector('.thread .typing')?.textContent?.includes(voice)));
+    watch.observe(document.body, { childList: true, subtree: true, characterData: true });
     button('DIAL')!.click();
     for (let i = 0; i < 400 && !document.querySelector('.close-case'); i++) await new Promise((r) => setTimeout(r, 50));
+    watch.disconnect();
     expect(document.querySelector('.close-case'), 'close button after the last line').toBeTruthy();
+    expect(sawTyping, 'the voice thread showed its typing cue before its first line').toBe(true);
     expect(document.querySelector('.contacts button.active .handle')?.textContent).toBe(voice);
     expect(document.querySelector('.thread')?.textContent).toContain('now it is learning from you.'); // text, with no sound
     expect(document.querySelector('[data-testid="source"]'), 'rendered, not source').toBeNull();
