@@ -12,6 +12,8 @@ export interface Fragment {
   medium: 'chat' | 'email' | 'fax' | 'archive' | 'dialer';
   value: string;        // the actual clue content
   verified: boolean;    // true = carries in-fiction "verified" mark
+  /** What a contact may say about this item: chat-safe, no digit, no hidden-page text. The model gets this, never `value`. */
+  cue?: string;
 }
 
 // Gate: an unlock contract

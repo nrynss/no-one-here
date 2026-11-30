@@ -1,0 +1,23 @@
+{
+  "F1": {
+    "cue": "a fax came through. tell them to open it and say what group it shows.",
+    "hints": [
+      "the fax is in the INBOX, on the FAX tab. open it.",
+      "read the fax. one group is printed on it. tell your contact which."
+    ]
+  },
+  "F2": {
+    "cue": "she left a voicemail. tell them to listen and say what group she gives.",
+    "hints": [
+      "the voicemail is in the INBOX. open the message and listen.",
+      "the message has a transcript if you cannot hear it. tell your contact the group she gives."
+    ]
+  },
+  "F3": {
+    "cue": "the case files are on the site. tell them to open the page and look at its source.",
+    "hints": [
+      "the case files page is in the ARCHIVE. open it.",
+      "view the page source. tell your contact the group you find."
+    ]
+  }
+}

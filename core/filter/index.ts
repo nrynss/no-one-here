@@ -1,4 +1,5 @@
 import { normalise } from '../parser/normalise';
+import { digitsOf } from '../parser/digits';
 
 const FICTION_HANDLES = ['torch042', 'spectre', 'm0xie'];
 const REDACTED = '[REDACTED]';
@@ -109,4 +110,13 @@ export function createStreamFilter(denylist: string[]): { push(chunk: string): s
       return filterToken(rest, denylist);
     },
   };
+}
+
+/**
+ * Post-check for a contact line. True when the line holds a 3-digit group (typed or spoken) that is
+ * not one of the case's own groups: the model may invent one ("it's 3 1 9"), and a player who
+ * types it would waste turns. A line with a real group passes here; the cue never carries one.
+ */
+export function hasForeignGroup(text: string, caseGroups: readonly string[]): boolean {
+  return digitsOf(text).some((d) => d.length === 3 && !caseGroups.includes(d));
 }

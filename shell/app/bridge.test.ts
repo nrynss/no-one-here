@@ -164,10 +164,9 @@ describe('Bridge', () => {
   it('echo: after two facts the authorised text is the core mutation, not model text', async () => {
     const r = rig([['a'], ['b'], ['c'], ['d'], ['e']]);
     await r.bridge.onPlayerInput('hello torch042');
-    await r.bridge.onPlayerInput('tell me about the site please'); // F2 turn
-    await r.bridge.onPlayerInput('tell me about the site'); // site-pointer fact, F3
-    await r.bridge.onPlayerInput('the ally goes quiet'); // the disappearance turn comes first
-    await r.bridge.onPlayerInput('i was very lonely tonight');
+    await r.bridge.onPlayerInput('314'); // F1 found, F2 delivered
+    await r.bridge.onPlayerInput('971'); // F2 found: its acknowledgement turn, nothing else
+    await r.bridge.onPlayerInput('i was very lonely tonight'); // the turn after: the echo goes first, the cut after
     const echoCall = r.cast.calls.find((c) => c.authorisedFragment?.id === 'ECHO');
     expect(echoCall).toBeDefined();
     const echoed = echoCall!.authorisedFragment!.value;
@@ -182,7 +181,8 @@ describe('Bridge', () => {
     const long = ['this is a very long sentence the ally never gets to finish saying aloud'];
     const r = rig([['x'], ['y'], long, ['z']]);
     await r.bridge.onPlayerInput('hi torch042'); // F1
-    await r.bridge.onPlayerInput('anything'); // F2
+    await r.bridge.onPlayerInput('314'); // F1 found, F2 delivered
+    await r.bridge.onPlayerInput('971'); // F2 found
     await settle();
     const before = r.text.torch042!.length; // the medium lines said so far are scripted and whole
     await r.bridge.onPlayerInput('still there?'); // no unlock, 2 fragments out: the cut-off
@@ -251,7 +251,7 @@ describe('Bridge', () => {
     await r.bridge.onPlayerInput('hello');
     expect(r.text.torch042).toContain('one');
     expect(r.log[r.log.indexOf('end:torch042') - 1]).toBe('untyping:torch042');
-    await r.bridge.onPlayerInput('anything');
+    await r.bridge.onPlayerInput('314'); // reports F1: the next lead arrives and the reply is voiced
     expect(r.text.torch042).toContain('second reply works');
   });
 
@@ -272,7 +272,8 @@ describe('Bridge', () => {
     };
     const r = rig([], { cast, stallMs: 3000 });
     await r.bridge.onPlayerInput('hello'); // F1
-    await r.bridge.onPlayerInput('anything'); // F2
+    await r.bridge.onPlayerInput('314'); // F2
+    await r.bridge.onPlayerInput('971'); // F2 found
     await r.bridge.onPlayerInput('still there?'); // disappearance, cut at 18..37 chars
     expect(asked).toBeLessThanOrEqual(3); // the old loop waited for a 4th token and sat out the stall timer
   });
@@ -280,9 +281,8 @@ describe('Bridge', () => {
   it('R8: the echo is saved when it is scheduled', async () => {
     const r = rig([['a'], ['b'], ['c'], ['d'], ['e']]);
     await r.bridge.onPlayerInput('hello torch042');
-    await r.bridge.onPlayerInput('tell me about the site please');
-    await r.bridge.onPlayerInput('tell me about the site');
-    await r.bridge.onPlayerInput('the ally goes quiet');
+    await r.bridge.onPlayerInput('314');
+    await r.bridge.onPlayerInput('971');
     const before = r.saves.length;
     await r.bridge.onPlayerInput('i was very lonely tonight'); // echo scheduled here, no unlock
     expect(r.core.state.shownFacts).toContain('beat:echo');
@@ -536,17 +536,18 @@ describe('Bridge nudge ladder', () => {
   // The turn after F2 is the disappearance: the ally is cut off (that miss is the absence rung) and the watcher is next.
   const atG3 = async (opts: Parameters<typeof rig>[1] = {}) => {
     const r = rig([['a'], ['b'], ['this is a very long sentence the ally never gets to finish'], ['d'], ['e'], ['f']], opts);
-    await r.bridge.onPlayerInput('hi torch042');
-    await r.bridge.onPlayerInput('anything');
-    await r.bridge.onPlayerInput('still there?');
-    await settle();
+    for (const t of ['hi torch042', '314', '971', 'still there?']) {
+      await r.bridge.onPlayerInput(t);
+      await settle(); // the authored where-to-look line holds the lock for a moment
+    }
     return r;
   };
 
   it('rung 1 is absence: the cue shows, then goes, with no message and no model call', async () => {
     const r = rig([['a'], ['b']]);
     await r.bridge.onPlayerInput('hi torch042'); // F1
-    await r.bridge.onPlayerInput('anything'); // F2
+    await r.bridge.onPlayerInput('314'); // F2
+    await r.bridge.onPlayerInput('971'); // F2 found
     r.core.state.contactStates.ally = { online: true, lastSeen: null, disappeared: false };
     await settle();
     // the cut-off beat is still ahead; skip it by marking it done so this turn is a plain miss
@@ -602,10 +603,11 @@ describe('Bridge nudge ladder', () => {
     await r.bridge.onPlayerInput('hi torch042');
     await settle();
     expect(r.text.torch042).toContain(mediumLine('ally', 'fax')!);
-    await r.bridge.onPlayerInput('anything');
+    await r.bridge.onPlayerInput('314');
     await settle();
     expect(r.text.torch042).toContain(mediumLine('ally', 'voicemail')!);
     expect(r.text.torch042).not.toContain(dialerHint('ally')!);
+    await r.bridge.onPlayerInput('971');
     await r.bridge.onPlayerInput('site');
     await settle();
     expect(r.core.state.unlockedFragments).toHaveLength(3);

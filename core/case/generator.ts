@@ -1,6 +1,7 @@
 import type { CaseGraph, Contact, Fragment } from './types.js';
 import { seed as makePrng, type PRNG } from './prng.js';
 import { solve, UnsolvableCaseError } from '../solver/index.js';
+import { cueFor } from '../guided/hints.js';
 import { cardPathFor, voiceForRole } from './seeds/wakefield/cards.js';
 
 export { UnsolvableCaseError };
@@ -49,18 +50,20 @@ function build(seedN: number, groups: [string, string, string], media: [Medium, 
     { id: 'F2', medium: media[1], value: `"second group" voicemail: ${g2.split('').join('... ')}... she's still on the line. Group ${g2}.`, verified: false },
     { id: 'F3', medium: media[2], value: `case-files page, view-source comment: group ${g3}.`, verified: true },
   ];
-  return {
+  const graph: CaseGraph = {
     seed: seedN,
     fragments,
     gates: [
       { id: 'G1', requiredFacts: ['greeting'], unlocksFragment: 'F1', hint1: 'Say hello to the ally.', hint2: 'Tell them you are here.', solution: `hi ${handles[0]}, i'm here` },
-      { id: 'G2', requiredFacts: ['has-fragment'], unlocksFragment: 'F2', hint1: 'Wait. The line will ring.', hint2: 'Keep working the first group.', solution: 'scheduler: fires after the first group is found' },
-      { id: 'G3', requiredFacts: ['site-pointer'], unlocksFragment: 'F3', hint1: 'Ask about the site.', hint2: 'View the page source.', solution: `${handles[0]}, what about the site?` },
+      { id: 'G2', requiredFacts: ['found:F1'], unlocksFragment: 'F2', hint1: 'Wait. The line will ring.', hint2: 'Keep working the first group.', solution: 'report the first group to the ally' },
+      { id: 'G3', requiredFacts: ['where-kept', 'found:F2'], unlocksFragment: 'F3', hint1: 'Ask where the case file is kept.', hint2: 'View the page source.', solution: `${handles[0]}, where is the case file kept?` },
     ],
     contacts: [contact('ally', handles[0]), contact('watcher', handles[1]), contact('gone', handles[2]), contact('voice', 'the-voice')],
     relayCode: ordered.join('-'),
     endings: [{ id: 'escape' }, { id: 'long-night' }, { id: 'unfinished' }],
   };
+  for (const f of graph.fragments) f.cue = cueFor(graph, f);
+  return graph;
 }
 
 function wakefield(): CaseGraph {
