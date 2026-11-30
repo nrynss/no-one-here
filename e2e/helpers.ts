@@ -1,4 +1,8 @@
 import { expect, type Page } from '@playwright/test';
+import { generate } from '../core/case/generator.js';
+import { serialise } from '../core/save/index.js';
+import type { SaveState } from '../core/case/types.js';
+import { newSave } from '../shell/app/session.js';
 
 /** Collects every request URL the page makes (incl. frames and workers). */
 export function recordRequests(page: Page): string[] {
@@ -36,7 +40,58 @@ export async function say(page: Page, text: string): Promise<void> {
   await box.press('Enter');
 }
 
+export const box = (page: Page) => page.locator('textarea');
+/** Every line a contact said (the player's own lines are `.msg.player`). */
+export const theirs = (page: Page) => page.locator('.msg:not(.player) .text');
+/** The dialer's filled digit slots. */
+export const slots = (page: Page) => page.locator('[data-testid="slot"] .digit');
+
+export interface BeginOpts {
+  /** The player's first line. It is a real turn: any line starts the exchange and delivers F1. */
+  first?: string;
+  /** Runs after "who is this?" and before the first line (to set a harness control). */
+  before?: (page: Page) => Promise<void>;
+  /** Wait for the F1 pointer and ask lines (default). False leaves the first turn running. */
+  settle?: boolean;
+}
+
+/** Installer, Beat 1 and the player's first line: the state a player is in when they first can type. F1 (the fax) is delivered. */
+export async function begin(page: Page, url = '/e2e/harness.html', o: BeginOpts = {}): Promise<void> {
+  await page.goto(url);
+  await startGame(page);
+  await expect(page.getByText('Press any key to continue')).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press('Space');
+  await expect(page.getByText('who is this?')).toBeVisible({ timeout: 15_000 });
+  await o.before?.(page);
+  await say(page, o.first ?? 'hi torch042, i am here');
+  if (o.settle === false) return;
+  await expect(page.getByText('the fax is in your inbox.')).toBeVisible();
+  await expect(page.getByText('tell me what it says, love.')).toBeVisible(); // the last scripted line of the F1 turn
+  await expect(box(page)).toHaveAttribute('aria-busy', 'false');
+}
+
 /** The landing page comes first. Press START, as a player does; the installer follows. */
 export async function startGame(page: Page): Promise<void> {
   await page.getByRole('button', { name: '[ START ]' }).click();
+}
+
+/** Delivered (in the player's panes) but not reported: the dialer stays empty. */
+export const delivered = (...ids: string[]) => (st: SaveState) => {
+  st.unlockedFragments.push(...ids);
+  st.shownFacts.push('beat:guided', 'greeting');
+};
+/** Reported (found): each fills its dialer group. */
+export const found = (...ids: string[]) => (st: SaveState) => {
+  st.unlockedFragments.push(...ids);
+  st.shownFacts.push('beat:guided', 'greeting', ...ids.map((i) => `found:${i}`));
+};
+
+/** Starts the game from a seed 0 save (no landing page, no installer) and waits for the comms box. */
+export async function boot(page: Page, setup: (st: SaveState) => void = () => {}, beat = 3): Promise<void> {
+  const st = newSave(generate(0));
+  st.currentBeat = beat;
+  setup(st);
+  await page.addInitScript((save) => localStorage.setItem('thehum:save', save), serialise(st));
+  await page.goto('/e2e/harness.html');
+  await expect(box(page)).toHaveAttribute('aria-busy', 'false', { timeout: 40_000 });
 }
