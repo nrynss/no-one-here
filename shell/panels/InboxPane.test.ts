@@ -205,4 +205,11 @@ describe('InboxPane layout', () => {
     click(q('.row'));
     expect(q('[data-testid=who-to-tell]')).toBeNull();
   });
+
+  it('reports the initially open email through onopened', () => {
+    const onopened = vi.fn();
+    render({ emails, initialOpenEmailId: 'e2', onopened });
+    flushSync();
+    expect(onopened).toHaveBeenCalledWith('mail', 'e2');
+  });
 });

@@ -458,3 +458,36 @@ describe('chat actions and hint', () => {
     expect(target.querySelectorAll('.msg')).toHaveLength(0);
   });
 });
+
+describe('review fixes', () => {
+  it('a queued player line does not mark a thread unread', () => {
+    const { pane, target } = setup();
+    pane.appendToken('spectre', 'a');
+    pane.addMessage({ handle: 'spectre', time: '1', text: 'mine', fromPlayer: true });
+    (target.querySelectorAll('.presence button')[1] as HTMLElement).click();
+    flushSync();
+    (target.querySelectorAll('.presence button')[0] as HTMLElement).click();
+    pane.endMessage('spectre');
+    flushSync();
+    expect(target.querySelector('.presence li:nth-child(2) .unread')).toBeNull();
+  });
+
+  it('offerAction falls back to the thread when the queue holds only player lines', () => {
+    const { pane, target } = setup();
+    pane.addMessage({ handle: 'torch042', time: '1', text: 'hello', fromPlayer: false });
+    pane.appendToken('torch042', 'x');
+    pane.addMessage({ handle: 'torch042', time: '1', text: 'me', fromPlayer: true });
+    pane.offerAction('torch042', { label: 'Open fax', kind: 'fax', id: 'f1' });
+    flushSync();
+    expect(target.querySelector('.action')).not.toBeNull();
+  });
+
+  it('Enter during IME composition is ignored', () => {
+    const onattempt = vi.fn();
+    const onsubmit = vi.fn();
+    const { target } = setup({ locked: true, onattempt, onsubmit });
+    const ta = type(target, 'x');
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true }));
+    expect(onattempt).not.toHaveBeenCalled();
+  });
+});

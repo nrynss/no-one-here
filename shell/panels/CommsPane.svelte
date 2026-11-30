@@ -129,16 +129,17 @@
     delete queued[handle];
     if (!threads[handle]) threads[handle] = [];
     threads[handle].push(...waiting);
-    markUnread(handle);
+    if (waiting.some((m) => !m.fromPlayer)) markUnread(handle);
   }
 
   /** Puts an action button under the newest line from `handle`. Authored data only. */
   export function offerAction(handle: string, action: ChatAction): void {
-    const list = queued[handle]?.length ? queued[handle] : threads[handle];
-    for (let i = (list?.length ?? 0) - 1; i >= 0; i--) {
-      if (!list[i].fromPlayer) {
-        list[i].action = action;
-        return;
+    for (const list of [queued[handle], threads[handle]]) {
+      for (let i = (list?.length ?? 0) - 1; i >= 0; i--) {
+        if (!list[i].fromPlayer) {
+          list[i].action = action;
+          return;
+        }
       }
     }
   }
@@ -177,6 +178,8 @@
   }
 
   function onkeydown(e: KeyboardEvent) {
+    // An IME confirmation sends Enter too; it is not a send and not an attempt.
+    if (e.isComposing) return;
     if (locked) {
       const printable = e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey;
       const now = Date.now();

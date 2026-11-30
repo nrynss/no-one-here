@@ -48,7 +48,10 @@
 
   // A message that starts open counts as read: tell the parent once after mount.
   onMount(() => {
-    if (openEmail) mark('email', openEmail);
+    if (openEmail) {
+      mark('email', openEmail);
+      onopened?.('mail', openEmail);
+    }
   });
 
   let lastRequest = 0;
