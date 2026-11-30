@@ -143,7 +143,7 @@
     </div>
     <button type="button" class="dial" class:ready={full} disabled={!full} onclick={dial}>{full ? 'DIAL' : 'AWAITING SIGNAL'}</button>
     <p class="console" class:online={isReady}>
-      {#if isReady}RELAY CONSOLE ONLINE — {groups} of 3 groups{:else}RELAY CONSOLE OFFLINE — case files restoring…{/if}
+      {#if isReady && full}all three groups in. press DIAL.{:else if isReady}RELAY CONSOLE ONLINE — {groups} of 3 groups{:else}RELAY CONSOLE OFFLINE — case files restoring…{/if}
     </p>
   {:else if phase !== 'connected'}
     <pre class="log" data-testid="log">{lines.join('\n')}{lines.length ? '\n' : ''}{typing}{#if phase === 'ringing'}

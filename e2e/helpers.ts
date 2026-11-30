@@ -30,7 +30,8 @@ export function recordArtefacts(page: Page): Map<string, string> {
 
 export async function say(page: Page, text: string): Promise<void> {
   const box = page.locator('textarea');
-  await expect(box).toBeEditable({ timeout: 40_000 }); // the box is shut while a contact types or speaks
+  await expect(box).toBeEditable({ timeout: 40_000 });
+  await expect(box).toHaveAttribute('aria-busy', 'false', { timeout: 40_000 }); // a draft is kept, not sent, while a contact types or speaks
   await box.fill(text);
   await box.press('Enter');
 }

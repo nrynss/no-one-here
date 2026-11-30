@@ -33,6 +33,10 @@
     /** Loads the raw HTML for an asset path. Default: same-origin fetch of that path. */
     fetchPage?: (assetPath: string) => Promise<string>;
     onnavigate?: (url: string) => void;
+    /** A page was opened by a request or by a link the player clicked (not the start page). */
+    onopened?: (kind: 'archive', url: string) => void;
+    /** The player switched the view between rendered and source. */
+    onsource?: (on: boolean) => void;
     bannerMs?: number;
   }
 
@@ -42,6 +46,8 @@
     assetBase = DEFAULT_ASSET_BASE,
     fetchPage,
     onnavigate,
+    onopened,
+    onsource,
     bannerMs = 3000,
   }: Props = $props();
 
@@ -93,7 +99,14 @@
     bannerTimer = setTimeout(() => (banner = false), bannerMs);
   }
 
-  function navigate(raw: string, announce = false) {
+  function setSource(on: boolean) {
+    if (viewSource === on) return;
+    viewSource = on;
+    onsource?.(on);
+  }
+
+  /** `fromRequest`: an arrival the shell asked for. It shows the rendered page, even if the player left source on. */
+  function navigate(raw: string, announce = false, fromRequest = false, opened = true) {
     // Links stay inside the fiction: anything that is not an in-fiction URL is ignored.
     const url = normaliseFictionUrl(raw, current || undefined);
     if (!url) {
@@ -101,8 +114,10 @@
       if (!current) status = 'missing';
       return;
     }
+    if (fromRequest) setSource(false);
     history = pushUrl(history, url);
     onnavigate?.(url);
+    if (opened) onopened?.('archive', url);
     if (announce) showBanner();
     void load(url);
   }
@@ -121,7 +136,7 @@
   $effect(() => {
     if (started) return;
     started = true;
-    untrack(() => navigate(startUrl));
+    untrack(() => navigate(startUrl, false, false, false));
     return () => clearTimeout(bannerTimer);
   });
 
@@ -129,7 +144,7 @@
     const r = request;
     if (!r || r.id === lastRequestId) return;
     lastRequestId = r.id;
-    untrack(() => navigate(r.url, r.announce ?? false));
+    untrack(() => navigate(r.url, r.announce ?? false, true));
   });
 
   function onFrameLoad(e: Event) {
@@ -152,7 +167,12 @@
     <button type="button" class="nav" class:dim={!canBack(history)} disabled={!canBack(history)} aria-label="Back" onclick={back}>◄</button>
     <button type="button" class="nav" class:dim={!canForward(history)} disabled={!canForward(history)} aria-label="Forward" onclick={forward}>►</button>
     <div class="url" data-testid="url-bar" role="textbox" aria-readonly="true" aria-label="Address" title={current}>{current}</div>
-    <button type="button" class="nav src" onclick={() => (viewSource = !viewSource)}>{viewSource ? '[RENDERED]' : '[SRC]'}</button>
+    <button
+      type="button"
+      class="nav src"
+      title={viewSource ? 'Back to the page' : 'VIEW SOURCE: see the raw page text'}
+      aria-label={viewSource ? 'Show rendered page' : 'View source'}
+      onclick={() => setSource(!viewSource)}>{viewSource ? '[RENDERED]' : '[VIEW SOURCE]'}</button>
   </div>
 
   {#if banner}

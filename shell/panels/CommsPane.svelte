@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import type { ChatAction } from '../app/guided-types';
   import type { Contact, Message, MicState } from './comms/types';
   import { canStartMic, MIC_LABEL, presenceTooltip } from './comms/types';
 
@@ -17,6 +18,9 @@
     onattempt,
     onsubmit,
     onselect,
+    onaction,
+    onhint,
+    hintLine = '',
   }: {
     contacts: Contact[];
     initialMessages?: Record<string, Message[]>;
@@ -36,6 +40,12 @@
     onattempt?: () => void;
     onsubmit?: (text: string, handle: string) => void;
     onselect?: (handle: string) => void;
+    /** A chat action button under a line was pressed. */
+    onaction?: (action: ChatAction) => void;
+    /** [ NEED A HINT? ] was pressed. The button shows only when this is given. */
+    onhint?: () => void;
+    /** The hint text, shown as a system line (never as a contact). */
+    hintLine?: string;
   } = $props();
 
   // Presentational state only. Game state lives in GameCore (design.md).
@@ -47,12 +57,21 @@
   // Handles whose newest message is still receiving tokens.
   let streaming: Record<string, boolean> = {};
   let draft = $state('');
+  // Threads that got a line while another thread was the recipient.
+  let unread = $state<Record<string, boolean>>({});
   // Authored messages that arrived while their contact was mid-stream. Shown after endMessage.
   const queued: Record<string, Message[]> = {};
   const ATTEMPT_BURST_MS = 1500;
   let lastAttempt = -Infinity;
 
   const current = $derived(activeHandle || contacts[0]?.handle || '');
+  $effect(() => {
+    if (unread[current]) unread[current] = false;
+  });
+  // A line from a contact never moves the recipient; it only marks the thread.
+  function markUnread(handle: string, m?: Message) {
+    if (handle !== current && !m?.fromPlayer) unread[handle] = true;
+  }
   const anyTyping = $derived(Object.values(typing).some(Boolean));
   const thread = $derived(threads[current] ?? []);
   const micOn = $derived(micState === 'idle' || micState === 'listening' || micState === 'paused');
@@ -98,6 +117,7 @@
     } else {
       list.push({ handle, time: nowLabel(), text: token, fromPlayer: false });
       streaming[handle] = true;
+      markUnread(handle);
     }
   }
 
@@ -109,6 +129,18 @@
     delete queued[handle];
     if (!threads[handle]) threads[handle] = [];
     threads[handle].push(...waiting);
+    markUnread(handle);
+  }
+
+  /** Puts an action button under the newest line from `handle`. Authored data only. */
+  export function offerAction(handle: string, action: ChatAction): void {
+    const list = queued[handle]?.length ? queued[handle] : threads[handle];
+    for (let i = (list?.length ?? 0) - 1; i >= 0; i--) {
+      if (!list[i].fromPlayer) {
+        list[i].action = action;
+        return;
+      }
+    }
   }
 
   /**
@@ -124,6 +156,7 @@
     }
     if (!threads[key]) threads[key] = [];
     threads[key].push(m);
+    markUnread(key, m);
   }
 
   function select(handle: string) {
@@ -133,6 +166,7 @@
 
   function submit() {
     const text = draft.trim();
+    // A locked or typing turn keeps the draft: the box stays editable, only the send waits.
     if (!text || locked || anyTyping || !current) return;
     if (!threads[current]) threads[current] = [];
     threads[current].push({ handle: 'YOU', time: nowLabel(), text, fromPlayer: true });
@@ -146,12 +180,13 @@
     if (locked) {
       const printable = e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey;
       const now = Date.now();
-      if ((printable || e.key === 'Enter') && now - lastAttempt >= ATTEMPT_BURST_MS) {
+      if (!printable && e.key === 'Enter' && now - lastAttempt >= ATTEMPT_BURST_MS) {
         lastAttempt = now;
         onattempt?.();
       }
     }
     // submit() refuses while locked, so Enter on a locked box does nothing but the attempt cue.
+    // Printable keys on a locked box just type into the draft.
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       submit();
@@ -168,10 +203,12 @@
           type="button"
           class:active={c.handle === current}
           class:speaking={c.handle === activeSpeaker}
+          aria-current={c.handle === current ? 'true' : undefined}
           onclick={() => select(c.handle)}
         >
           <span class="dot" aria-hidden="true">{c.online ? '●' : '○'}</span>
           <span class="handle">{c.handle}</span>
+          {#if unread[c.handle]}<span class="unread" aria-label="new line">●</span>{/if}
           {#if !c.online && c.lastSeen}<span class="seen">— last seen {c.lastSeen}</span>{/if}
         </button>
       </li>
@@ -184,10 +221,17 @@
       <div class="msg" class:player={m.fromPlayer}>
         <div class="meta"><span class="who">{m.handle}</span> <span class="time">({m.time})</span></div>
         <div class="text">{m.text}</div>
+        {#if m.action}
+          {@const a = m.action}
+          <button type="button" class="action" onclick={() => onaction?.(a)}>[ {a.label} ]</button>
+        {/if}
       </div>
     {/each}
     {#if typing[current]}
       <div class="typing">{current} is typing  <span class="caret">▌</span></div>
+    {/if}
+    {#if hintLine}
+      <div class="sysline" data-testid="hint-line"><span class="sys">HINT</span> {hintLine}</div>
     {/if}
   </div>
 
@@ -198,16 +242,19 @@
     <button type="button" class="notice" onclick={() => (notice = '')}>{notice}</button>
   {/if}
   {#if inputVisible}
+    <div class="to-line" data-testid="to-line">To: <span class="to-handle">{current}</span></div>
     <div class="input-row">
       <textarea
         rows="1"
         placeholder={placeholder}
-        aria-label="Message"
-        readonly={locked || anyTyping}
-        aria-disabled={locked || anyTyping}
+        aria-label={current ? `Reply to ${current}` : 'Message'}
+        aria-busy={locked || anyTyping}
         bind:value={draft}
         {onkeydown}
       ></textarea>
+      {#if onhint}
+        <button type="button" class="micbtn hintbtn" onclick={() => onhint?.()}>[ NEED A HINT? ]</button>
+      {/if}
       <button type="button" class="micbtn" disabled={!onmic || !canStartMic(micState)} onclick={() => onmic?.()}>[ MIC ]</button>
     </div>
     <div class="mic-line" data-mic={micState}>
@@ -361,8 +408,49 @@
   textarea::placeholder {
     color: var(--text-dim);
   }
-  textarea[aria-disabled='true'] {
-    opacity: 0.6;
+  .to-line {
+    padding: var(--s1) var(--s2) 0;
+    color: var(--text-dim);
+    font-size: 0.875rem;
+  }
+  .to-handle {
+    color: var(--accent);
+  }
+  /* The recipient row carries a marker; the text is CSS so the row's own text stays the handle. */
+  .presence button[aria-current='true'] .handle::before {
+    content: '› ';
+    color: var(--accent);
+  }
+  .unread {
+    color: var(--accent);
+  }
+  .action {
+    display: inline-block;
+    margin-top: var(--s1);
+    padding: var(--s1) var(--s3);
+    font: 1.25rem 'VT323', 'Courier New', monospace;
+    color: var(--text);
+    background: var(--panel-edge);
+    border: var(--bevel-w) solid var(--bevel-hi);
+    border-right-color: var(--bevel-lo);
+    border-bottom-color: var(--bevel-lo);
+    border-radius: 0;
+    cursor: pointer;
+  }
+  .action:active {
+    border-color: var(--bevel-lo) var(--bevel-hi) var(--bevel-hi) var(--bevel-lo);
+  }
+  .sysline {
+    margin-top: var(--s2);
+    padding: var(--s1) var(--s2);
+    background: var(--bevel-lo);
+    border: var(--bevel-w) solid var(--panel-edge);
+    color: var(--text);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .sys {
+    color: var(--text-dim);
   }
   .notice {
     margin: 0 var(--s1);

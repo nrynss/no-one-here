@@ -33,6 +33,24 @@ describe('dialer script helpers', () => {
 });
 
 describe('DialerPane', () => {
+  it('groups not given stay empty, and the console line and ready look come only when all nine are in', () => {
+    const props = reactiveProps<{ digits: Array<string | null>; ready: boolean }>({
+      digits: ['0', '8', '6', null, null, null, '3', '1', '4'],
+      ready: true,
+    });
+    cmp = mount(DialerPane, { target: document.body, props });
+    flushSync();
+    const text = [...document.body.querySelectorAll('[data-testid=slot]')].map((e) => e.textContent?.trim());
+    expect(text).toEqual(['0', '8', '6', '_', '_', '_', '3', '1', '4']);
+    expect(document.body.querySelector('.console')!.textContent).not.toContain('press DIAL');
+    expect(dialBtn().classList.contains('ready')).toBe(false);
+    props.digits = [...FULL];
+    flushSync();
+    expect(document.body.querySelector('.console')!.textContent!.trim()).toBe('all three groups in. press DIAL.');
+    expect(dialBtn().classList.contains('ready')).toBe(true);
+    expect(dialBtn().textContent).toBe('DIAL');
+  });
+
   it('shows nine slots, a disabled AWAITING SIGNAL button and the offline text', () => {
     render({ digits: [null, '1', ...Array(7).fill(null)], offline: true });
     const slots = document.body.querySelectorAll('[data-testid=slot]');

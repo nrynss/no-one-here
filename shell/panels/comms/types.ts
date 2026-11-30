@@ -1,3 +1,5 @@
+import type { ChatAction } from '../../app/guided-types';
+
 export type Contact = {
   handle: string;
   online: boolean;
@@ -11,6 +13,8 @@ export type Message = {
   time: string;
   text: string;
   fromPlayer: boolean;
+  /** A button under the line (authored data from the shell, never model text). */
+  action?: ChatAction;
 };
 
 export type MicState = 'off' | 'starting' | 'idle' | 'listening' | 'paused' | 'denied' | 'error';

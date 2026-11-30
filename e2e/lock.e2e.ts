@@ -36,7 +36,7 @@ async function begin(page: Page, url = '/e2e/harness.html', o: BeginOpts = {}): 
   if (o.settle === false) return;
   await expect(page.getByText('the fax is in your inbox.')).toBeVisible();
   await expect(page.getByText('tell me what it says, love.')).toBeVisible(); // the last scripted line of the F1 turn
-  await expect(box(page)).toBeEditable();
+  await expect(box(page)).toHaveAttribute('aria-busy', 'false');
 }
 
 /** The ack and F2 lines have been shown (their text is complete); the audio is still "playing". The box is open, the mic is shut. */
@@ -51,7 +51,7 @@ async function voicePlaying(page: Page): Promise<void> {
 async function textPending(page: Page): Promise<void> {
   await page.evaluate(() => (window.__tts.gate = true));
   await say(page, 'the fax says three one four');
-  await expect(box(page)).toHaveJSProperty('readOnly', true);
+  await expect(box(page)).toHaveAttribute('aria-busy', 'true');
 }
 
 const endAudio = (page: Page) => page.evaluate(() => ((window.__tts.hold = false), window.__tts.end()));
@@ -59,7 +59,7 @@ const endAudio = (page: Page) => page.evaluate(() => ((window.__tts.hold = false
 test('the box opens when the text is complete, though the voice plays on; the mic stays paused until it ends', async ({ page }) => {
   await begin(page);
   await voicePlaying(page);
-  await expect(box(page)).toBeEditable(); // the text is on screen: nobody is typing
+  await expect(box(page)).toHaveAttribute('aria-busy', 'false'); // the text is on screen: nobody is typing
   expect(await page.evaluate(() => window.__stt.paused)).toBe(true);
   await endAudio(page);
   await expect.poll(() => page.evaluate(() => window.__stt.paused)).toBe(false);
@@ -70,14 +70,14 @@ test('typing while locked adds no YOU message and changes no saved state', async
   await textPending(page);
   const you = await youCount(page);
   const saved = await page.evaluate(() => localStorage.getItem('thehum:save'));
-  await box(page).press('x');
+  await box(page).press('x'); // the box takes the key: a draft is kept, not sent
   await box(page).press('Enter');
   await page.waitForTimeout(500);
   expect(await youCount(page)).toBe(you);
-  expect(await box(page).inputValue()).toBe('');
+  expect(await box(page).inputValue()).toBe('x');
   expect(await page.evaluate(() => localStorage.getItem('thehum:save'))).toBe(saved);
   await page.evaluate(() => window.__tts.start());
-  await expect(box(page)).toBeEditable();
+  await expect(box(page)).toHaveAttribute('aria-busy', 'false');
 });
 
 test('first attempt: variant 1 of the speaking role, in its thread, after its message, once per window', async ({ page }) => {
@@ -85,8 +85,8 @@ test('first attempt: variant 1 of the speaking role, in its thread, after its me
   await voicePlaying(page);
   const line1 = pick('ally', 1)!;
   const hold = await page.evaluateHandle(() => window.__bridge.hold('torch042')); // shuts the box after the text, as a typing contact would
-  await expect(box(page)).toHaveJSProperty('readOnly', true);
-  await box(page).press('x');
+  await expect(box(page)).toHaveAttribute('aria-busy', 'true');
+  await box(page).press('Enter');
   await page.waitForTimeout(500);
   await expect(theirs(page).last()).not.toHaveText(line1); // the line waits for the voice ahead of it
   await endAudio(page);
@@ -94,7 +94,7 @@ test('first attempt: variant 1 of the speaking role, in its thread, after its me
   await expect(theirs(page).filter({ hasText: 'she left a voicemail.' })).toHaveCount(1); // after the message it interrupts, not inside it
   const n = await theirs(page).count();
   await page.waitForTimeout(1700); // past the pane's own 1.5 s burst guard, same busy window
-  await box(page).press('y');
+  await box(page).press('Enter');
   await box(page).press('Enter');
   await page.waitForTimeout(600);
   expect(await theirs(page).count()).toBe(n);
@@ -106,16 +106,16 @@ test('per role the lines climb, one per window, and after the last there is sile
   const lines = 10;
   for (let k = 1; k <= lines + 1; k++) {
     const hold = await page.evaluateHandle(() => window.__bridge.hold('torch042'));
-    await expect(box(page)).toHaveJSProperty('readOnly', true);
+    await expect(box(page)).toHaveAttribute('aria-busy', 'true');
     const n = await theirs(page).count();
-    await box(page).press('x');
+    await box(page).press('Enter');
     if (k <= lines) await expect(theirs(page).last()).toHaveText(pick('ally', k)!);
     else {
       await page.waitForTimeout(700);
       expect(await theirs(page).count()).toBe(n); // the cap: no line
     }
     await hold.evaluate((r) => (r as () => void)());
-    await expect(box(page)).toBeEditable();
+    await expect(box(page)).toHaveAttribute('aria-busy', 'false');
     await page.waitForTimeout(1550); // the pane allows one attempt per 1.5 s
   }
 });
@@ -132,9 +132,9 @@ test('a contact who has gone offline does not interrupt', async ({ page }) => {
   await say(page, 'zzz'); // the next turn without a fragment: the ally is cut off and goes offline
   await expect.poll(() => page.evaluate(() => window.__tts.pending)).toBeGreaterThan(0);
   const hold = await page.evaluateHandle(() => window.__bridge.hold('torch042')); // the box is open once the text is done: shut it
-  await expect(box(page)).toHaveJSProperty('readOnly', true);
+  await expect(box(page)).toHaveAttribute('aria-busy', 'true');
   const n = await theirs(page).count();
-  await box(page).press('x');
+  await box(page).press('Enter');
   await page.waitForTimeout(800);
   expect(await theirs(page).count()).toBe(n);
   await endAudio(page);
@@ -147,7 +147,7 @@ test('a voice that never ends never strands typed play: the box is open, and a r
   await page.clock.install();
   await begin(page);
   await voicePlaying(page); // the voice is held and never ends
-  await expect(box(page)).toBeEditable();
+  await expect(box(page)).toHaveAttribute('aria-busy', 'false');
   const slots = page.locator('[data-testid="slot"] .digit');
   await expect(slots).toHaveCount(3);
   await say(page, 'she says nine seven one');
@@ -156,7 +156,7 @@ test('a voice that never ends never strands typed play: the box is open, and a r
     await page.clock.fastForward(21_000);
     await expect(slots).toHaveCount(6, { timeout: 1000 });
   }).toPass({ timeout: 30_000 });
-  await expect(box(page)).toBeEditable();
+  await expect(box(page)).toHaveAttribute('aria-busy', 'false');
 });
 
 test('a spoken line while a contact talks is dropped; the mic is paused, then resumed and accepted', async ({ page }) => {
@@ -168,7 +168,7 @@ test('a spoken line while a contact talks is dropped; the mic is paused, then re
   await page.waitForTimeout(300);
   expect(await youCount(page)).toBe(you);
   await endAudio(page);
-  await expect(box(page)).toBeEditable();
+  await expect(box(page)).toHaveAttribute('aria-busy', 'false');
   await expect.poll(() => page.evaluate(() => window.__stt.paused)).toBe(false);
   await page.evaluate(() => window.__stt.emit('what about the site'));
   await expect(page.locator('.msg.player')).toHaveCount(you + 1);
@@ -188,7 +188,7 @@ test('the reveal keeps the box shut in the gaps between the voice lines', async 
     w.__open = [];
     w.__iv = window.setInterval(() => {
       const t = document.body.textContent ?? '';
-      if (t.includes('zero eight six') && !t.includes('now it is learning')) w.__open.push(!document.querySelector('textarea')!.readOnly);
+      if (t.includes('zero eight six') && !t.includes('now it is learning')) w.__open.push(document.querySelector('textarea')!.getAttribute('aria-busy') === 'false');
     }, 20);
   });
   await expect(page.getByText('now it is learning from you.')).toBeVisible({ timeout: 30_000 });
@@ -252,8 +252,8 @@ test('when the watcher is the one talking, an attempt is answered by the watcher
   await say(page, 'zzz'); // the watcher's own line
   await expect.poll(() => page.evaluate(() => window.__tts.pending)).toBeGreaterThan(0);
   await page.evaluateHandle(() => window.__bridge.hold('spectre')); // the box is open once the text is done: shut it
-  await expect(box(page)).toHaveJSProperty('readOnly', true);
-  await box(page).press('x');
+  await expect(box(page)).toHaveAttribute('aria-busy', 'true');
+  await box(page).press('Enter');
   await endAudio(page); // the interruption shows when its voice starts, after the line ahead of it
   await expect(theirs(page).last()).toHaveText(pick('watcher', 1)!);
   await expect(page.locator('.presence button.active')).toContainText('spectre'); // the thread on screen is the watcher's
@@ -287,7 +287,7 @@ test('HELP takes focus on [ OK ] and gives it back to HELP when closed', async (
 test('the contact text is not in the page until its voice starts; the cue stays up', async ({ page }) => {
   // The next voice has not made a sound yet: the player's first line is a turn whose text waits for it.
   await begin(page, '/e2e/harness.html', { before: async (p) => void (await p.evaluate(() => (window.__tts.gate = true))), settle: false });
-  await expect(box(page)).toHaveJSProperty('readOnly', true);
+  await expect(box(page)).toHaveAttribute('aria-busy', 'true');
   await page.waitForTimeout(1000); // far more than the model needs; the mock answers at once
   await expect(page.getByText('the fax is in your inbox.')).toHaveCount(0);
   await expect(page.locator('.typing')).toBeVisible();

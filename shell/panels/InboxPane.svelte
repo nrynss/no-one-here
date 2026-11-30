@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { DEFAULT_ASSET_BASE, isAssetPath } from './archive/urls';
+  import type { OpenRequest } from '../app/guided-types';
   import type { EmailItem, FaxItem, InboxTab } from './inbox/types';
 
   interface Props {
@@ -14,7 +15,11 @@
     /** [VIEW] on an attachment: the parent navigates ArchivePane to this in-fiction URL. */
     onviewattachment?: (url: string) => void;
     /** Opens this message (and the INBOX tab) when `n` changes. For a message that has just arrived. */
-    openRequest?: { n: number; id: string } | null;
+    openRequest?: { n: number; id: string; kind?: OpenRequest['kind'] } | null;
+    /** Any open, from a request or a click. */
+    onopened?: (kind: OpenRequest['kind'], id: string) => void;
+    /** Shown under a voicemail transcript ("who to tell"). Authored text from the shell. */
+    whoToTell?: string;
     /** The player themselves clicked a tab or a message (not an arrival). Ends the NEW MAIL line. */
     onseen?: () => void;
   }
@@ -27,6 +32,8 @@
     onread,
     onviewattachment,
     openRequest = null,
+    onopened,
+    whoToTell = '',
     onseen,
   }: Props = $props();
 
@@ -49,8 +56,14 @@
     const r = openRequest;
     if (!r || r.n === lastRequest) return;
     lastRequest = r.n;
-    tab = 'inbox';
-    showEmail(r.id);
+    // A fax request switches to the FAX tab and opens the row in one step.
+    if (r.kind === 'fax') {
+      tab = 'fax';
+      showFax(r.id);
+    } else {
+      tab = 'inbox';
+      showEmail(r.id);
+    }
   });
 
   const isUnread = (key: string, flag?: boolean) => !!flag && !seen[key];
@@ -82,10 +95,12 @@
   function showEmail(id: string) {
     openEmail = id;
     mark('email', id);
+    onopened?.('mail', id);
   }
   function showFax(id: string) {
     openFax = id;
     mark('fax', id);
+    onopened?.('fax', id);
   }
 </script>
 
@@ -119,6 +134,10 @@
 TO:      {email.to ?? 'you'}
 DATE:    {email.date}
 SUBJECT: {email.subject}</pre>
+        {#if email.transcript}
+          <pre class="text transcript" data-testid="transcript">{email.transcript}</pre>
+          {#if whoToTell}<p class="whotell" data-testid="who-to-tell">{whoToTell}</p>{/if}
+        {/if}
         <pre class="text">{email.body}</pre>
         {#each email.attachments ?? [] as att (att.url)}
           <div class="attachment">
@@ -291,6 +310,14 @@ SUBJECT: {email.subject}</pre>
   .headers {
     font-size: 0.8125rem;
     color: var(--text-dim);
+  }
+  .transcript {
+    padding-bottom: var(--s1);
+    border-bottom: var(--bevel-w) solid var(--panel-edge);
+  }
+  .whotell {
+    margin: 0 0 var(--s2);
+    color: var(--accent);
   }
   .attachment {
     display: flex;
