@@ -1,7 +1,9 @@
 // Renders the fixed contact lines (shell/app/audio-lines.ts) with the game's own TTS path and writes
 //   <weights>/models/audio-pack/<key>.ulaw   (8-bit mu-law, 24 kHz mono; not committed, goes to R2)
 //   public/audio-pack.json                   (committed: key, role, text, size and SHA-256 per file)
-// Usage: pnpm audio-pack [--weights <dir>]     (default .cache/weights; needs the Kokoro files from the manifest)
+// Usage: pnpm audio-pack [--weights <dir>] [--add]   (default .cache/weights; needs the Kokoro files from the manifest)
+// --add keeps the existing pack: lines already in public/audio-pack.json are skipped, so their files are never re-rendered
+// or overwritten, and only the missing lines are added to the folder and the manifest.
 // The same createTtsHandler runs here as in the browser (voice rewrite, sentence split, one voice per line),
 // on onnxruntime-node instead of WASM. The telephone filter is applied at playback, not baked in.
 import { createHash } from 'node:crypto';
@@ -48,11 +50,16 @@ const handle = createTtsHandler(
 );
 await handle({ type: 'contacts', contacts: generate(0).contacts });
 
-rmSync(dir, { recursive: true, force: true });
+const add = args.includes('--add');
+if (!add) rmSync(dir, { recursive: true, force: true });
 mkdirSync(dir, { recursive: true });
-const manifest: PackManifest = { format: 'ulaw8', sampleRate: PACK_SAMPLE_RATE, models: [] };
+const manifest: PackManifest = add
+  ? (JSON.parse(readFileSync('public/audio-pack.json', 'utf8')) as PackManifest)
+  : { format: 'ulaw8', sampleRate: PACK_SAMPLE_RATE, models: [] };
+const have = new Set(manifest.models.map((m) => m.id));
 let id = 0;
 for (const l of fixedLines(longNight)) {
+  if (have.has(await lineKey(l.voiceId, l.text))) continue;
   const rid = String(id++);
   chunks.set(rid, []);
   const finished = new Promise<void>((r) => done.set(rid, r));

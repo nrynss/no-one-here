@@ -5,6 +5,8 @@ import { AudioPack, lineKey, PACK_SAMPLE_RATE, ulawDecode, ulawEncode, type Pack
 import { TtsClient, type TtsWorkerLike } from './tts-client.js';
 import type { TtsRequest, TtsResponse } from './tts-protocol.js';
 import { fixedLines } from '../shell/app/audio-lines.js';
+import nudges from '../core/case/seeds/wakefield/nudges.json' with { type: 'json' };
+import { voiceForRole } from '../core/case/seeds/wakefield/cards.js';
 import { r2KeyFor } from '../worker/index.js';
 
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
@@ -160,6 +162,15 @@ describe('the committed pack', () => {
     for (const l of fixedLines(longNight)) if (!ids.has(await lineKey(l.voiceId, l.text))) missing.push(l.text);
     expect(missing).toEqual([]);
     expect(manifest.models.length).toBe(fixedLines(longNight).length);
+  });
+  it('lists every guided-path contact line, in the voice of the role that says it', () => {
+    const lines = fixedLines(longNight);
+    const has = (role: string, text: string): boolean => lines.some((l) => l.voiceId === voiceForRole(role) && l.text === text);
+    for (const group of [nudges.ack, nudges.partial, nudges.floor, nudges.ask]) {
+      for (const [role, t] of Object.entries(group)) expect(has(role, t), `${role}: ${t}`).toBe(true);
+    }
+    for (const [role, m] of Object.entries(nudges.partialIn)) for (const t of Object.values(m)) expect(has(role, t), `${role}: ${t}`).toBe(true);
+    expect(has('ally', nudges.beat1.identity)).toBe(true);
   });
   it('stays small and every file sits where the Worker serves R2', () => {
     expect(manifest.models.reduce((n, m) => n + m.sizeBytes, 0)).toBeLessThan(8 * 1024 * 1024);
