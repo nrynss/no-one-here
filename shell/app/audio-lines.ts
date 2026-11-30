@@ -1,6 +1,6 @@
 // Every authored line the game voices for case 0 (Wakefield). The audio pack renders exactly these.
 // A line missing here is still spoken, just by live Kokoro. Keep in step with bridge.ts (AUTHORED_FIRST, interrupt,
-// climb, afterFragment, sayCloseLine) and App.svelte (the reveal and Long Night).
+// climb, afterFragment, acknowledge, partialReply, the Beat 1 identity reply, sayCloseLine) and App.svelte (the reveal and Long Night).
 import interrupts from '../../core/case/seeds/wakefield/interrupts.json' with { type: 'json' };
 import nudges from '../../core/case/seeds/wakefield/nudges.json' with { type: 'json' };
 import { voiceForRole } from '../../core/case/seeds/wakefield/cards.js';
@@ -29,6 +29,11 @@ export function fixedLines(longNight: string): FixedLine[] {
   }
   for (const [role, m] of Object.entries(nudges.medium)) Object.values(m).forEach((t) => add(role, t));
   for (const [role, t] of Object.entries(nudges.dialer)) add(role, t);
+  for (const group of [nudges.ack, nudges.partial, nudges.floor, nudges.ask]) {
+    for (const [role, t] of Object.entries(group)) add(role, t);
+  }
+  for (const [role, m] of Object.entries(nudges.partialIn)) Object.values(m).forEach((t) => add(role, t));
+  add('ally', nudges.beat1.identity);
   add('voice', nudges.close.voice);
   add('voice', readback(generate(0).relayCode));
   REVEAL_LINES.forEach((t) => add('voice', t));
