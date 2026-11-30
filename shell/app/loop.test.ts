@@ -43,7 +43,7 @@ describe('App: the loop on the real screen', () => {
       props: {
         fadeMs: 0,
         sleep: async () => {},
-        engineFactory: () => engines([['group 314 is on the fax. ', 'call 212-867-', '5309 or bob@gmail.com now please']]),
+        engineFactory: () => engines([['the fax is waiting. ', 'call 212-867-', '5309 or bob@gmail.com now please'], ['ok.']]),
       },
     });
     await settle();
@@ -54,12 +54,19 @@ describe('App: the loop on the real screen', () => {
     flushSync();
     box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     await settle();
-    expect(document.body.textContent).toContain('group 314 is on the fax');
+    expect(document.body.textContent).toContain('the fax is waiting');
     expect(document.body.textContent).not.toMatch(/5309|gmail/); // filtered before it reached the pane
     const saved = JSON.parse(localStorage.getItem(SAVE_KEY)!);
     expect(saved.unlockedFragments).toEqual(['F1']); // unlocked by the player's words, saved at once
     expect(document.body.textContent).toMatch(/FAX\[1\]/); // the fax reached the inbox (unread badge)
-    // the relay digits for F1 are in the dialer
+    // delivered is not found: the fax is in the inbox, but the dialer stays empty until the player reports its group
+    expect(document.querySelectorAll('[data-testid="slot"] .digit')).toHaveLength(0);
+    box.value = 'the fax says three one four';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await settle();
+    expect(JSON.parse(localStorage.getItem(SAVE_KEY)!).shownFacts).toContain('found:F1');
     expect(document.querySelectorAll('[data-testid="slot"] .digit')).toHaveLength(3);
   });
 

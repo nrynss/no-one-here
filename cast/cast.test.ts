@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { buildPrompt, sample, generateTokens, SAMPLE_OPTS, type GenerateDeps } from './generate.js';
+import { buildPrompt, ECHO_FRAGMENT_ID, sample, generateTokens, SAMPLE_OPTS, type GenerateDeps } from './generate.js';
+import { ECHO_ID } from '../core/contracts/index.js';
 import { chooseShard, verifySha256, sha256Hex, cacheDtype, halfToFloat, lastLogits } from './init.js';
 import { createHandler, type CastRequest, type CastResponse, type WorkerDeps } from './protocol.js';
 import { CastClient, type WorkerLike } from './cast-client.js';
@@ -37,10 +38,23 @@ describe('buildPrompt', () => {
     const q = buildPrompt({ ...opts, conversationHistory: [{ role: 'contact', content: 'a' }, { role: 'player', content: 'x' }] });
     expect(q).not.toContain('who is this?');
   });
-  it('adds the authorised fragment to the system turn', () => {
-    const p = buildPrompt({ ...opts, authorisedFragment: { id: 'f', medium: 'chat', value: 'the code is red', verified: false } });
-    expect(p).toContain('the code is red');
-    expect(p.indexOf('the code is red')).toBeLessThan(p.indexOf('<|im_end|>'));
+  it('adds the authorised fragment CUE to the system turn, never its value', () => {
+    const f = { id: 'F1', medium: 'fax' as const, value: 'Ledger. Group 314. read them back to front', verified: true, cue: 'a fax came through. open it.' };
+    const p = buildPrompt({ ...opts, authorisedFragment: f });
+    expect(p).toContain('a fax came through. open it.');
+    expect(p.indexOf('a fax came through')).toBeLessThan(p.indexOf('<|im_end|>'));
+    expect(p).not.toContain('314');
+    expect(p).not.toContain('back to front');
+  });
+  it('a fragment with no cue adds nothing (the value is never the fallback)', () => {
+    const p = buildPrompt({ ...opts, authorisedFragment: { id: 'F9', medium: 'chat', value: 'the code is red', verified: false } });
+    expect(p).not.toContain('the code is red');
+    expect(p).not.toContain('You may now tell the player');
+  });
+  it('the echo is the one fragment whose value is said (it is the player\'s own words)', () => {
+    const p = buildPrompt({ ...opts, authorisedFragment: { id: ECHO_ID, medium: 'chat', value: 'you said hello there', verified: false } });
+    expect(p).toContain('you said hello there');
+    expect(ECHO_FRAGMENT_ID).toBe(ECHO_ID); // generate.ts does not import the core; this pins the two together
   });
 });
 

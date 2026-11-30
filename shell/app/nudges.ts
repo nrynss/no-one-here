@@ -11,6 +11,9 @@ export type Rung = { kind: 'absence' } | { kind: 'line'; text: string } | { kind
 const d = data as unknown as {
   ladder: Record<Role, Record<Gate, Rung[]>>;
   medium: Record<Role, Record<Medium, string>>;
+  partialIn: Record<Role, Record<Medium, string>>;
+  beat1: { identity: string };
+  ask: Record<Role, string>;
   dialer: Record<Role, string>;
   close: { voice: string };
 };
@@ -28,3 +31,11 @@ export const mediumLine = (role: Role, m: Medium): string | null => d.medium[rol
 export const dialerHint = (role: Role): string | null => d.dialer[role] ?? null;
 /** The voice, before the close-the-case button. */
 export const closeLine = (): string => d.close.voice;
+/** A plausible but incomplete try at the open lead: names where to look again, never what is there. */
+export const partialIn = (role: Role, m: Medium): string | null => d.partialIn[role]?.[m] ?? null;
+/** Beat 1: the reply to "who are you?". */
+export const identityLine = (): string => d.beat1.identity;
+/** Beat 1: the player asks who the ally is. A plain test on the first line; anything else starts the exchange. */
+export const isIdentityQuestion = (text: string): boolean => /\bwho\s+(are|is|am)\b|\bwho'?s\s+(this|there|that)\b|\byour\s+name\b|\bwhat\s+are\s+you\b/i.test(text);
+/** Said after a new item lands: the player's job is to say what it gives. */
+export const askLine = (role: Role): string | null => d.ask[role] ?? null;

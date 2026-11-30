@@ -56,6 +56,34 @@
     "watcher": "fine. that one.",
     "gone": "ok. that one."
   },
+  "ask": {
+    "ally": "tell me what it says, love.",
+    "watcher": "tell me what it says.",
+    "gone": "tell me what it says."
+  },
+  "partialIn": {
+    "ally": {
+      "mail": "close, love. read the mail again.",
+      "fax": "close, love. look at the fax again.",
+      "archive": "close, love. look at the page source again.",
+      "voicemail": "close, love. listen again. the transcript is in the mail."
+    },
+    "watcher": {
+      "mail": "not that. the mail again.",
+      "fax": "not that. the fax again.",
+      "archive": "not that. the source again.",
+      "voicemail": "not that. the voicemail again."
+    },
+    "gone": {
+      "mail": "nearly. the mail again.",
+      "fax": "nearly. the fax again.",
+      "archive": "nearly. the source again.",
+      "voicemail": "nearly. the voicemail again."
+    }
+  },
+  "beat1": {
+    "identity": "torch042, love. i kept the logs. someone had to."
+  },
   "close": {
     "voice": "you can leave. nobody has, yet."
   }

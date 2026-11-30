@@ -9,15 +9,20 @@ export interface SampleOpts {
 
 export const SAMPLE_OPTS: SampleOpts = { temperature: 0.1, topK: 50, repetitionPenalty: 1.05 };
 
+/** Same string as ECHO_ID in core/contracts (a test pins them together); not imported, to keep the worker bundle light. */
+export const ECHO_FRAGMENT_ID = 'ECHO';
+
 // What a contact that speaks first answers: the player logging on.
 export const ARRIVAL = 'who is this?';
 
 // LFM2 chat format. Contact turns are the assistant, player turns are the user.
 export function buildPrompt(opts: GenerateOpts): string {
   let system = opts.characterCard;
-  if (opts.authorisedFragment) {
-    system += `\n\nYou may now tell the player this, in your own words: ${opts.authorisedFragment.value}`;
-  }
+  const f = opts.authorisedFragment;
+  // The model gets the fragment's cue (what to point at, no group), never its value: the group stays in the document.
+  // The echo is the one exception: its value is the player's own words, with a word swapped (core/contracts ECHO_ID).
+  const said = f && (f.id === ECHO_FRAGMENT_ID ? f.value : f.cue);
+  if (said) system += `\n\nYou may now tell the player this, in your own words: ${said}`;
   const turn = (role: string, text: string) => `<|im_start|>${role}\n${text}<|im_end|>\n`;
   let out = '<|startoftext|>' + turn('system', system);
   for (const t of opts.conversationHistory) {

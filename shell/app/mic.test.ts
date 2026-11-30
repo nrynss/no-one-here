@@ -234,14 +234,19 @@ describe('F9: the NEW MAIL line stays until the player opens the INBOX', () => {
   });
   async function run() {
     await boot(fakeMic(), { yourTurnMs: 100000 });
-    const box = document.querySelector('textarea') as HTMLTextAreaElement;
-    box.value = 'hi torch042, i am here';
-    box.dispatchEvent(new Event('input', { bubbles: true }));
-    flushSync();
-    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    await settle();
+    const send = async (line: string) => {
+      const box = document.querySelector('textarea') as HTMLTextAreaElement;
+      box.value = line;
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      flushSync();
+      box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await settle();
+    };
+    await send('hi torch042, i am here'); // F1 lands: a fax, and no mail yet
+    expect(text('.notice.mail')).toBeUndefined();
+    expect(text('.notice:not(.mail)')).toBe('✉ NEW FAX — open the FAX tab');
+    await send('the fax says three one four'); // F1 found: F2 (the voicemail) lands as mail
     expect(text('.notice.mail')).toBe('✉ NEW MAIL — see INBOX');
-    expect(text('.notice:not(.mail)')).toBe('✉ NEW FAX — open the FAX tab'); // a second notice does not replace it
     (document.getElementById('inbox-tab-inbox') as HTMLButtonElement).click();
     await settle();
     expect(document.querySelector('.notice.mail')).toBeNull();

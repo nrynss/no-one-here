@@ -2,11 +2,16 @@
 // No Svelte in here. The Bridge takes holds; App.svelte reads busy / onChange (later wiring item).
 //
 // Holds are counted, so a run of lines (the reveal says four) stays locked between lines.
-// Watchdog: a hold with no progress for STALL_MS, or any hold older than MAX_MS, is released
+// Two kinds of hold. A TEXT hold (enter) is a contact typing or a line not shown yet: it shuts the input.
+// A VOICE hold (enterVoice) is a voice still playing after its text is complete: it does NOT shut the input,
+// it only keeps the microphone closed (`voicing`). A stalled voice must never strand typed play, so its cap is short.
+// Watchdog: a hold with no progress for STALL_MS, or any hold older than its cap, is released
 // and the console gets one warning. A dead AudioContext can never deadlock the UI.
 
 export const STALL_MS = 30_000;
 export const MAX_MS = 75_000;
+/** The longest a voice-only hold lasts. After this the microphone opens again whatever the audio does. */
+export const VOICE_MAX_MS = 20_000;
 
 /** Call to end the hold. `touch()` says "still alive" and restarts the stall timer. Safe to call twice. */
 export type Release = (() => void) & { touch(): void };
@@ -14,21 +19,27 @@ export type Release = (() => void) & { touch(): void };
 export interface TurnLockOpts {
   stallMs?: number;
   maxMs?: number;
+  voiceMaxMs?: number;
   warn?(msg: string): void;
 }
 
 interface Hold {
   handle: string;
+  voice: boolean;
   stall: ReturnType<typeof setTimeout>;
   max: ReturnType<typeof setTimeout>;
 }
 
 export class TurnLock {
   private readonly holds = new Set<Hold>();
+  private readonly voices = new Set<Hold>();
+  private readonly voiceListeners = new Set<(voicing: boolean) => void>();
+  private shownVoicing = false;
   private readonly listeners = new Set<(busy: boolean, handle: string | null) => void>();
   private readonly attempts = new Map<string, number>();
   private readonly stallMs: number;
   private readonly maxMs: number;
+  private readonly voiceMaxMs: number;
   private readonly warn: (msg: string) => void;
   private warned = false;
   private shownBusy = false; // what listeners last heard
@@ -38,6 +49,7 @@ export class TurnLock {
   constructor(o: TurnLockOpts = {}) {
     this.stallMs = o.stallMs ?? STALL_MS;
     this.maxMs = o.maxMs ?? MAX_MS;
+    this.voiceMaxMs = o.voiceMaxMs ?? VOICE_MAX_MS;
     this.warn = o.warn ?? ((m) => console.warn(m));
   }
 
@@ -45,20 +57,42 @@ export class TurnLock {
     return this.holds.size > 0;
   }
 
+  /** True while a voice plays on after its text is complete. The input is open; the microphone stays shut. */
+  get voicing(): boolean {
+    return this.voices.size > 0;
+  }
+
+  /** Takes one VOICE hold: the microphone stays shut, the input does not. Capped at VOICE_MAX_MS. After dispose() a no-op. */
+  enterVoice(handle: string): Release {
+    return this.take(handle, true);
+  }
+
+  /** Called when `voicing` flips. Returns an unsubscribe. */
+  onVoice(cb: (voicing: boolean) => void): () => void {
+    this.voiceListeners.add(cb);
+    return () => this.voiceListeners.delete(cb);
+  }
+
   /** Takes one hold for `handle`. After dispose() it hands back a no-op. */
   enter(handle: string): Release {
+    return this.take(handle, false);
+  }
+
+  private take(handle: string, voice: boolean): Release {
     if (this.disposed) return Object.assign(() => {}, { touch() {} });
+    const set = voice ? this.voices : this.holds;
     const hold: Hold = {
       handle,
+      voice,
       stall: setTimeout(() => this.expire(hold, 'stalled'), this.stallMs),
-      max: setTimeout(() => this.expire(hold, 'too long'), this.maxMs),
+      max: setTimeout(() => this.expire(hold, 'too long'), voice ? this.voiceMaxMs : this.maxMs),
     };
-    this.holds.add(hold);
+    set.add(hold);
     this.emit();
     const release = (): void => this.drop(hold);
     return Object.assign(release, {
       touch: () => {
-        if (!this.holds.has(hold)) return;
+        if (!set.has(hold)) return;
         clearTimeout(hold.stall);
         hold.stall = setTimeout(() => this.expire(hold, 'stalled'), this.stallMs);
       },
@@ -85,14 +119,16 @@ export class TurnLock {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    for (const h of this.holds) this.clear(h);
+    for (const h of [...this.holds, ...this.voices]) this.clear(h);
     this.holds.clear();
+    this.voices.clear();
     this.emit();
     this.listeners.clear();
+    this.voiceListeners.clear();
   }
 
   private expire(hold: Hold, why: string): void {
-    if (!this.holds.has(hold)) return;
+    if (!(hold.voice ? this.voices : this.holds).has(hold)) return;
     if (!this.warned) {
       this.warned = true;
       this.warn(`turn lock: released a hold on ${hold.handle} (${why})`);
@@ -101,7 +137,7 @@ export class TurnLock {
   }
 
   private drop(hold: Hold): void {
-    if (!this.holds.delete(hold)) return;
+    if (!(hold.voice ? this.voices : this.holds).delete(hold)) return;
     this.clear(hold);
     this.emit();
   }
@@ -113,6 +149,10 @@ export class TurnLock {
 
   /** Tells listeners when busy or the newest hold's handle changed, so "who is talking" stays true across nested holds. */
   private emit(): void {
+    if (this.voicing !== this.shownVoicing) {
+      this.shownVoicing = this.voicing;
+      for (const cb of [...this.voiceListeners]) cb(this.voicing);
+    }
     let last: string | null = null;
     for (const h of this.holds) last = h.handle;
     if (this.busy === this.shownBusy && last === this.shownHandle) return;

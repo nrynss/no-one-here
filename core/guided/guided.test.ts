@@ -293,7 +293,7 @@ describe('hints and cues', () => {
         const f = g.fragments.find((x) => x.medium === m);
         if (!f) continue;
         hit = true;
-        const place = { fax: /fax/i, email: /mail|message/i, chat: /voicemail/i, archive: /archive|page/i, dialer: /dialer|log/i }[m];
+        const place = { fax: /fax/i, email: /mail|message/i, chat: /message|mail/i, archive: /archive|page/i, dialer: /dialer|log/i }[m];
         expect(hintText(g, f, 1), `${m} rung 1`).toMatch(place);
         expect(f.cue, `${m} cue`).toMatch(place);
       }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MAX_MS, STALL_MS, TurnLock } from './turn-lock.js';
+import { MAX_MS, STALL_MS, TurnLock, VOICE_MAX_MS } from './turn-lock.js';
 
 describe('TurnLock', () => {
   beforeEach(() => vi.useFakeTimers());
@@ -76,6 +76,52 @@ describe('TurnLock', () => {
     expect(cb).toHaveBeenLastCalledWith(false, null);
     lock.enter('c')();
     expect(lock.busy).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a voice hold keeps the mic shut (voicing) but not the box (busy), and tells its own listeners', () => {
+    const lock = new TurnLock();
+    const busy = vi.fn();
+    const voicing = vi.fn();
+    lock.onChange(busy);
+    lock.onVoice(voicing);
+    const v = lock.enterVoice('torch042');
+    expect(lock.busy).toBe(false);
+    expect(lock.voicing).toBe(true);
+    expect(busy).not.toHaveBeenCalled();
+    expect(voicing).toHaveBeenCalledWith(true);
+    const t = lock.enter('torch042');
+    expect(lock.busy && lock.voicing).toBe(true);
+    t();
+    expect(lock.busy).toBe(false);
+    expect(lock.voicing).toBe(true); // the voice plays on after the text hold ends
+    v();
+    v();
+    expect(lock.voicing).toBe(false);
+    expect(voicing).toHaveBeenLastCalledWith(false);
+  });
+
+  it('a voice that never ends is released after VOICE_MAX_MS, well before a text hold would be', () => {
+    const warn = vi.fn();
+    const lock = new TurnLock({ warn });
+    lock.enterVoice('torch042');
+    const text = lock.enter('spectre');
+    vi.advanceTimersByTime(VOICE_MAX_MS + 1);
+    expect(lock.voicing).toBe(false);
+    expect(lock.busy).toBe(true); // the text hold is still within its own caps
+    expect(VOICE_MAX_MS).toBeLessThan(STALL_MS);
+    expect(warn).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(MAX_MS);
+    text();
+  });
+
+  it('dispose also clears voice holds', () => {
+    const lock = new TurnLock();
+    lock.enterVoice('a');
+    lock.dispose();
+    expect(lock.voicing).toBe(false);
+    lock.enterVoice('b')();
+    expect(lock.voicing).toBe(false);
     expect(vi.getTimerCount()).toBe(0);
   });
 });

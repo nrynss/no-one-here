@@ -8,12 +8,15 @@ import type { EmailItem } from '../panels/inbox/types.js';
 /** The recording's words, as the transcript every voice line must have (shell-ux, captions). Digits are spelled out. */
 export const VOICEMAIL_TRANSCRIPT = "nine... seven... one... she's still on the line.";
 
+/** Who must hear it: the player says what the voicemail gives, to the contact. Digit-free. */
+export const VOICEMAIL_WHO = 'torch042 cannot hear this one. tell torch042 what she says.';
+
 export const VOICEMAIL_EMAIL: EmailItem = {
   id: 'frag-F2-voicemail',
   from: 'unknown caller',
   date: '2:14 AM',
   subject: 'Voicemail (1 new message)',
-  body: `[voicemail, transcript]\n\n${VOICEMAIL_TRANSCRIPT}`,
+  body: `[voicemail, transcript]\n\n${VOICEMAIL_TRANSCRIPT}\n\n${VOICEMAIL_WHO}`,
   unread: true,
 };
 

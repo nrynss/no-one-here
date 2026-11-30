@@ -7,11 +7,11 @@ import App from '../shell/App.svelte';
 import { MockCastEngine } from '../cast/mock.js';
 import type { EngineFactory } from '../shell/app/engines.js';
 
-// One array per generate() call, in the order the game makes them for seed 0 (Case WAKEFIELD).
+// One array per generate() call, in the order the game makes them for seed 0 (Case WAKEFIELD). The player's first line is
+// a real turn, so the first call is F1. The model is told a cue, never a group: none of these lines holds a digit or a number word.
 const SCRIPT: string[][] = [
-  ["i've been waiting. ", 'are you there?'], // Beat 2 opener
-  ['there you are. ', 'group 314 is on the fax. ', 'read them back to front.'], // F1
-  ['she left a voicemail. ', 'nine... seven... one... ', 'group 971.'], // F2
+  ['there you are. ', 'the fax is in your inbox. ', 'read it to me.'], // F1
+  ['she left a voicemail. ', 'it is in your inbox.'], // F2
   ['the site has it. ', 'check the page source.'], // F3
 ];
 
