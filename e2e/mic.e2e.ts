@@ -15,8 +15,8 @@ async function toBeat1Line(page: Page): Promise<void> {
 }
 async function begin(page: Page): Promise<void> {
   await toBeat1Line(page);
-  await say(page, 'nobody');
-  await expect(page.getByText('are you there?')).toBeVisible();
+  await say(page, 'hi torch042, i am here'); // the first line is a real turn: F1 (the fax) and its pointer
+  await expect(page.getByText('tell me what it says, love.')).toBeVisible();
   await expect(box(page)).toBeEditable();
 }
 
@@ -58,8 +58,8 @@ test('F4: a line heard while a contact talks gets a notice and an authored answe
 test('F6: after Beat 1 line the strip says to reply; a quiet box says "your turn"', async ({ page }) => {
   await toBeat1Line(page);
   await expect(hint(page)).toHaveText('reply to torch042: type your name, or press [ MIC ]', { timeout: 20_000 });
-  await say(page, 'nobody');
-  await expect(page.getByText('are you there?')).toBeVisible();
+  await say(page, 'hi torch042, i am here');
+  await expect(page.getByText('tell me what it says, love.')).toBeVisible();
   await expect(box(page)).toBeEditable();
   await expect(hint(page)).toHaveText('new mail — open INBOX'); // the cold-open mail is waiting
   await page.getByRole('tab', { name: /INBOX/ }).click();
@@ -68,8 +68,7 @@ test('F6: after Beat 1 line the strip says to reply; a quiet box says "your turn
 
 test('F9: NEW MAIL stays on screen until the INBOX is opened', async ({ page }) => {
   await begin(page);
-  await say(page, 'hi torch042, i am here');
-  await expect(page.locator('.notice.mail')).toHaveText('✉ NEW MAIL — see INBOX');
+  await expect(page.locator('.notice.mail')).toHaveText('✉ NEW MAIL — see INBOX'); // torch042's cold-open mail
   await page.evaluate(() => window.__bridge.hold('torch042')); // other lines come and go
   await page.waitForTimeout(1500);
   await expect(page.locator('.notice.mail')).toBeVisible();
