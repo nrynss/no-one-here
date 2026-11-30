@@ -37,6 +37,13 @@ describe('reportsGroup', () => {
     expect(reportsGroup(say, group)).toBe(false);
   });
 
+  it('words that are keys of Object.prototype are not number words', () => {
+    for (const w of ['constructor', 'toString', 'valueOf', '__proto__', 'hasOwnProperty']) {
+      expect(reportsGroup(`three one four ${w}`, '314'), w).toBe(true);
+      expect(digitsOf(`twenty ${w}`), w).toEqual(['20']);
+    }
+  });
+
   it('a long digit dump is not a standalone group', () => {
     expect(digitsOf('3141592653589')).toEqual(['3141592653589']);
     expect(reportsGroup('3141592653589', '314')).toBe(false);
