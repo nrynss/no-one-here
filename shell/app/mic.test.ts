@@ -42,7 +42,7 @@ const settle = async () => {
   }
 };
 const text = (sel: string) => document.querySelector(sel)?.textContent?.replace(/\s+/g, ' ').trim();
-const micButton = () => document.querySelector('.micbtn') as HTMLButtonElement;
+const micButton = () => [...document.querySelectorAll('.micbtn')].find((b) => b.textContent === '[ MIC ]') as HTMLButtonElement;
 const micLine = () => text('.mic-line');
 
 let app: ReturnType<typeof mount> | undefined;
@@ -242,16 +242,16 @@ describe('F9: the NEW MAIL line stays until the player opens the INBOX', () => {
       box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
       await settle();
     };
-    await send('hi torch042, i am here'); // F1 lands: a fax, and no mail yet
+    await send('hi torch042, i am here'); // F1 lands: a fax (a chip and the strip say so, no notice line), and no mail yet
     expect(text('.notice.mail')).toBeUndefined();
-    expect(text('.notice:not(.mail)')).toBe('✉ NEW FAX — open the FAX tab');
+    expect(text('.notice:not(.mail)')).toBeUndefined();
     await send('the fax says three one four'); // F1 found: F2 (the voicemail) lands as mail
     expect(text('.notice.mail')).toBe('✉ NEW MAIL — see INBOX');
     (document.getElementById('inbox-tab-inbox') as HTMLButtonElement).click();
     await settle();
     expect(document.querySelector('.notice.mail')).toBeNull();
     await new Promise((r) => setTimeout(r, 1500)); // the status bar swaps its bar for the strip
-    expect(text('[data-testid="hint"]')).not.toContain('new fax'); // opening the INBOX also clears the fax line
+    expect(text('[data-testid="hint"]')).not.toContain('new mail'); // opening the INBOX also clears the mail cue
   }
 });
 

@@ -16,7 +16,7 @@
   import ReadingBackground from './reading/ReadingBackground.svelte';
   import StatusBar from './StatusBar.svelte';
   import { Bridge, type UiPort } from './app/bridge.js';
-  import type { ChatAction } from './app/guided-types.js';
+  import type { ChatAction, Cue, DeliverOptions, OpenRequest } from './app/guided-types.js';
   import { TurnLock } from './app/turn-lock.js';
   import { cardFor } from './app/cards.js';
   import { ESCAPE, LONG_NIGHT } from './app/endings.js';
@@ -25,11 +25,11 @@
   import { DENYLIST } from './app/denylist.js';
   import type { Engines, EngineFactory } from './app/engines.js';
   import { chooseStart, closeCase, persist, startSeed } from './app/session.js';
-  import { allDigits, archiveUrlFor, COLD_OPEN_EMAIL, emailFor, faxFor, mediumOf, readback, REVEAL_LINES } from './app/script.js';
+  import { allDigits, COLD_OPEN_EMAIL, cueOf, emailFor, faxFor, mediumOf, readback, REVEAL_LINES } from './app/script.js';
   import { readSignals, type Signals } from './app/signals.js';
   import { playVoicemail, VOICEMAIL_EMAIL, voicemailFor } from './app/voicemail.js';
   import { canStartMic, MIC_BLOCKED_TEXT, MIC_FAILED_TEXT, TALKING_NOTICE, type Contact as PaneContact, type Message, type MicState } from './panels/comms/types.js';
-  import { hintFor, YOUR_TURN_MS } from './app/hint.js';
+  import { hintFor, NO_LEAD_HINT, YOUR_TURN_MS } from './app/hint.js';
   import type { EmailItem, FaxItem } from './panels/inbox/types.js';
 
   // Props are for tests and for a deploy that has accounts. The defaults are the real game.
@@ -91,14 +91,18 @@
   let locked = $state(false); // the turn lock: a contact is typing, or a line is not shown yet
   let voicing = $state(false); // a voice plays on after its text is complete: the box is open, the mic is shut
   let activeSpeaker = $state('');
-  let mailWaiting = $state(false); // a NEW MAIL line stays until the player looks at the INBOX
-  let faxWaiting = $state(false);
+  // One cue: "go and open this". It clears when the item is opened from any pane (a chip, a tab, a link), or when its lead is found.
+  let cue = $state<Cue | null>(null);
+  let mailNew = $state(false); // CommsPane's NEW MAIL line: stays until the player looks at the INBOX (apart from the strip cue)
+  let hintLine = $state(''); // the text of the last [ NEED A HINT? ]; cleared when its lead is found
+  let dialing = $state(false); // DIAL answered: the voice's lines are coming
   let yourTurn = $state(false);
   let playerTick = $state(0); // bumps on every line the player sends or speaks
-  let mailRequest = $state<{ n: number; id: string } | null>(null);
+  let inboxRequest = $state<{ n: number; id: string; kind: OpenRequest['kind'] } | null>(null);
   const groupsFilled = $derived([0, 1, 2].filter((g) => digits.slice(g * 3, g * 3 + 3).every((d) => d !== null)).length);
   const micState = $derived<MicState>(micBase !== 'on' ? micBase : locked || voicing ? 'paused' : readingGone ? 'listening' : 'idle');
   let showClose = $state(start.state.endingReached === 'unfinished'); // the reveal already happened
+  let leadKind = $state<Cue['kind'] | null>(null); // the open lead (delivered, not found): what the strip says after its cue is gone
   let ending = $state<'none' | 'dimming' | 'held' | 'silence'>('none');
   let comms = $state<unknown>();
   let contacts = $state<PaneContact[]>(
@@ -148,17 +152,14 @@
   function place(f: Fragment, ask = true): void {
     const m = mediumOf(graph, f);
     if (m === 'fax') {
-      faxes.push(faxFor(f, graph.seed));
-      if (ask) {
-        faxWaiting = true;
-        pane().notify('✉ NEW FAX — open the FAX tab');
-      }
-    } else if (m === 'archive') archiveReq = { id: (archiveReq?.id ?? 0) + 1, url: archiveUrlFor(f, graph.seed), announce: true };
-    else if (m === 'mail') {
+      faxes.push(faxFor(f, graph.seed)); // the chip "Open fax" and the strip cue take the player to it
+    } else if (m === 'archive') {
+      // Nothing opens on its own: delivered is not found. The chip "Open archive" (or the player) navigates.
+    } else if (m === 'mail') {
       // email, and a chat or dialer fragment on a random seed (no sound or log of its own): a mail in the INBOX
       const mail = emailFor(f);
       emails.push(mail);
-      if (ask) newMail(mail.id);
+      if (ask) newMail(mail.id, true, true);
     } else {
       // F2 is a voicemail. The transcript is always in the inbox and opens at once; the sound plays only when it first arrives.
       // Nothing holds the box: the voice keeps only the mic shut, and a failed sound changes nothing.
@@ -171,16 +172,33 @@
           if (!lock.busy && !lock.voicing) engines?.stt.resume?.();
         };
         void playVoicemail(vm, { ctx: unlockAudio(), onEnd: done }).then((played) => played || done());
-        newMail(VOICEMAIL_EMAIL.id);
+        newMail(VOICEMAIL_EMAIL.id, true, true);
       }
     }
     // The dialer is NOT filled here. A group fills when the player reports it (acknowledge).
   }
 
-  /** A message just arrived: open it in the INBOX and say so in the comms pane. `steal` false leaves the open message alone. */
-  function newMail(id: string, steal = true): void {
-    if (steal && !(voicemailPinned && id !== VOICEMAIL_EMAIL.id)) mailRequest = { n: (mailRequest?.n ?? 0) + 1, id };
-    mailWaiting = true; // CommsPane shows the line until the player looks at the INBOX
+  // Arrivals that open themselves. Their own open must not clear the cue (a cold-open mail the player has not looked at).
+  const selfOpened = new Set<string>();
+
+  /**
+   * A message just arrived: open it in the INBOX. `steal` false leaves the open message alone.
+   * `lead` is a lead's own item: its cue comes from deliver(). Any other mail gets a plain "new mail" cue.
+   */
+  function newMail(id: string, steal = true, lead = false): void {
+    if (steal && !(voicemailPinned && id !== VOICEMAIL_EMAIL.id)) {
+      if (!lead) selfOpened.add(`mail:${id}`);
+      inboxRequest = { n: (inboxRequest?.n ?? 0) + 1, id, kind: 'mail' };
+    }
+    mailNew = true;
+    if (!lead && !cue?.lead) cue = { lead: '', kind: 'mail', itemId: id, text: 'new mail — open INBOX' };
+  }
+
+  /** An item was opened (a chip, a tab, a link, an arrival). It ends the cue that pointed at it. */
+  function opened(kind: 'mail' | 'fax' | 'archive', id: string): void {
+    const key = `${kind}:${id}`;
+    if (selfOpened.delete(key)) return;
+    if (cue && cue.itemId === id && (cue.kind === kind || (kind === 'mail' && cue.kind === 'voicemail'))) cue = null;
   }
 
   /** torch042 points at the site once the voicemail (F2) is reported, not when the fax lands. `ask` false (a restore) stays silent. */
@@ -192,9 +210,18 @@
     });
   }
 
+  /** The open lead's cue, built from the core: used on restore and after a finding. */
+  function leadCue(): Cue | null {
+    const lead = core.currentLead();
+    return lead ? cueOf(graph, lead) : null;
+  }
+
   /** A finding was accepted (reported, or the floor): its group fills now, once. */
   function acknowledge(leadId: string): void {
     digits = core.dialDigits();
+    hintLine = '';
+    if (cue?.lead === leadId) cue = null;
+    leadKind = leadCue()?.kind ?? null;
     if (leadId === 'F2') {
       voicemailPinned = false;
       sitePointer(true);
@@ -202,10 +229,23 @@
     if (allDigits(digits) && !cameraOpen) cameraOpen = true; // Beat 7: the third finding opens the camera, before the dial
   }
 
-  /** The contact's "Open ..." chip. Panes have no new props yet (slice S5), so this uses the paths that exist. */
-  function offerOpen(_handle: string, a: ChatAction): void {
-    if (a.kind === 'mail') newMail(a.id);
-    else if (a.kind === 'archive') archiveReq = { id: (archiveReq?.id ?? 0) + 1, url: a.id, announce: true };
+  /** The contact's line gets an "Open ..." chip. Pressing it opens the item in one step (see openAction). */
+  function offerOpen(handle: string, a: ChatAction): void {
+    pane().offerAction(handle, a);
+  }
+
+  /** A chip was pressed: fax opens on the FAX tab, mail in the INBOX, the archive page in the ARCHIVE. */
+  function openAction(a: ChatAction): void {
+    if (a.kind === 'archive') {
+      archiveReq = { id: (archiveReq?.id ?? 0) + 1, url: a.id, announce: true };
+      document.querySelector<HTMLElement>('[data-slot="archive"]')?.focus();
+    } else inboxRequest = { n: (inboxRequest?.n ?? 0) + 1, id: a.id, kind: a.kind };
+  }
+
+  /** [ NEED A HINT? ]: the next rung for the open lead, shown as a system line. The core never puts a digit in it. */
+  function onhint(): void {
+    hintLine = core.hint()?.text ?? NO_LEAD_HINT;
+    save();
   }
 
   const ui: UiPort = {
@@ -213,7 +253,14 @@
     hideTyping: (h) => pane().hideTyping(h),
     appendToken: (h, t) => pane().appendToken(h, t),
     endMessage: (h) => pane().endMessage(h),
-    addMessage: (m) => (m.fromPlayer || (ensureContact(m.handle), select(m.handle)), pane().addMessage(m)),
+    addMessage: (m) => {
+      if (!m.fromPlayer) {
+        ensureContact(m.handle);
+        select(m.handle);
+        if (dialing) pane().hideTyping(m.handle); // the dial's typing cue ends with its first line
+      }
+      pane().addMessage(m);
+    },
     setPresence: (handle, online, lastSeen) => {
       const c = contacts.find((x) => x.handle === handle);
       if (c) {
@@ -221,7 +268,11 @@
         c.lastSeen = lastSeen;
       }
     },
-    deliver: (f) => place(f), // opts.cue is for the strip (slice S5); the notices in place() are the cue until then
+    deliver: (f, opts?: DeliverOptions) => {
+      place(f);
+      cue = opts?.cue ?? cueOf(graph, f);
+      leadKind = cue.kind;
+    },
     acknowledge: (leadId) => acknowledge(leadId),
     dialReady: () => {
       if (!cameraOpen) cameraOpen = true;
@@ -346,16 +397,19 @@
       speaker: activeSpeaker,
       opener: graph.contacts[0]!.handle,
       mic: micState,
-      mailWaiting,
-      faxWaiting,
+      cue: cue?.text ?? '',
+      leadKind,
+      to: activeHandle,
       groupsFilled,
+      closeReady: showClose,
       yourTurn,
     }),
   );
 
+  /** The player looked at the INBOX: a plain "new mail" cue is done. A lead's cue waits for its own item to open. */
   function seeInbox(): void {
-    mailWaiting = false;
-    faxWaiting = false;
+    mailNew = false;
+    if (cue && !cue.lead) cue = null;
   }
 
   function onfaded(): void {
@@ -376,10 +430,19 @@
 
   async function onanswer(): Promise<void> {
     // The voice reads the code back as words, group by group; see script.ts for why.
+    // The line answers: the voice is the thread on screen, with its typing cue up at once. Its lines are text first,
+    // so they show in COMMS with the sound off, late or failed (bridge.reveal shows each after ~1.5 s at most).
     ensureContact(voice.handle);
-    // One hold across the whole reveal, kept inside bridge.reveal; each line shows with its voice, or after ~1.5 s without one.
-    await bridge.reveal(voice, [readback(graph.relayCode), ...REVEAL_LINES]);
-    // The last community thread surfaces (Beat 9), in the archive pane, from its authored file.
+    select(voice.handle);
+    dialing = true;
+    pane().showTyping(voice.handle);
+    try {
+      await bridge.reveal(voice, [readback(graph.relayCode), ...REVEAL_LINES]);
+    } finally {
+      pane().hideTyping(voice.handle);
+    }
+    // Only after the last line is shown: the last community thread surfaces (Beat 9). The archive resets to the
+    // rendered view for a request, so the player sees the thread even if they were reading page source.
     const thread = revealThreadFor(graph.seed);
     if (thread) archiveReq = { id: (archiveReq?.id ?? 0) + 1, url: thread, announce: true };
     await sleep(2000);
@@ -451,12 +514,8 @@
     // The mail for a found F2 is not tied to a delivery: put it back (silently) with the rest.
     if (core.found('F2')) sitePointer(false);
     // The open lead's cue comes back with it; the hint rung is rebuilt by the core from shownFacts.
-    const lead = core.currentLead();
-    if (lead) {
-      const m = mediumOf(graph, lead);
-      if (m === 'fax') faxWaiting = true;
-      else if (m === 'mail' || m === 'voicemail') mailWaiting = true;
-    }
+    cue = leadCue();
+    leadKind = cue?.kind ?? null;
     if (longNight) {
       bridge.say(voice, LONG_NIGHT);
       return off;
@@ -530,19 +589,22 @@
               inputVisible={readingGone}
               {micState}
               onmic={engines ? enableMic : undefined}
-              {mailWaiting}
-              onmailseen={() => (mailWaiting = false)}
+              mailWaiting={mailNew}
+              onmailseen={seeInbox}
+              onaction={openAction}
+              {onhint}
+              {hintLine}
               {locked}
               {activeSpeaker}
               onattempt={() => bridge.onAttempt(activeSpeaker)}
               onsubmit={(text: string, to?: string) => (playerTick++, void bridge.onPlayerInput(text, to ?? activeHandle))}
             />
           {:else if s.id === 'inbox'}
-            <InboxPane {emails} {faxes} openRequest={mailRequest} onseen={seeInbox} onviewattachment={(url) => (archiveReq = { id: (archiveReq?.id ?? 0) + 1, url })} />
+            <InboxPane {emails} {faxes} openRequest={inboxRequest} onopened={opened} onseen={seeInbox} onviewattachment={(url) => (archiveReq = { id: (archiveReq?.id ?? 0) + 1, url })} />
           {:else if s.id === 'dialer'}
             <DialerPane {digits} offline={!ready} {groupsFilled} {onanswer} />
           {:else}
-            <ArchivePane request={archiveReq} />
+            <ArchivePane request={archiveReq} onopened={opened} />
           {/if}
         </div>
       </section>

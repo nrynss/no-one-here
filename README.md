@@ -4,6 +4,14 @@ A horror game that runs in your browser. You find an old chat archive from a com
 
 It is fiction. The game acts as if it knows where you are, what you do and who you are. Often it does not. This page says what the code really does. If the game and this page disagree, believe this page.
 
+## How a session plays
+
+1. You open the client and a contact, torch042, writes first. Say hi, or ask who it is.
+2. When a contact sends you something, a button appears under their line (Open fax, Open archive). The same items are in the INBOX, FAX and ARCHIVE panels.
+3. Read what you opened, then tell the contact what it says. The dialer fills three digits only when the game accepts what you told them. Getting something in your inbox does not fill it.
+4. Stuck? Press [ NEED A HINT? ]. The first hint names where to look. The second narrows it. Neither gives the digits.
+5. When all three groups are found, the camera panel opens (if you allow it) and DIAL is ready. After the call you can close the case, or stay.
+
 ## Honest limits
 
 ### What the game reads without asking
@@ -32,7 +40,7 @@ These come from standard browser values. The code is in `shell/app/signals.ts`.
 |---|---|---|
 | Location | The installer asks the browser once. The coordinate is rounded to 0.1 degree (about 11 km). It is matched in your tab against a bundled table of 7,342 towns (`public/geo.bin`, from Natural Earth). The town name appears on the installer screen. | Nothing is stored or sent. There is no map service or lookup website. |
 | Microphone | Lets you answer calls aloud. Sound goes from the mic to a speech model in your tab. Only the text it hears comes back. | No recording is kept. Sound is not sent anywhere. |
-| Camera | Shows your camera in a small "tracking" panel late in the story. | The picture goes to a video element only. The code never reads, saves or sends a frame. |
+| Camera | Shows your camera in a small "tracking" panel when the third group is found, just before you dial. The landing page names it too. | The picture goes to a video element only. The code never reads, saves or sends a frame. |
 
 If you say no, play does not change. The game claims it knows anyway. That claim is made up. Saying no and saying yes lead to the same next scene.
 

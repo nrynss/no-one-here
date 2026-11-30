@@ -69,6 +69,22 @@ describe('LandingPane Enter on a link', () => {
   });
 });
 
+describe('landing text: premise, camera, size, hints', () => {
+  it('opens on the premise, names the camera and the download, and points at the hint button', () => {
+    expect(LANDING.what.startsWith('You open an old chat archive. Someone answers.')).toBe(true);
+    expect(LANDING.needs.join(' ')).toMatch(/camera/i);
+    expect(LANDING.needs.join(' ')).toContain('0.9 GB');
+    expect(LANDING.steps.join(' ')).toContain('[ NEED A HINT? ]');
+    expect(LANDING.steps.join(' ')).not.toMatch(/each thing you find fills/i);
+    c = mount(LandingPane, { target: document.body });
+    const text = document.body.textContent ?? '';
+    expect(text.indexOf('Someone answers')).toBeGreaterThan(-1);
+    expect(text).toMatch(/camera/i);
+    expect(readme).toMatch(/\| Camera \|[^\n]*third group/);
+    expect(readme).toContain('NEED A HINT?');
+  });
+});
+
 describe('landing text', () => {
   it('gives no clue: no relay digit group, no handle, no reveal words', () => {
     const g = generate(0);
