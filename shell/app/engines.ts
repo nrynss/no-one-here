@@ -6,6 +6,7 @@ import { TtsClient, type TtsWorkerLike } from '../../cast/tts-client.js';
 import type { CastEngine } from '../../cast/harness.js';
 import type { Contact } from '../../core/case/types.js';
 import { TelephoneFilter, type AudioContextLike } from '../audio/TelephoneFilter.js';
+import { FALLBACK_LINE } from './bridge.js';
 import { unlockAudio } from '../audio/ModemSoundscape.js';
 import workletUrl from '../audio/MicProcessor.worklet.ts?worker&url';
 
@@ -31,6 +32,7 @@ export const createEngines: EngineFactory = (denylist, onTranscript) => {
     // Read only after a chunk has played, so the line (and the AudioContext) exists by then.
     get now() { return line?.now ?? 0; },
   }, new AudioPack((u, i) => fetch(u, i)));
+  tts.setKnownLines([FALLBACK_LINE]); // the fallback arrives as a stream; the pack voices it with no synthesis
   const stt = new SttClient(
     sttWorker,
     { workletUrl, getUserMedia: (c) => navigator.mediaDevices.getUserMedia(c), createContext: () => new AudioContext() },

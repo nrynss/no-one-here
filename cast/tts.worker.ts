@@ -6,7 +6,7 @@
 import { KokoroTTS, TextSplitterStream, env } from 'kokoro-js';
 import type { Manifest } from './init.js';
 import { createVerifiedFetch, KOKORO_ORT_DIR, KOKORO_ORT_FILES } from './tts-assets.js';
-import { createTtsHandler, type Splitter, type TtsResponse } from './tts-protocol.js';
+import { createTtsHandler, warmUp, type Splitter, type TtsResponse } from './tts-protocol.js';
 
 // Asset base URL: ?base=<url> on the worker URL, else the site root. Must end with a slash.
 const base = new URL(self.location.href).searchParams.get('base') ?? '/';
@@ -28,19 +28,20 @@ async function init() {
   // "kokoro" is only a name: the fetch above sends every hub URL for it to <base>models/kokoro/.
   const tts = await KokoroTTS.from_pretrained('kokoro', { dtype: 'q8', device: 'wasm' });
 
-  const handle = createTtsHandler(
-    {
-      createSplitter: () => new TextSplitterStream(),
-      async *stream(splitter: Splitter, voice: string) {
-        // tts.stream voices each sentence as soon as the splitter completes it.
-        for await (const chunk of tts.stream(splitter as TextSplitterStream, { voice: voice as never })) {
-          yield chunk.audio.audio as Float32Array;
-        }
-      },
+  const deps = {
+    createSplitter: () => new TextSplitterStream(),
+    async *stream(splitter: Splitter, voice: string) {
+      // tts.stream voices each sentence as soon as the splitter completes it.
+      for await (const chunk of tts.stream(splitter as TextSplitterStream, { voice: voice as never })) {
+        yield chunk.audio.audio as Float32Array;
+      }
     },
-    post,
-  );
-  self.onmessage = (e: MessageEvent) => void handle(e.data);
+  };
+  const handle = createTtsHandler(deps, post);
+  // Ready is posted first. One throw-away synthesis then warms the session (the first real line took ~6 s cold);
+  // requests wait for it, in order, and a failed warm-up is ignored. Nothing is played and no client lock is involved.
+  const warm = warmUp(deps, 'bm_george').catch(() => {});
+  self.onmessage = (e: MessageEvent) => void warm.then(() => handle(e.data));
   post({ type: 'ready' });
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { buildVoiceRegistry, speakable } from './voices.js';
-import { createTtsHandler, prepare, type Splitter, type TtsRequest, type TtsResponse } from './tts-protocol.js';
+import { createTtsHandler, prepare, warmUp, type Splitter, type TtsRequest, type TtsResponse } from './tts-protocol.js';
 import { TtsClient, type TtsWorkerLike } from './tts-client.js';
 import { createVerifiedFetch, mapKokoroUrl } from './tts-assets.js';
 import { HISS_GAIN, TelephoneFilter, type AudioContextLike } from '../shell/audio/TelephoneFilter.js';
@@ -389,5 +389,41 @@ describe('verified fetch', () => {
     expect((await (await ok('https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/voices/af_sky.bin')).arrayBuffer()).byteLength).toBe(11);
     const bad = createVerifiedFetch(get, base, { models: [{ id: 'v', path: 'models/kokoro/voices/af_sky.bin', sha256: '0'.repeat(64), sizeBytes: 11 }] });
     await expect(bad(`${base}models/kokoro/voices/af_sky.bin`)).rejects.toThrow(/corruption/);
+  });
+});
+
+describe('Kokoro warm-up', () => {
+  it('runs one synthesis, posts nothing, and takes no client', async () => {
+    const sink = { voices: [] as string[] };
+    await warmUp(fakeDeps(sink), 'bm_george');
+    expect(sink.voices).toEqual(['bm_george']);
+  });
+});
+
+describe('fallback line from the pack', () => {
+  const FALL = "hold on. the line's breaking up.";
+  async function* tokens(...t: string[]) { for (const x of t) yield x; }
+  function mk(hit: boolean) {
+    const sent: TtsRequest[] = [];
+    const worker: TtsWorkerLike = { postMessage: (m) => sent.push(m), onmessage: null, terminate() {} };
+    const line = { process: () => ({ duration: 0 }) as never, play: async () => 0 };
+    const gets: string[] = [];
+    const client = new TtsClient(worker, line, { get: async (_v, t) => (gets.push(t), hit ? new Float32Array(2) : null) });
+    client.setKnownLines([FALL]);
+    worker.onmessage!({ data: { type: 'ready' } });
+    return { sent, client, gets };
+  }
+  it('a stream that is exactly the fallback plays from the pack: no synthesis, no worker traffic', async () => {
+    const { sent, client, gets } = mk(true);
+    await client.speak('bm_george', tokens('hold on. ', "the line's breaking up. "));
+    expect(gets).toEqual([FALL]);
+    expect(sent).toEqual([]);
+  });
+  it('any other stream goes to the worker whole, from its first chunk', async () => {
+    const { sent, client } = mk(true);
+    const p = client.speak('bm_george', tokens('hold on. ', 'i can hear you.'));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sent.filter((m) => m.type === 'text').map((m) => (m as { text: string }).text)).toEqual(['hold on. ', 'i can hear you.']);
+    p.catch(() => {});
   });
 });

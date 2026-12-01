@@ -37,6 +37,7 @@ export class TtsClient {
   private readonly readyPromise: Promise<void>;
   private chain: Promise<unknown> = Promise.resolve();
   private nextId = 0;
+  private known: readonly string[] = [];
   private disposed = false;
   private playEnd = 0; // context-clock time the last queued chunk ends
   private readonly starts = new Map<string, () => void>(); // per speak: called once, when its first sound starts
@@ -94,6 +95,53 @@ export class TtsClient {
   // `onStart` is called once: when the first sound of this line starts, or when the line ends without sound.
   // `alive` is called when a chunk arrives and every ALIVE_MS while sound is playing: the caller's stall watchdog.
   async speak(voiceId: string, tokenStream: AsyncIterable<string>, start?: () => void, alive?: () => void): Promise<void> {
+    if (this.known.length === 0) return this.speakLive(voiceId, tokenStream, start, alive);
+    const onStart = once(start);
+    const stopAlive = this.keepAlive(alive);
+    try {
+      const m = await this.matchKnown(tokenStream);
+      if (m.line === null) return await this.speakLive(voiceId, m.stream, onStart, alive);
+      return await this.speakLine(voiceId, m.line, onStart, alive);
+    } finally {
+      stopAlive();
+      onStart?.();
+    }
+  }
+
+  /** Whole texts that arrive as a token stream (the in-fiction fallback) but sit in the audio pack. */
+  setKnownLines(lines: readonly string[]): void {
+    this.known = lines;
+  }
+
+  // Reads the stream only while what it has said so far could still be a known line. A stream that is exactly
+  // a known line returns that line (the pack plays it); any other returns the whole stream, nothing lost.
+  // shortcut: matches after trim(), so a case or punctuation change means live synthesis; fine for one fixed line.
+  private async matchKnown(tokenStream: AsyncIterable<string>): Promise<{ line: string; stream?: undefined } | { line: null; stream: AsyncIterable<string> }> {
+    const it = tokenStream[Symbol.asyncIterator]();
+    const held: string[] = [];
+    let text = '';
+    let ended = false;
+    while (this.known.some((k) => k.startsWith(text.trim()))) {
+      const n = await it.next();
+      if (n.done) {
+        ended = true;
+        break;
+      }
+      held.push(n.value);
+      text += n.value;
+    }
+    const hit = ended ? this.known.find((k) => k === text.trim()) : undefined;
+    if (hit) return { line: hit };
+    return {
+      line: null,
+      stream: (async function* () {
+        yield* held;
+        if (!ended) for (let n = await it.next(); !n.done; n = await it.next()) yield n.value;
+      })(),
+    };
+  }
+
+  private async speakLive(voiceId: string, tokenStream: AsyncIterable<string>, start?: () => void, alive?: () => void): Promise<void> {
     const onStart = once(start);
     const stopAlive = this.keepAlive(alive);
     try {
@@ -145,7 +193,7 @@ export class TtsClient {
     const onStart = once(start);
     const pcm = (await this.pack?.get(voiceId, text).catch(() => null)) ?? null;
     if (this.disposed) return onStart?.(); // the page is closing: do not build a new telephone line
-    if (!pcm) return this.speak(voiceId, (async function* () { yield text; })(), onStart, alive);
+    if (!pcm) return this.speakLive(voiceId, (async function* () { yield text; })(), onStart, alive);
     this.chain = this.chain
       .then(async () => {
         const buf = this.line.process(pcm, PACK_SAMPLE_RATE);

@@ -39,6 +39,15 @@
       "text": "close, love. look at the page source again."
     },
     {
+      "id": "0847dfa4181ee16d",
+      "path": "models/audio-pack/0847dfa4181ee16d.ulaw",
+      "sha256": "16e4ffaa371f56ac8a1d0ea51d9e47f38984b906995dc9ace65834be19cbc1a3",
+      "sizeBytes": 86400,
+      "role": "voice",
+      "voiceId": "af_sky",
+      "text": "hold on. the line's breaking up."
+    },
+    {
       "id": "0b6ae7fc18d8e3ab",
       "path": "models/audio-pack/0b6ae7fc18d8e3ab.ulaw",
       "sha256": "3a8c1114a4c7eaed798837932a08caaa478ae3679e35180697df53bb34681803",
@@ -217,6 +226,15 @@
       "role": "watcher",
       "voiceId": "am_onyx",
       "text": "you're early. or i am."
+    },
+    {
+      "id": "31844b09788d379a",
+      "path": "models/audio-pack/31844b09788d379a.ulaw",
+      "sha256": "763f6faefb09b7a02ea97939d88478d70be7de63fcb50741db816ceb28ac2dce",
+      "sizeBytes": 91200,
+      "role": "gone",
+      "voiceId": "af_nova",
+      "text": "hold on. the line's breaking up."
     },
     {
       "id": "33abc35dbd8b7cbc",
@@ -453,6 +471,15 @@
       "text": "have a look at the fax. go on."
     },
     {
+      "id": "749d05b6470cb288",
+      "path": "models/audio-pack/749d05b6470cb288.ulaw",
+      "sha256": "f8d47b54d91584202ca2be8d02de5b8cf4a7a7b47f4295422b715bf44ce0c537",
+      "sizeBytes": 83400,
+      "role": "watcher",
+      "voiceId": "am_onyx",
+      "text": "hold on. the line's breaking up."
+    },
+    {
       "id": "74e1b95b5032fffd",
       "path": "models/audio-pack/74e1b95b5032fffd.ulaw",
       "sha256": "163d6c50a8e0cbb5dbe7cf1a1819253b53f1e83c1c8c7992da52da3c6caea5e2",
@@ -586,6 +613,15 @@
       "role": "watcher",
       "voiceId": "am_onyx",
       "text": "mail. check it."
+    },
+    {
+      "id": "ad14f5138ea56f17",
+      "path": "models/audio-pack/ad14f5138ea56f17.ulaw",
+      "sha256": "bd966afdc9d5cf818deed677c9bb24f7b7903ae4ce0edfcb668c29cf04535ce1",
+      "sizeBytes": 91200,
+      "role": "ally",
+      "voiceId": "bm_george",
+      "text": "hold on. the line's breaking up."
     },
     {
       "id": "aea3d1b61ce44443",

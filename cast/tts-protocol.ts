@@ -35,6 +35,14 @@ export function prepare(text: string): string {
   return speakable(text).replace(/([.!?…]\s+)([a-z])/g, (_m, p: string, c: string) => p + c.toUpperCase());
 }
 
+/** One throw-away synthesis, so the first real line is not cold. The audio is dropped: nothing is posted or played. */
+export async function warmUp(deps: TtsDeps, voice: string): Promise<void> {
+  const splitter = deps.createSplitter();
+  splitter.push('ok.');
+  splitter.close();
+  for await (const _pcm of deps.stream(splitter, voice)) void _pcm;
+}
+
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 // Pure request handler; tts.worker.ts only wires postMessage to it. Lines are voiced one at a time

@@ -6,7 +6,7 @@ import nudges from '../../core/case/seeds/wakefield/nudges.json' with { type: 'j
 import { voiceForRole } from '../../core/case/seeds/wakefield/cards.js';
 import { generate } from '../../core/case/generator.js';
 import { readback, REVEAL_LINES } from './script.js';
-import { AUTHORED_FIRST, BEAT1_WAITING, BEAT1_WHO } from './bridge.js';
+import { AUTHORED_FIRST, BEAT1_WAITING, BEAT1_WHO, FALLBACK_LINE } from './bridge.js';
 
 export interface FixedLine {
   role: string;
@@ -38,6 +38,7 @@ export function fixedLines(longNight: string): FixedLine[] {
   add('voice', readback(generate(0).relayCode));
   REVEAL_LINES.forEach((t) => add('voice', t));
   add('voice', longNight);
+  for (const role of ['ally', 'watcher', 'gone', 'voice']) add(role, FALLBACK_LINE); // any contact's reply can fall back
   const seen = new Set<string>();
   return out.filter((l) => !seen.has(`${l.voiceId}\n${l.text}`) && !!seen.add(`${l.voiceId}\n${l.text}`));
 }
