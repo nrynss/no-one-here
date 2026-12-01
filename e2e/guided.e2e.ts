@@ -185,7 +185,7 @@ test('F: a saved game with two groups found resumes with 6 digits, the archive l
   });
   await expect(slots(page)).toHaveCount(6);
   expect(await digits(page)).toMatch(/^\d{6}$/);
-  await expect(page.getByTestId('confirm')).toHaveCount(0); // a restored group has no fresh report: no confirmation
+  await expect(page.getByTestId('confirm')).toHaveText(''); // a restored group has no fresh report: no confirmation
   await expect(strip(page)).toContainText('case files'); // the archive lead's cue
   await expect(page.getByRole('list', { name: 'Contacts' }).getByRole('listitem').filter({ hasText: 'torch042' })).toContainText('last seen');
   await page.getByRole('button', { name: 'spectre' }).click();

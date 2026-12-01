@@ -144,7 +144,7 @@
         </div>
       {/each}
     </div>
-    {#if confirmation}<p class="confirm" role="status" data-testid="confirm">{confirmation}</p>{/if}
+    <p class="confirm" role="status" data-testid="confirm">{confirmation}</p>
     <button type="button" class="dial" class:ready={full} disabled={!full} onclick={dial}>{full ? 'DIAL' : 'AWAITING SIGNAL'}</button>
     <p class="console" class:online={isReady}>
       {#if isReady && full}all three groups in. press DIAL.{:else if isReady}RELAY CONSOLE ONLINE — {groups} of 3 groups{:else}RELAY CONSOLE OFFLINE — case files restoring…{/if}
@@ -260,6 +260,7 @@ DURATION: {formatDuration(seconds)}</pre>
   }
   .confirm {
     margin: 0;
+    min-height: 1.4em; /* the empty live region keeps its row, so the slots do not jump */
     color: var(--verified);
     text-align: center;
   }

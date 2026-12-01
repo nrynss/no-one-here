@@ -77,10 +77,14 @@ describe('DialerPane', () => {
   it('shows the confirmation line only when given', () => {
     const props = reactiveProps<{ digits: Array<string | null>; confirmation: string }>({ digits: Array(9).fill(null), confirmation: '' });
     render(props);
-    expect(document.body.querySelector('[data-testid=confirm]')).toBeNull();
+    // The live region is in the DOM before any text, so a screen reader announces the text when it changes.
+    const region = document.body.querySelector('[data-testid=confirm]')!;
+    expect(region.getAttribute('role')).toBe('status');
+    expect(region.textContent).toBe('');
     props.confirmation = 'Fax group confirmed';
     flushSync();
-    expect(document.body.querySelector('[data-testid=confirm]')!.textContent).toBe('Fax group confirmed');
+    expect(document.body.querySelector('[data-testid=confirm]')).toBe(region); // same element, new text
+    expect(region.textContent).toBe('Fax group confirmed');
   });
 
   it('switches the console text from OFFLINE to ONLINE with the group count', () => {
