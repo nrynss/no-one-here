@@ -8,8 +8,9 @@ import type { Engines } from './engines.js';
 
 // A spoken "dial" (or call, ring, connect, or a mishearing) presses DIAL only when the button is ready.
 let say: (t: string) => void = () => {};
+let cast = new MockCastEngine([['ok.'], ['ok.'], ['ok.']]);
 const factory = (): Engines => ({
-  cast: new MockCastEngine([['ok.'], ['ok.'], ['ok.']]),
+  cast: (cast = new MockCastEngine([['ok.'], ['ok.'], ['ok.']])),
   tts: { ready: async () => {}, speak: async (_v, s) => { for await (const _ of s); }, setContacts() {} },
   stt: { ready: async () => {}, enable: async () => {}, disable() {} },
   dispose() {},
@@ -54,6 +55,8 @@ describe('spoken DIAL command, whole screen', () => {
     say(t);
     await settle();
     expect(dialling()).toBe(true);
+    expect(cast.calls).toHaveLength(0); // the line never reaches the model
+    expect(document.body.textContent).not.toContain('ok.'); // and no contact answered it
   });
 
   it('a near miss ("dinner") is chat and does not dial', async () => {

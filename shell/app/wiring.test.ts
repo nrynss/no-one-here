@@ -9,7 +9,7 @@ import { FORUM_HTML, fetchDossierPage, FORUM_URL } from '../reading/dossier.js';
 import { ARCHIVE_F3_URL, FAX_F1, isAssetPath, REQUESTED_ASSETS, REVEAL_THREAD_URL, revealThreadFor, VOICEMAIL_F2, WAKEFIELD_BASE } from './artefacts.js';
 import { loadMail, parseMail, coldOpenMail } from './artefact-mail.js';
 import { ESCAPE, LONG_NIGHT, escapeParts } from './endings.js';
-import { archiveUrlFor, faxFor } from './script.js';
+import { archiveUrlFor, confirmLineOf, faxFor } from './script.js';
 import { playVoicemail, VOICEMAIL_EMAIL, VOICEMAIL_TRANSCRIPT, voicemailFor } from './voicemail.js';
 
 const g0 = generate(0);
@@ -151,5 +151,16 @@ describe('endings text is the authored text', () => {
   it('Long Night is long-night.txt on one line', () => {
     expect(LONG_NIGHT).toBe(readFileSync(join(dir, 'long-night.txt'), 'utf8').trim().replace(/\s*\n+\s*/g, ' '));
     expect(LONG_NIGHT).toContain('same night');
+  });
+});
+
+describe('confirmLineOf names the evidence, never a digit', () => {
+  it('says fax, voicemail and archive for the Wakefield case', () => {
+    const g = generate(0);
+    const line = (id: string) => confirmLineOf(g, g.fragments.find((f) => f.id === id)!);
+    expect(line('F1')).toBe('Fax group confirmed');
+    expect(line('F2')).toBe('Voicemail group confirmed');
+    expect(line('F3')).toBe('Archive group confirmed');
+    expect([line('F1'), line('F2'), line('F3')].join(' ')).not.toMatch(/\d/);
   });
 });

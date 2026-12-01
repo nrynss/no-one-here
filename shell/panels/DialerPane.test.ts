@@ -65,13 +65,26 @@ describe('DialerPane', () => {
   it('labels the three slot groups and lets the caller rename them', () => {
     render({ digits: Array(9).fill(null) });
     const labels = () => [...document.body.querySelectorAll('.glabel')].map((e) => e.textContent);
-    expect(labels()).toEqual(['FAX', 'LINE', 'SITE']);
+    expect(labels()).toEqual(['1 OF 3', '2 OF 3', '3 OF 3']); // position only, never the evidence
     expect(document.body.querySelectorAll('.group')).toHaveLength(3);
     expect(document.body.querySelectorAll('.group:nth-child(2) .slot')).toHaveLength(3);
     unmount(cmp!);
     document.body.innerHTML = '';
     render({ digits: Array(9).fill(null), groupLabels: ['A', 'B', 'C'] });
     expect(labels()).toEqual(['A', 'B', 'C']);
+  });
+
+  it('shows the confirmation line only when given', () => {
+    const props = reactiveProps<{ digits: Array<string | null>; confirmation: string }>({ digits: Array(9).fill(null), confirmation: '' });
+    render(props);
+    // The live region is in the DOM before any text, so a screen reader announces the text when it changes.
+    const region = document.body.querySelector('[data-testid=confirm]')!;
+    expect(region.getAttribute('role')).toBe('status');
+    expect(region.textContent).toBe('');
+    props.confirmation = 'Fax group confirmed';
+    flushSync();
+    expect(document.body.querySelector('[data-testid=confirm]')).toBe(region); // same element, new text
+    expect(region.textContent).toBe('Fax group confirmed');
   });
 
   it('switches the console text from OFFLINE to ONLINE with the group count', () => {

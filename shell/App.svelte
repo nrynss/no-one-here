@@ -26,7 +26,7 @@
   import type { Engines, EngineFactory } from './app/engines.js';
   import { chooseStart, closeCase, persist, startSeed } from './app/session.js';
   import { isDialCommand } from '../core/guided/dial-command.js';
-  import { allDigits, COLD_OPEN_EMAIL, cueOf, emailFor, faxFor, mediumOf, readback, REVEAL_LINES } from './app/script.js';
+  import { allDigits, COLD_OPEN_EMAIL, confirmLineOf, cueOf, emailFor, faxFor, mediumOf, readback, REVEAL_LINES } from './app/script.js';
   import { readSignals, type Signals } from './app/signals.js';
   import { playVoicemail, VOICEMAIL_EMAIL, voicemailFor } from './app/voicemail.js';
   import { canStartMic, MIC_BLOCKED_TEXT, MIC_FAILED_TEXT, TALKING_NOTICE, type Contact as PaneContact, type Message, type MicState } from './panels/comms/types.js';
@@ -96,6 +96,7 @@
   let cue = $state<Cue | null>(null);
   let mailNew = $state(false); // CommsPane's NEW MAIL line: stays until the player looks at the INBOX (apart from the strip cue)
   let hintLine = $state(''); // the text of the last [ NEED A HINT? ]; cleared when its lead is found
+  let dialerNote = $state(''); // the dialer's one-line confirmation of the last group; empty after a restore
   let dialing = $state(false); // DIAL answered: the voice's lines are coming
   let yourTurn = $state(false);
   let playerTick = $state(0); // bumps on every line the player sends or speaks
@@ -220,6 +221,8 @@
   /** A finding was accepted (reported, or the floor): its group fills now, once. */
   function acknowledge(leadId: string): void {
     digits = core.dialDigits();
+    const earned = graph.fragments.find((f) => f.id === leadId);
+    if (earned) dialerNote = confirmLineOf(graph, earned);
     hintLine = '';
     if (cue?.lead === leadId) cue = null;
     leadKind = leadCue()?.kind ?? null;
@@ -612,7 +615,7 @@
           {:else if s.id === 'inbox'}
             <InboxPane {emails} {faxes} openRequest={inboxRequest} onopened={opened} onseen={seeInbox} onviewattachment={(url) => (archiveReq = { id: (archiveReq?.id ?? 0) + 1, url })} />
           {:else if s.id === 'dialer'}
-            <DialerPane {digits} offline={!ready} {groupsFilled} {onanswer} />
+            <DialerPane {digits} offline={!ready} {groupsFilled} confirmation={dialerNote} {onanswer} />
           {:else}
             <ArchivePane request={archiveReq} onopened={opened} />
           {/if}
