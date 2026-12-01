@@ -14,7 +14,7 @@ export const LANDING = {
     'When they send you something, press the button under their line (Open fax, Open archive). It is also in your INBOX, FAX and ARCHIVE. Need a nudge? Press [ NEED A HINT? ].',
     'Read what you opened, then tell them what it says. They only act on what you tell them.',
     'Each thing you tell them fills three digits in the DIALER. The code is three groups of three.',
-    'When all three groups are in, a camera panel opens and you press DIAL. If you would rather talk than type, press [ MIC ] and speak.',
+    'When all three groups are in, a camera panel opens and you press DIAL. If you would rather talk than type, press [ MIC ] and speak. Then you can say dial, call, ring or connect instead of pressing DIAL.',
   ],
   needs: [
     'Chrome or Edge on a desktop or laptop, with WebGPU. Without it the game runs in archive mode, with written replies only.',

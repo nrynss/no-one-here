@@ -43,7 +43,7 @@ const LEAD_LINE: Record<Cue['kind'], (to: string) => string> = {
 
 /** What [ NEED A HINT? ] says when no lead is open: nothing is waiting to be found. */
 export const NO_LEAD_HINT = 'say hi and ask what happened. they will point you to the next thing.';
-export const DIAL_HINT = 'all three groups found. press DIAL.';
+export const DIAL_HINT = 'press DIAL, or say dial, call, ring or connect.';
 export const CLOSE_HINT = 'close the case, or stay. nothing else is left.';
 
 export function hintFor(s: HintState): string {

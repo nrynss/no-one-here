@@ -25,6 +25,7 @@
   import { DENYLIST } from './app/denylist.js';
   import type { Engines, EngineFactory } from './app/engines.js';
   import { chooseStart, closeCase, persist, startSeed } from './app/session.js';
+  import { isDialCommand } from '../core/guided/dial-command.js';
   import { allDigits, COLD_OPEN_EMAIL, cueOf, emailFor, faxFor, mediumOf, readback, REVEAL_LINES } from './app/script.js';
   import { readSignals, type Signals } from './app/signals.js';
   import { playVoicemail, VOICEMAIL_EMAIL, voicemailFor } from './app/voicemail.js';
@@ -360,6 +361,15 @@
     }
     playerTick++;
     ui.addMessage({ handle: 'YOU', time: timeLabel(new Date()), text, fromPlayer: true });
+    // Spoken "dial", "call", "ring", "connect" (and mishearings) press DIAL, but only when the button is ready.
+    // Not ready: the line is ordinary chat, as before. The press is the button's own, so nothing else is granted.
+    if (allDigits(digits) && isDialCommand(text)) {
+      const btn = document.querySelector<HTMLButtonElement>('button.dial.ready');
+      if (btn && !btn.disabled) {
+        btn.click();
+        return;
+      }
+    }
     select(activeHandle);
     void bridge.onPlayerInput(text, activeHandle);
   }
