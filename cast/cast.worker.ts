@@ -4,7 +4,7 @@
 // browser-only glue and is exercised by the eval gate (task 7.7), not by CI.
 import * as ort from 'onnxruntime-web/webgpu';
 import { PreTrainedTokenizer } from '@huggingface/transformers';
-import { cacheDtype, chooseShard, lastLogits, verifySha256, type Manifest } from './init.js';
+import { cacheDtype, chooseShard, lastLogits, verifySha256, webgpuAvailable, type Manifest } from './init.js';
 import { generateTokens } from './generate.js';
 import { createHandler, type CastRequest, type CastResponse } from './protocol.js';
 import { castWasmPaths } from './cast-assets.js';
@@ -111,6 +111,8 @@ async function loadD1(manifest: Manifest): Promise<D1Run> {
 }
 
 async function start(): Promise<void> {
+  // First, before any fetch: no WebGPU means the weights cannot run, so do not download them.
+  if (!(await webgpuAvailable(navigator.gpu))) throw new Error('no WebGPU adapter');
   const manifest = (await (await fetch(`${base}manifest.json`)).json()) as Manifest;
   // ONNX Runtime's wasm comes from the asset base (R2 in production), not dist/ (over the 25 MiB
   // Workers assets limit) and not a CDN. Both files are hash-checked first; ORT then loads the same

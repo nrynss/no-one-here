@@ -8,6 +8,16 @@ export interface ManifestModel {
   externalName?: string; // file name the graph uses to refer to its weights
   condition?: string;
 }
+// True when the browser has WebGPU and gives an adapter. The cast worker asks before it downloads
+// 255 MB of weights it could not run. A throwing or null requestAdapter counts as no.
+export async function webgpuAvailable(gpu: { requestAdapter(): Promise<unknown> } | undefined): Promise<boolean> {
+  try {
+    return !!(await gpu?.requestAdapter());
+  } catch {
+    return false;
+  }
+}
+
 export interface Manifest {
   models: ManifestModel[];
 }
