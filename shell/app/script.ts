@@ -72,6 +72,13 @@ export function cueOf(graph: CaseGraph, f: Fragment): Cue {
   return { lead: f.id, kind: m === 'mail' ? 'mail' : m, itemId, text: f.cue ?? '' };
 }
 
+const CONFIRM_WORD = { fax: 'Fax', archive: 'Archive', voicemail: 'Voicemail', mail: 'Mail' } as const;
+
+/** The dialer's one-line confirmation: names the evidence that earned the group, never a digit or a slot. */
+export function confirmLineOf(graph: CaseGraph, f: Fragment): string {
+  return `${CONFIRM_WORD[mediumOf(graph, f) as keyof typeof CONFIRM_WORD]} group confirmed`;
+}
+
 /** The "Open ..." chip that goes under the contact's line about this fragment. */
 export function openActionOf(graph: CaseGraph, f: Fragment): ChatAction {
   const m = mediumOf(graph, f);

@@ -29,6 +29,8 @@ test('A: a clean-save typed run fills each group only after its report, and no c
 
   await say(page, 'it says three one four');
   await expect(slots(page)).toHaveCount(3);
+  await expect(page.getByTestId('confirm')).toHaveText('Fax group confirmed');
+  await expect(page.locator('.glabel')).toHaveText(['1 OF 3', '2 OF 3', '3 OF 3']); // position, not evidence
   await expect(page.getByText('she left a voicemail.')).toBeVisible();
   await expect(page.getByTestId('hint')).toContainText('transcript'); // the cue names the next lead (the voicemail)
   await page.getByRole('tab', { name: /INBOX/ }).click();
@@ -37,6 +39,7 @@ test('A: a clean-save typed run fills each group only after its report, and no c
   await expect(slots(page)).toHaveCount(3); // listening is not reporting
   await say(page, 'she says nine seven one');
   await expect(slots(page)).toHaveCount(6);
+  await expect(page.getByTestId('confirm')).toHaveText('Voicemail group confirmed');
 
   await say(page, 'where is the case file kept?');
   await expect(slots(page)).toHaveCount(6); // asking where is not finding
@@ -48,6 +51,7 @@ test('A: a clean-save typed run fills each group only after its report, and no c
   await noGroupInContactLines(page);
   await say(page, 'it says zero eight six');
   await expect(slots(page)).toHaveCount(9);
+  await expect(page.getByTestId('confirm')).toHaveText('Archive group confirmed');
   expect(await digits(page)).toBe('086971314');
 
   await page.getByRole('button', { name: 'DIAL' }).click();
@@ -181,6 +185,7 @@ test('F: a saved game with two groups found resumes with 6 digits, the archive l
   });
   await expect(slots(page)).toHaveCount(6);
   expect(await digits(page)).toMatch(/^\d{6}$/);
+  await expect(page.getByTestId('confirm')).toHaveCount(0); // a restored group has no fresh report: no confirmation
   await expect(strip(page)).toContainText('case files'); // the archive lead's cue
   await expect(page.getByRole('list', { name: 'Contacts' }).getByRole('listitem').filter({ hasText: 'torch042' })).toContainText('last seen');
   await page.getByRole('button', { name: 'spectre' }).click();

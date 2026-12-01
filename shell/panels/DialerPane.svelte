@@ -11,7 +11,9 @@
     ready?: boolean;
     /** How many of the three recovered groups (fax, line, site) have arrived. */
     groupsFilled?: number;
-    /** Dim label above each group of three slots. */
+    /** One line under the slots naming the evidence that earned the last group. Empty shows nothing. */
+    confirmation?: string;
+    /** Dim label above each group of three slots: position only, never the evidence. */
     groupLabels?: string[];
     /** Audio hook. ModemSoundscape lives elsewhere: the parent wires this to it. */
     play?: (cue: 'handshake' | 'ring') => void;
@@ -34,7 +36,8 @@
     offline = false,
     ready,
     groupsFilled = 0,
-    groupLabels = ['FAX', 'LINE', 'SITE'],
+    confirmation = '',
+    groupLabels = ['1 OF 3', '2 OF 3', '3 OF 3'],
     play,
     onanswer,
     ondial,
@@ -141,6 +144,7 @@
         </div>
       {/each}
     </div>
+    {#if confirmation}<p class="confirm" role="status" data-testid="confirm">{confirmation}</p>{/if}
     <button type="button" class="dial" class:ready={full} disabled={!full} onclick={dial}>{full ? 'DIAL' : 'AWAITING SIGNAL'}</button>
     <p class="console" class:online={isReady}>
       {#if isReady && full}all three groups in. press DIAL.{:else if isReady}RELAY CONSOLE ONLINE — {groups} of 3 groups{:else}RELAY CONSOLE OFFLINE — case files restoring…{/if}
@@ -253,6 +257,11 @@ DURATION: {formatDuration(seconds)}</pre>
   .disconnect:active {
     border-color: var(--bevel-lo) var(--bevel-hi) var(--bevel-hi) var(--bevel-lo);
     padding-top: 1px;
+  }
+  .confirm {
+    margin: 0;
+    color: var(--verified);
+    text-align: center;
   }
   .console {
     margin: 0;
