@@ -331,6 +331,8 @@ Nine digit slots across the panel, each 28 × 36 px, separated by 4 px gaps. Two
 
 Digits fill as fragments arrive — not from left to right, but in the order the case assigns them. A digit slot fills with a brief flash (100 ms `--accent` background → normal) when it receives its value. This is a micro-motion, not part of the main motion budget; it is a state-change indicator.
 
+Each group of three carries a position label only (`1 OF 3`, `2 OF 3`, `3 OF 3`, left to right). Labels never name evidence: the clues arrive in reverse order on purpose. When the game accepts a finding, one line under the slots names the evidence that earned it (`Fax group confirmed`, `Voicemail group confirmed`, `Archive group confirmed`). It shows once per finding, in `--verified`, with no animation. A group restored from a save shows no line.
+
 ### 7.2 DIAL button
 
 Below the digit slots. 200 × 32 px. Disabled state: `--text-dim` label "AWAITING SIGNAL", no border highlight. Enabled state (all 9 digits filled): `--text` label "DIAL", `--bevel-hi` border, cursor `pointer`.
