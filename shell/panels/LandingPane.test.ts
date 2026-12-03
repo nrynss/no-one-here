@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { generate } from '../../core/case/generator.js';
-import { LANDING, NEXT_CASE_LABEL, landingFor } from './landing-text.js';
+import { LANDING, NEXT_CASE_LABEL, caseWords, landingFor } from './landing-text.js';
 import { SAVE_KEY, newSave } from '../app/session.js';
 import { serialise } from '../../core/save/index.js';
 import LandingPane from './LandingPane.svelte';
@@ -204,5 +204,29 @@ describe('landing: Night Desk, next case and notice', () => {
     b.click();
     expect(n).toBe(1);
     expect(document.querySelector('[data-testid="open-case-notice"]')?.textContent).toBe('a wakefield case is already open. close it first.');
+  });
+});
+
+describe('landing: a refused NEXT CASE', () => {
+  it('leaves START and Enter working when the parent refuses and the pane stays up', () => {
+    let started = 0;
+    let asked = 0;
+    c = mount(LandingPane, { target: document.body, props: { nextCase: true, onstart: () => started++, onnextcase: () => (asked++, false) } });
+    const next = [...document.querySelectorAll('button')].find((x) => x.textContent === NEXT_CASE_LABEL) as HTMLElement;
+    next.click();
+    expect(asked).toBe(1);
+    (document.querySelector('.actions button') as HTMLButtonElement).click();
+    expect(started).toBe(1);
+  });
+});
+
+describe('landing: unknown case ids', () => {
+  it('landingFor and caseWords give Wakefield for wakefield, an unknown id and nothing', () => {
+    for (const id of ['wakefield', 'nope', '', undefined]) {
+      expect(landingFor(id)).toBe(LANDING);
+      expect(caseWords(id).contact).toBe('torch042');
+      expect(caseWords(id).groups).toBe('three');
+    }
+    expect(caseWords('night-desk').contact).toBe('wren19');
   });
 });

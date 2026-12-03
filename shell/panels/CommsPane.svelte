@@ -465,7 +465,7 @@
   }
   .deskstatus {
     padding: var(--s1) var(--s2);
-    color: var(--text-dim);
+    color: var(--text);
     font: 1.1rem 'VT323', 'Courier New', monospace;
   }
   .sysline {

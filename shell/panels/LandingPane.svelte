@@ -8,7 +8,8 @@
     caseId?: string;
     /** Shows [ NEXT CASE ]. The parent decides from the saved markers. */
     nextCase?: boolean;
-    onnextcase?: () => void;
+    /** Return false to refuse (the pane stays up); START and Enter then work again. */
+    onnextcase?: () => boolean | void;
     /** Shows the one-line "a wakefield case is already open" notice. */
     openCaseNotice?: boolean;
   }
@@ -25,7 +26,7 @@
   function next(): void {
     if (done) return;
     done = true;
-    onnextcase?.();
+    if (onnextcase?.() === false) done = false;
   }
   // Enter starts the game from the page or the START button. On the README link it must open the link instead.
   function onkey(e: KeyboardEvent): void {
