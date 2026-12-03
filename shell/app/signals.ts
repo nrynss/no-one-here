@@ -109,3 +109,25 @@ function safeTimezone(): string {
     return 'UTC';
   }
 }
+
+/** The date of the Night Desk mail headers. Fixed: only the time and the zone come from the player's tab. */
+export const HEADER_DATE = 'Thu, 13 Dec 2001';
+
+/**
+ * The last hop of the Night Desk mail headers (spec Beat 4): the player's own time and time zone, signed seat-2.
+ * `localTime` is the 12-hour string readSignals() produced; it is turned into 24-hour form. A missing or unreadable
+ * value is invented from the per-browser seed (rule 6), so the hop never shows a blank. Nothing is sent anywhere.
+ */
+export function headerHop(s: Partial<Pick<Signals, 'localTime' | 'timezone'>> = {}, store?: SeedStore): string {
+  const m = /^(\d{1,2}):(\d{2})(?:\s*([AP]M))?$/i.exec((s.localTime ?? '').trim());
+  let h = m ? Number(m[1]) : NaN;
+  let min = m ? Number(m[2]) : NaN;
+  if (m?.[3]) h = (h % 12) + (m[3].toUpperCase() === 'PM' ? 12 : 0);
+  if (!(h >= 0 && h < 24 && min >= 0 && min < 60)) {
+    const r = makePrng(browserSeed(store) * 31 + 7);
+    h = r.nextInt(24);
+    min = r.nextInt(60);
+  }
+  const zone = s.timezone?.trim() || 'UTC';
+  return `Received: from seat-2 by desk; ${HEADER_DATE} ${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')} (${zone})`;
+}
