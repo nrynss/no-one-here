@@ -8,3 +8,5 @@ overrides:
   sharp: '^0.35.5'
   glob: '^14.0.6'
   minimatch: '^11.0.1'
+  ws: '^8.23.0'
+  tar: '^8.0.0'
