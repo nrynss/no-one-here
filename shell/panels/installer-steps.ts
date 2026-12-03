@@ -14,6 +14,11 @@ export function detectOs(ua: string): string {
   return 'Windows 98 Second Edition';
 }
 
+/** The Night Desk installer checks the desk phone as well. The permission steps are the same in both cases. */
+export const DESK_PHONE_STEP = { label: 'Checking desk phone', result: 'handset on hook, line live  ✓' } as const;
+
+export const isDeskCase = (caseId?: string): boolean => caseId === 'night-desk';
+
 export function modemLabel(effectiveType: string | undefined): string {
   if (effectiveType === '3g') return '33.6K V.34 detected';
   if (effectiveType === '2g' || effectiveType === 'slow-2g') return '14.4K V.32bis detected';
