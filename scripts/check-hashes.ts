@@ -15,7 +15,7 @@ export interface Problem {
   problem: string;
 }
 
-export const MANIFESTS = ['public/manifest.json', 'public/audio-pack.json'];
+export const MANIFESTS = ['public/manifest.json', 'public/audio-pack.json', 'public/audio-pack-night-desk.json'];
 
 const HEX64 = /^[0-9a-f]{64}$/;
 
