@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { checkFiles, checkFormat } from './check-hashes';
+import { MANIFESTS, checkFiles, checkFormat } from './check-hashes';
 import type { Manifest } from '../cast/init';
+import { lineKey, type PackManifest } from '../cast/audio-pack';
+import { fixedLines } from '../shell/app/audio-lines';
 
 const hex = (c: string) => c.repeat(64);
 const manifest: Manifest = {
@@ -36,5 +38,21 @@ describe('check-hashes', () => {
   it('the committed manifest has real digests for every entry', () => {
     const real = JSON.parse(readFileSync('public/manifest.json', 'utf8')) as Manifest;
     expect(checkFormat(real)).toEqual([]);
+  });
+
+  it('checks every committed audio pack manifest, with real digests', () => {
+    expect(MANIFESTS).toContain('public/audio-pack-night-desk.json');
+    for (const f of MANIFESTS) expect(checkFormat(JSON.parse(readFileSync(f, 'utf8')) as Manifest), f).toEqual([]);
+  });
+
+  it('the Night Desk pack holds a clip for every fixed line', async () => {
+    const pack = JSON.parse(readFileSync('public/audio-pack-night-desk.json', 'utf8')) as PackManifest;
+    const ids = new Set(pack.models.map((m) => m.id));
+    const longNight = readFileSync('core/case/seeds/night-desk/endings/long-night.txt', 'utf8').trim().replace(/\s*\n+\s*/g, ' ');
+    const lines = fixedLines(longNight, 'night-desk');
+    const missing: string[] = [];
+    for (const l of lines) if (!ids.has(await lineKey(l.voiceId, l.text))) missing.push(l.text);
+    expect(missing).toEqual([]);
+    expect(pack.models.length).toBe(lines.length);
   });
 });
