@@ -22,6 +22,8 @@
     whoToTell?: string;
     /** The player themselves clicked a tab or a message (not an arrival). Ends the NEW MAIL line. */
     onseen?: () => void;
+    /** [ VIEW HEADERS ] was pressed. The parent may add the last hop to this message's `headers`. */
+    onviewheaders?: (id: string) => void;
   }
 
   let {
@@ -35,12 +37,14 @@
     onopened,
     whoToTell = '',
     onseen,
+    onviewheaders,
   }: Props = $props();
 
   let tab = $state<InboxTab>('inbox');
   let openEmail = $state<string | undefined>(untrackedInitial());
   let openFax = $state<string | undefined>();
   let seen = $state<Record<string, true>>({});
+  let headersOpen = $state<Record<string, true>>({});
 
   function untrackedInitial() {
     return initialOpenEmailId;
@@ -140,6 +144,13 @@ SUBJECT: {email.subject}</pre>
         {#if email.transcript}
           <pre class="text transcript" data-testid="transcript">{email.transcript}</pre>
           {#if whoToTell}<p class="whotell" data-testid="who-to-tell">{whoToTell}</p>{/if}
+        {/if}
+        {#if email.headers?.length}
+          {#if headersOpen[email.id]}
+            <pre class="text raw-headers" data-testid="raw-headers">{email.headers.join('\n')}</pre>
+          {:else}
+            <button type="button" class="view" onclick={() => ((headersOpen[email.id] = true), onviewheaders?.(email.id))}>[ VIEW HEADERS ]</button>
+          {/if}
         {/if}
         <pre class="text">{email.body}</pre>
         {#each email.attachments ?? [] as att (att.url)}

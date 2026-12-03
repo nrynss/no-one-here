@@ -44,3 +44,7 @@ export function presenceLabel(c: Contact): string {
 export function presenceTooltip(c: Contact): string | undefined {
   return c.online ? undefined : `last active: ${c.lastSeen ?? 'unknown'}`;
 }
+
+/** The desk status line (episode 2). The count lands once, late. */
+export const DESK_STATUS = 'DESK';
+export const DESK_ON_SHIFT = 'DESK: 1 ON SHIFT';

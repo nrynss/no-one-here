@@ -16,6 +16,8 @@ export interface EmailItem {
   attachments?: Attachment[];
   /** A voicemail's words, shown at the top of the body. Already passed the filter. */
   transcript?: string;
+  /** Header lines shown by [ VIEW HEADERS ]. The shell appends the last hop before it passes them in. */
+  headers?: string[];
 }
 
 export interface FaxItem {

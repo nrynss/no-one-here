@@ -1,9 +1,13 @@
 <script lang="ts">
   interface Props {
     onclose?: () => void;
+    /** 'night-desk' names its own first contact and four groups. Anything else is Wakefield. */
+    caseId?: string;
   }
   import { onMount } from 'svelte';
-  let { onclose }: Props = $props();
+  import { caseWords } from './landing-text.js';
+  let { onclose, caseId }: Props = $props();
+  const words = $derived(caseWords(caseId));
   let ok = $state<HTMLButtonElement>();
   onMount(() => ok?.focus());
 </script>
@@ -14,13 +18,13 @@
 <div class="help" role="dialog" aria-label="Help">
   <h3>HELP</h3>
   <ul>
-    <li>say hi to torch042 and press Enter. ask who it is.</li>
+    <li>say hi to {words.contact} and press Enter. ask who it is.</li>
     <li>if nothing happens, say hi.</li>
     <li>when they send something, press the button under their line.</li>
     <li>read it, then tell them what it says. they act on what you say.</li>
     <li>stuck? press [ NEED A HINT? ]. the first hint names a place. the second narrows it.</li>
     <li>talk: press [ MIC ] and speak. wait for them to finish first.</li>
-    <li>when all three groups are in, press DIAL, or say dial, call, ring or connect. then close the case, or stay.</li>
+    <li>when all {words.groups} groups are in, press DIAL, or say dial, call, ring or connect. then close the case, or stay.</li>
   </ul>
   <button type="button" bind:this={ok} onclick={() => onclose?.()}>[ OK ]</button>
 </div>
