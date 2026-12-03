@@ -1,5 +1,5 @@
 // Headed smoke run for task 8.5: real Chrome, real tts.worker (Kokoro on WASM), real TelephoneFilter.
-//   pnpm tsx scripts/tts-smoke.ts [--weights <dir>] [--chrome <path>] [--no-line]
+//   pnpm tsx scripts/tts-smoke.ts [--weights <dir>] [--chrome <path>] [--no-line] [--case night-desk]
 // It speaks one line per contact with tokens arriving slowly, then prints when the first sound came
 // compared with when the last token came, and the peak level at the speakers. It cannot judge the
 // voices; listen and tick the steps in scripts/eval-gate.ts. Every off-origin request (page or worker) is blocked and fails the run.
@@ -25,7 +25,15 @@ const LINES: Record<string, string> = {
   watcher: "don't trust the ledger. who am i? spectre. who are you? the group is 971.",
   gone: 'i was here. you know me. you read my posts.',
 };
-const graph = generate(0);
+// --case night-desk speaks one line per desk contact (wren19, tally, lowtide). Digit-free, as the cards require.
+const DESK_LINES: Record<string, string> = {
+  ally: "oh, you're here. sorry. have a look at the fax. go on.",
+  watcher: 'mail. there is a message from the desk. read the top of it.',
+  gone: 'still here.',
+};
+const caseId = opt('--case', 'wakefield');
+const graph = generate(0, caseId);
+const lineFor = caseId === 'night-desk' ? DESK_LINES : LINES;
 const TYPES: Record<string, string> = { '.json': 'application/json', '.mjs': 'text/javascript', '.wasm': 'application/wasm' };
 const server = await createServer({
   root: resolve('scripts/eval'),
@@ -65,7 +73,7 @@ try {
   page.on('console', (m) => (m.type() === 'error' || process.env.EVAL_TRACE ? console.error('page:', m.text()) : undefined));
   await page.goto(`http://127.0.0.1:${port}/tts.html`);
   await page.waitForFunction(() => '__tts' in window);
-  const lines = graph.contacts.filter((c) => LINES[c.id]).map((c) => ({ voiceId: c.voiceId, text: LINES[c.id]! }));
+  const lines = graph.contacts.filter((c) => lineFor[c.id]).map((c) => ({ voiceId: c.voiceId, text: lineFor[c.id]! }));
   const res = await page.evaluate(([c, l, line]) => (window as never as { __tts: { run: (...a: unknown[]) => Promise<unknown> } }).__tts.run(c, l, 150, line), [graph.contacts, lines, !args.includes('--no-line')] as const).catch((e: Error) => ({ error: e.message.split('\n')[0], peak: 0 }));
   console.log(JSON.stringify({ ...(res as object), offOrigin }, null, 2));
   if (offOrigin.length) console.error(`FAIL: off-origin requests (blocked): ${offOrigin.join(', ')}`);

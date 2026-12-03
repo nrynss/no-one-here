@@ -15,6 +15,15 @@ const SCRIPT: string[][] = [
   ['the site has it. ', 'check the page source.'], // F3
 ];
 
+// Episode 2 (?case=2 or ?case=night-desk): one turn per fragment, F1 and F2 from wren19, F3 from wren19, F4 from tally. No digits or number words.
+const DESK_SCRIPT: string[][] = [
+  ['you got in. good. ', 'it is a long night.'], // F1
+  ['that is the first. ', 'the machine has more.'], // F2
+  ['the rota went up on the site. ', 'look at what it is made of.'], // F3
+  ['mail. there is a message from the desk. ', 'the top of it, not the middle.'], // F4
+];
+const wantsDesk = /^(night-desk|2)$/.test(new URLSearchParams(location.search).get('case') ?? '');
+
 // Test controls on window.__tts and window.__stt (the lock tests drive them).
 //  __tts.hold = true  -> every speak() waits for __tts.end() after its text is drained (the audio "plays").
 //  __tts.gate = true  -> the first sound of every speak() waits for __tts.start() (the bridge shows no text until then).
@@ -55,7 +64,7 @@ const engineFactory: EngineFactory = (_denylist, onTranscript) => {
     if (!sttControl.paused) onTranscript(text);
   };
   return {
-    cast: new MockCastEngine(SCRIPT),
+    cast: new MockCastEngine(wantsDesk ? DESK_SCRIPT : SCRIPT),
     tts: {
       ready: async () => {},
       speak: async (_v, s, onStart) => {
