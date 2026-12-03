@@ -16,6 +16,7 @@ const contactStateSchema = z.object({
 
 const saveStateSchema = z.object({
   seed: z.number(),
+  caseId: z.string().optional(),
   unlockedFragments: z.array(z.string()),
   shownFacts: z.array(z.string()),
   contactStates: z.record(z.string(), contactStateSchema),
