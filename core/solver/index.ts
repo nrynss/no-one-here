@@ -18,13 +18,16 @@ export interface SolverReport {
 // ask where the case file is kept; reporting a delivered fragment produces its `found:` fact. Upgrade when
 // graphs carry their own fact producers (v2 generator). The typed walk below runs the real GameCore too.
 /** Facts the player can always produce by talking. */
-const ROOT_FACTS: FactKey[] = ['greeting', 'where-kept'];
+const ROOT_FACTS: FactKey[] = ['greeting', 'where-kept', 'mail-ask'];
 
 const GROUP_RE = /\b(\d{3})\b/;
 
 function groupOf(f: Fragment): string | null {
   return GROUP_RE.exec(f.value)?.[1] ?? null;
 }
+
+const TIME_RE = /\b(\d\d:\d\d)\b/;
+const timeOf = (f: Fragment): string | null => TIME_RE.exec(f.value)?.[1] ?? null;
 
 /** Reads the ordering rule from the clue printed in F1. Uses only fragments the walk unlocked,
  *  and needs every fragment of the case: a locked fragment cannot supply a group. */
@@ -39,7 +42,12 @@ function assemble(graph: CaseGraph, unlocked: ReadonlySet<string>): string | nul
   if (/back to front/i.test(f1.value)) ordered = [...parts].reverse();
   else if (/alphabetical/i.test(f1.value))
     ordered = [...parts].sort((a, b) => a.f.medium.localeCompare(b.f.medium));
-  else if (!/printed order/i.test(f1.value)) return null;
+  else if (/clock/i.test(f1.value)) {
+    // shortcut: plain string order of HH:MM, right while every call falls between 00:00 and 23:59 of one night
+    // with no wrap past midnight (night-desk runs 00:07 to 03:58). Upgrade when a case straddles midnight.
+    if (parts.some((p) => timeOf(p.f) === null)) return null;
+    ordered = [...parts].sort((a, b) => timeOf(a.f)!.localeCompare(timeOf(b.f)!));
+  } else if (!/printed order/i.test(f1.value)) return null;
   return ordered.map((p) => p.g).join('-');
 }
 

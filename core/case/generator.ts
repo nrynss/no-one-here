@@ -3,6 +3,7 @@ import { seed as makePrng, type PRNG } from './prng.js';
 import { solve, UnsolvableCaseError } from '../solver/index.js';
 import { cueFor } from '../guided/hints.js';
 import { cardPathFor, voiceForRole } from './seeds/wakefield/cards.js';
+import { NIGHT_DESK, nightDesk } from './seeds/night-desk/case.js';
 
 export { UnsolvableCaseError };
 
@@ -82,9 +83,11 @@ function random(seedN: number, derived: number): CaseGraph {
   return build(seedN, groups, media, rule, [h(ALLY), h(WATCHER), h(GONE)]);
 }
 
-export function generate(seedN: number): CaseGraph {
+/** Wakefield (seed 0) and the random seeds by default; 'night-desk' is the authored episode 2 case. */
+export function generate(seedN: number, caseId: string = 'wakefield'): CaseGraph {
   if (!Number.isSafeInteger(seedN)) throw new RangeError(`seed must be an integer, got ${seedN}`);
-  const graph = seedN === 0 ? wakefield() : random(seedN, seedN);
+  if (caseId !== 'wakefield' && caseId !== NIGHT_DESK) throw new RangeError(`unknown case ${caseId}`);
+  const graph = caseId === NIGHT_DESK ? nightDesk() : seedN === 0 ? wakefield() : random(seedN, seedN);
   graph.seed = seedN;
   solve(graph); // throws UnsolvableCaseError if the case cannot be solved
   return graph;

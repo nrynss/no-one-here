@@ -43,10 +43,12 @@ export interface Ending {
 // CaseGraph: the full case
 export interface CaseGraph {
   seed: number;
+  /** Absent means Wakefield and the random seeds. Authored cases name themselves ('night-desk'). */
+  caseId?: string;
   fragments: Fragment[];
   gates: Gate[];
   contacts: Contact[];
-  relayCode: string;    // the 9-digit code, e.g. "086-971-314"
+  relayCode: string;    // groups of 3 digits joined by '-', e.g. "086-971-314" (3 groups) or 4 groups for night-desk
   endings: Ending[];
 }
 
@@ -60,6 +62,8 @@ export interface ContactState {
 // SaveState: serialisable game state
 export interface SaveState {
   seed: number;
+  /** Absent means Wakefield. */
+  caseId?: string;
   unlockedFragments: FragmentId[];
   shownFacts: FactKey[];
   contactStates: Record<ContactId, ContactState>;
