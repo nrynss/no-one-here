@@ -1,10 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { GameCore } from '../core/contracts/index.js';
-  import { exportJson, importJson } from '../core/save/storage.js';
+  import { exportJson, importJson, loadGuest, nextCaseUnlocked, readDone } from '../core/save/storage.js';
   import type { Fragment } from '../core/case/types.js';
   import type { CastEngine } from '../cast/harness.js';
   import { ModemSoundscape, unlockAudio } from './audio/ModemSoundscape.js';
+  import { DeskRing } from './audio/desk-ring.js';
   import ArchivePane from './panels/ArchivePane.svelte';
   import CommsPane from './panels/CommsPane.svelte';
   import DialerPane from './panels/DialerPane.svelte';
@@ -14,22 +15,23 @@
   import HelpPanel from './panels/HelpPanel.svelte';
   import SurveillancePanel from './panels/SurveillancePanel.svelte';
   import ReadingBackground from './reading/ReadingBackground.svelte';
+  import { NIGHT_DESK_DOSSIER } from './reading/dossier-night-desk.js';
   import StatusBar from './StatusBar.svelte';
   import { Bridge, type UiPort } from './app/bridge.js';
   import type { ChatAction, Cue, DeliverOptions, OpenRequest } from './app/guided-types.js';
   import { TurnLock } from './app/turn-lock.js';
-  import { cardFor } from './app/cards.js';
-  import { ESCAPE, LONG_NIGHT } from './app/endings.js';
+  import { cardBundle, cardFor } from './app/cards.js';
+  import { endingsFor } from './app/endings.js';
   import { revealThreadFor } from './app/artefacts.js';
-  import { coldOpenMail, sitePointerMail } from './app/artefact-mail.js';
+  import { coldOpenMail, seat2Mail, sitePointerMail } from './app/artefact-mail.js';
   import { DENYLIST } from './app/denylist.js';
   import type { Engines, EngineFactory } from './app/engines.js';
-  import { chooseStart, closeCase, persist, startSeed } from './app/session.js';
+  import { chooseStart, closeCase, persist, startCase, startSeed } from './app/session.js';
   import { isDialCommand } from '../core/guided/dial-command.js';
-  import { allDigits, COLD_OPEN_EMAIL, confirmLineOf, cueOf, emailFor, faxFor, mediumOf, readback, REVEAL_LINES } from './app/script.js';
-  import { readSignals, type Signals } from './app/signals.js';
-  import { playVoicemail, VOICEMAIL_EMAIL, voicemailFor } from './app/voicemail.js';
-  import { canStartMic, MIC_BLOCKED_TEXT, MIC_FAILED_TEXT, TALKING_NOTICE, type Contact as PaneContact, type Message, type MicState } from './panels/comms/types.js';
+  import { allDigits, COLD_OPEN_EMAIL, confirmLineOf, cueOf, emailFor, faxFor, mediumOf, readback, revealLinesFor } from './app/script.js';
+  import { headerHop, readSignals, type Signals } from './app/signals.js';
+  import { playVoicemail, voicemailEmailFor, voicemailFor } from './app/voicemail.js';
+  import { canStartMic, DESK_ON_SHIFT, DESK_STATUS, MIC_BLOCKED_TEXT, MIC_FAILED_TEXT, TALKING_NOTICE, type Contact as PaneContact, type Message, type MicState } from './panels/comms/types.js';
   import { hintFor, NO_LEAD_HINT, YOUR_TURN_MS } from './app/hint.js';
   import type { EmailItem, FaxItem } from './panels/inbox/types.js';
 
@@ -37,23 +39,29 @@
   let {
     engineFactory,
     seed,
+    caseId: caseProp,
     fadeMs = 1500,
     yourTurnMs = YOUR_TURN_MS,
     sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
     account = false,
     reload = () => location.reload(),
+    openCase = (id: string) => location.assign(`?case=${id}`),
     onarchive,
     onhelp,
     onbridge,
   }: {
     engineFactory?: EngineFactory;
     seed?: number;
+    /** 'night-desk' starts episode 2 (also `?case=night-desk` or `?case=2`). Wakefield otherwise. */
+    caseId?: string;
     fadeMs?: number;
     /** How long a quiet comms box waits before the strip says "your turn". Tests shorten it. */
     yourTurnMs?: number;
     sleep?: (ms: number) => Promise<void>;
     account?: boolean;
     reload?: () => void;
+    /** NEXT CASE: opens the page for another case. Tests replace it. */
+    openCase?: (caseId: string) => void;
     onarchive?: () => void;
     onhelp?: () => void;
     /** Test hook: hands out the bridge so e2e can open busy windows. Nothing in the game uses it. */
@@ -61,17 +69,26 @@
   } = $props();
 
   // Presentational state only (Svelte runes). Game state lives in GameCore.
-  const start = chooseStart(seed ?? startSeed(location.search));
+  const wantCase = caseProp === 'night-desk' ? 'night-desk' : caseProp === 'wakefield' ? 'wakefield' : startCase(location.search);
+  const start = chooseStart(seed ?? startSeed(location.search), wantCase);
   const graph = start.graph;
+  const caseId = graph.caseId ?? 'wakefield';
+  const desk = caseId === 'night-desk';
+  const endings = endingsFor(caseId);
+  // The one line where the two cases touch: after the desk's Escape, only for a player who finished Wakefield.
+  const anotherDesk = desk && readDone(localStorage).includes('wakefield');
+  // NEXT CASE is offered once Wakefield is done and the desk is not.
+  const nextCase = !desk && nextCaseUnlocked(localStorage) && !readDone(localStorage).includes('night-desk');
   const core = new GameCore(graph, start.state, undefined, DENYLIST);
   const resumed = start.kind !== 'new';
+  const longNight = start.kind === 'long-night';
   // Once the case is closed, or a session is only a replay of the closed one, nothing may write the save back.
   let saveEnabled = start.kind !== 'long-night';
   const save = (): boolean => (saveEnabled ? persist(core.state) : true);
-  const longNight = start.kind === 'long-night';
 
-  // A new case opens on the landing page. A save, or a closed case, goes straight on: those players have seen it.
-  let entered = $state(start.kind !== 'new');
+  // A save, or a closed case, goes straight on: those players have seen it.
+  // A new case opens on the landing page. So does episode 2 asked for over an open Wakefield save: it shows the one-line notice, then START resumes Wakefield.
+  let entered = $state(start.kind !== 'new' && !(start.kind === 'resume' && start.notice));
   let installed = $state(resumed);
   let progress = $state(0);
   let model = $state('');
@@ -101,19 +118,25 @@
   let yourTurn = $state(false);
   let playerTick = $state(0); // bumps on every line the player sends or speaks
   let inboxRequest = $state<{ n: number; id: string; kind: OpenRequest['kind'] } | null>(null);
-  const groupsFilled = $derived([0, 1, 2].filter((g) => digits.slice(g * 3, g * 3 + 3).every((d) => d !== null)).length);
+  const groupsFilled = $derived(Array.from({ length: digits.length / 3 }, (_, g) => g).filter((g) => digits.slice(g * 3, g * 3 + 3).every((d) => d !== null)).length);
   const micState = $derived<MicState>(micBase !== 'on' ? micBase : locked || voicing ? 'paused' : readingGone ? 'listening' : 'idle');
   let showClose = $state(start.state.endingReached === 'unfinished'); // the reveal already happened
   let leadKind = $state<Cue['kind'] | null>(null); // the open lead (delivered, not found): what the strip says after its cue is gone
   let ending = $state<'none' | 'dimming' | 'held' | 'silence'>('none');
   let comms = $state<unknown>();
+  // The desk's lowtide is not in the list until its blip (spec section 15, beat 1), unless the save has it online.
   let contacts = $state<PaneContact[]>(
     graph.contacts
-      .filter((c) => c.id !== 'voice')
+      .filter((c) => c.id !== 'voice' && !(desk && c.id === 'gone' && !core.state.contactStates[c.id]?.online))
       .map((c) => ({ handle: c.handle, ...presence(core.state.contactStates[c.id]) })),
   );
   // shortcut: session starts at mount; the Beat 1 start is the first moment the player sees the clock run.
   const sessionStart = Date.now();
+  // Night Desk final act (spec section 7). The shell only shows what the bridge's protocol events say.
+  let deskStatus = $state(desk ? DESK_STATUS : '');
+  let ringIncoming = $state(false); // FA6: INCOMING and [ ANSWER ] in the dialer
+  let dialerKey = $state(0); // bumped on a desk DIAL press: the pane starts again at the slots, not at the modem log
+  const blipOnly = new Set<string>(); // handles shown only by a presence blip: they leave the list when the blip ends
   const modem = new ModemSoundscape();
   let engines = $state.raw<Engines | null>(null);
 
@@ -145,6 +168,7 @@
     activeHandle = handle;
   }
   function ensureContact(handle: string): void {
+    blipOnly.delete(handle); // a contact that speaks stays in the list
     if (!contacts.some((c) => c.handle === handle)) contacts.push({ handle, online: true });
   }
 
@@ -154,27 +178,36 @@
   function place(f: Fragment, ask = true): void {
     const m = mediumOf(graph, f);
     if (m === 'fax') {
-      faxes.push(faxFor(f, graph.seed)); // the chip "Open fax" and the strip cue take the player to it
+      faxes.push(faxFor(f, graph.seed, graph.caseId)); // the chip "Open fax" and the strip cue take the player to it
     } else if (m === 'archive') {
       // Nothing opens on its own: delivered is not found. The chip "Open archive" (or the player) navigates.
     } else if (m === 'mail') {
       // email, and a chat or dialer fragment on a random seed (no sound or log of its own): a mail in the INBOX
+      if (desk && f.id === 'F4') {
+        // The header hop carries the player's own local time and zone (read in this tab, never sent), signed seat-2.
+        void seat2Mail(headerHop(signals ?? {})).then((mail) => {
+          const m = mail ?? emailFor(f);
+          emails.push(m);
+          if (ask) newMail(m.id, true, true);
+        });
+        return;
+      }
       const mail = emailFor(f);
       emails.push(mail);
       if (ask) newMail(mail.id, true, true);
     } else {
       // F2 is a voicemail. The transcript is always in the inbox and opens at once; the sound plays only when it first arrives.
       // Nothing holds the box: the voice keeps only the mic shut, and a failed sound changes nothing.
-      emails.push(VOICEMAIL_EMAIL);
+      emails.push(voicemailEmailFor(caseId));
       if (ask) {
         voicemailPinned = true;
-        const vm = voicemailFor(graph.seed, f)!;
+        const vm = voicemailFor(graph.seed, f, graph.caseId)!;
         engines?.stt.pause?.();
         const done = (): void => {
           if (!lock.busy && !lock.voicing) engines?.stt.resume?.();
         };
         void playVoicemail(vm, { ctx: unlockAudio(), onEnd: done }).then((played) => played || done());
-        newMail(VOICEMAIL_EMAIL.id, true, true);
+        newMail(voicemailEmailFor(caseId).id, true, true);
       }
     }
     // The dialer is NOT filled here. A group fills when the player reports it (acknowledge).
@@ -188,7 +221,7 @@
    * `lead` is a lead's own item: its cue comes from deliver(). Any other mail gets a plain "new mail" cue.
    */
   function newMail(id: string, steal = true, lead = false): void {
-    if (steal && !(voicemailPinned && id !== VOICEMAIL_EMAIL.id)) {
+    if (steal && !(voicemailPinned && id !== voicemailEmailFor(caseId).id)) {
       if (!lead) selfOpened.add(`mail:${id}`);
       inboxRequest = { n: (inboxRequest?.n ?? 0) + 1, id, kind: 'mail' };
     }
@@ -205,7 +238,7 @@
 
   /** torch042 points at the site once the voicemail (F2) is reported, not when the fax lands. `ask` false (a restore) stays silent. */
   function sitePointer(ask: boolean): void {
-    void sitePointerMail(graph.seed).then((m) => {
+    void sitePointerMail(graph.seed, undefined, graph.caseId).then((m) => {
       if (!m || emails.some((e) => e.id === m.id)) return;
       emails.push(m);
       if (ask) newMail(m.id);
@@ -230,7 +263,7 @@
       voicemailPinned = false;
       sitePointer(true);
     }
-    if (allDigits(digits) && !cameraOpen) cameraOpen = true; // Beat 7: the third finding opens the camera, before the dial
+    if (!desk && allDigits(digits) && !cameraOpen) cameraOpen = true; // Beat 7: the third finding opens the camera, before the dial
   }
 
   /** The contact's line gets an "Open ..." chip. Pressing it opens the item in one step (see openAction). */
@@ -267,10 +300,20 @@
     },
     setPresence: (handle, online, lastSeen) => {
       const c = contacts.find((x) => x.handle === handle);
-      if (c) {
-        c.online = online;
-        c.lastSeen = lastSeen;
+      if (!c) {
+        // A name that was never in the list shows for the blip only: in one frame, and out again in one frame.
+        if (online) {
+          contacts.push({ handle, online: true });
+          blipOnly.add(handle);
+        }
+        return;
       }
+      if (!online && blipOnly.delete(handle)) {
+        contacts = contacts.filter((x) => x.handle !== handle);
+        return;
+      }
+      c.online = online;
+      c.lastSeen = lastSeen;
     },
     deliver: (f, opts?: DeliverOptions) => {
       place(f);
@@ -279,10 +322,47 @@
     },
     acknowledge: (leadId) => acknowledge(leadId),
     dialReady: () => {
-      if (!cameraOpen) cameraOpen = true;
+      if (!desk && !cameraOpen) cameraOpen = true; // the desk asks for the camera itself, at FA5 (requestDesk)
     },
     offerOpen,
     deliverColdOpen: () => emails.push(COLD_OPEN_EMAIL),
+    // ---- Night Desk final act. The bridge never calls these in Wakefield. ----
+    desk: (e) => {
+      // FA8: the last ring rings out unanswered. INCOMING shows, with no [ ANSWER ].
+      if (e.type === 'ring-back' && e.phase === 'missed') deskStatus = INCOMING;
+    },
+    deskStatus: (text) => (deskStatus = text),
+    requestDesk: () => {
+      // The camera question is asked here, then the panel opens on the answer. Both answers go on to the dial.
+      const md = navigator.mediaDevices;
+      if (!md?.getUserMedia) return bridge.cameraResult(false);
+      md.getUserMedia({ video: true })
+        .then((s) => {
+          s.getTracks().forEach((t) => t.stop()); // a probe only: the panel opens its own feed
+          cameraOpen = true;
+          bridge.cameraResult(true);
+        })
+        .catch(() => bridge.cameraResult(false));
+    },
+    ringBack: {
+      incoming: () => {
+        deskStatus = INCOMING;
+        ringIncoming = true;
+      },
+      stopIncoming: () => {
+        ringIncoming = false;
+        if (deskStatus === INCOMING) deskStatus = DESK_ON_SHIFT;
+      },
+    },
+    openRevealThread: () => {
+      const thread = revealThreadFor(graph.seed, graph.caseId);
+      if (thread) archiveReq = { id: (archiveReq?.id ?? 0) + 1, url: thread, announce: true };
+    },
+    offerClose: () => {
+      core.setEnding('unfinished'); // stays so unless the player closes the desk
+      save();
+      showClose = true;
+    },
   };
 
   // The bridge needs a cast engine from the start; archive mode (no workers) uses one that always fails,
@@ -294,6 +374,9 @@
     },
     dispose() {},
   };
+  const INCOMING = 'INCOMING';
+  /** Shown after the desk's held line, only when thehum:done holds wakefield. Text only: nothing speaks it. */
+  const ANOTHER_DESK = 'there is another desk.';
   const silent = { speak: async () => {} };
   let cast: CastEngine = offlineCast;
   let tts: { speak(v: string, t: AsyncIterable<string>): Promise<void>; speakLine?(v: string, t: string): Promise<void> } = silent;
@@ -330,7 +413,8 @@
     get tts() {
       return tts;
     },
-    loadCard: async (c) => cardFor(c),
+    loadCard: async (c) => cardFor(c, cardBundle(graph.caseId)),
+    ring: new DeskRing(() => unlockAudio()),
     onSave: () => void save(),
     sleep,
   });
@@ -366,7 +450,8 @@
     ui.addMessage({ handle: 'YOU', time: timeLabel(new Date()), text, fromPlayer: true });
     // Spoken "dial", "call", "ring", "connect" (and mishearings) press DIAL, but only when the button is ready.
     // Not ready: the line is ordinary chat, as before. The press is the button's own, so nothing else is granted.
-    if (allDigits(digits) && isDialCommand(text)) {
+    // The desk's DIAL words go to the bridge (dialRequested), because [ ANSWER ] is also a ready button then.
+    if (!desk && allDigits(digits) && isDialCommand(text)) {
       const btn = document.querySelector<HTMLButtonElement>('button.dial.ready');
       if (btn && !btn.disabled) {
         btn.click();
@@ -431,7 +516,7 @@
       if (!beat1Done) {
         await bridge.runBeat1();
         beat1Done = true;
-        void coldOpenMail(graph.seed).then((m) => {
+        void coldOpenMail(graph.seed, undefined, graph.caseId).then((m) => {
           if (!m) return;
           emails.push(m);
           newMail(m.id);
@@ -450,7 +535,7 @@
     dialing = true;
     pane().showTyping(voice.handle);
     try {
-      await bridge.reveal(voice, [readback(graph.relayCode), ...REVEAL_LINES]);
+      await bridge.reveal(voice, [readback(graph.relayCode, graph.caseId), ...revealLinesFor(graph.caseId)]);
     } finally {
       pane().hideTyping(voice.handle);
     }
@@ -465,12 +550,19 @@
     showClose = true;
   }
 
+  /** The desk's DIAL press: the bridge decides (silence, camera step, or the ring-back). The pane never runs its modem log. */
+  function onDeskDial(): void {
+    bridge.dialRequested();
+    dialerKey++; // the pane starts again at the slots (or shows INCOMING); nothing else plays
+  }
+
   async function closeTheCase(): Promise<void> {
     saveEnabled = false; // before anything else: no unload or tab-hide may write the save back
+    bridge.stopRing();
     showClose = false;
     cameraOpen = false; // the feed cuts before the screen dims
     core.setEnding('escape');
-    await closeCase(graph.seed, { account });
+    await closeCase(graph.seed, { account, caseId });
     ending = 'dimming';
     await sleep(2000); // dim to black
     ending = 'held';
@@ -478,6 +570,14 @@
     await sleep(4000); // one line holds
     ending = 'silence';
     engines?.dispose();
+  }
+
+  /** NEXT CASE: opens episode 2 on its own page. Refused (false) while any save is open, so the landing page stays usable. */
+  function onnextcase(): boolean {
+    if (loadGuest()) return false;
+    saveEnabled = false; // this page's own new Wakefield state must not become an open save on unload
+    openCase('night-desk');
+    return true;
   }
 
   let importError = $state('');
@@ -530,7 +630,7 @@
     cue = leadCue();
     leadKind = cue?.kind ?? null;
     if (longNight) {
-      bridge.say(voice, LONG_NIGHT);
+      bridge.say(voice, endings.longNight);
       return off;
     }
     void (async () => {
@@ -585,6 +685,7 @@
       {#if importError}<span role="alert">{importError}</span>{/if}
     </span>
     <button type="button" class="link" disabled={!engines || !canStartMic(micState)} onclick={enableMic}>CONNECT{micState === 'off' ? ' (VOICE MODEM)' : ''}</button>
+    {#if longNight && nextCase}<button type="button" class="link" onclick={onnextcase}>NEXT CASE</button>{/if}
     <button type="button" class="link" onclick={openArchive}>ARCHIVE</button>
     <button type="button" class="link" bind:this={helpButton} onclick={() => ((helpOpen = !helpOpen), onhelp?.())}>HELP</button>
   </nav>
@@ -609,13 +710,26 @@
               {hintLine}
               {locked}
               {activeSpeaker}
+              {deskStatus}
               onattempt={() => bridge.onAttempt(activeSpeaker)}
               onsubmit={(text: string, to?: string) => (playerTick++, void bridge.onPlayerInput(text, to ?? activeHandle))}
             />
           {:else if s.id === 'inbox'}
             <InboxPane {emails} {faxes} openRequest={inboxRequest} onopened={opened} onseen={seeInbox} onviewattachment={(url) => (archiveReq = { id: (archiveReq?.id ?? 0) + 1, url })} />
           {:else if s.id === 'dialer'}
-            <DialerPane {digits} offline={!ready} {groupsFilled} confirmation={dialerNote} {onanswer} />
+            {#key dialerKey}
+              <DialerPane
+                {digits}
+                slots={digits.length}
+                offline={!ready}
+                {groupsFilled}
+                confirmation={dialerNote}
+                {onanswer}
+                incoming={ringIncoming}
+                onpickup={() => bridge.answer()}
+                ondial={desk ? onDeskDial : undefined}
+              />
+            {/key}
           {:else}
             <ArchivePane request={archiveReq} onopened={opened} />
           {/if}
@@ -634,24 +748,24 @@
         />
       </div>
       {#if showClose}
-        <button type="button" class="close-case" onclick={closeTheCase}>[ close the case ]</button>
+        <button type="button" class="close-case" onclick={closeTheCase}>{desk ? '[ CLOSE THE DESK ]' : '[ close the case ]'}</button>
       {/if}
     </div>
     {#if installed && !readingGone}
-      <div class="reading-layer"><ReadingBackground {ready} {fadeMs} {onfaded} /></div>
+      <div class="reading-layer"><ReadingBackground {ready} {fadeMs} {onfaded} dossier={desk ? NIGHT_DESK_DOSSIER : undefined} /></div>
     {/if}
     {#if !entered}
-      <LandingPane onstart={() => (entered = true)} />
+      <LandingPane {caseId} {nextCase} {onnextcase} openCaseNotice={start.kind === 'resume' && start.notice === 'wakefield-open'} onstart={() => (entered = true)} />
     {:else if !installed}
-      <InstallerPane onevent={onInstaller} />
+      <InstallerPane {caseId} onevent={onInstaller} />
     {/if}
   </div>
   {#if helpOpen}<HelpPanel onclose={closeHelp} />{/if}
   <StatusBar {progress} {model} {ready} {sessionStart} {hint} />
   {#if ending !== 'none'}
     <div class="ending" data-ending={ending} aria-live="polite">
-      {#if ending === 'dimming'}<pre class="body">{ESCAPE.body}</pre>{/if}
-      {#if ending === 'held'}<p>{ESCAPE.held}</p>{/if}
+      {#if ending === 'dimming'}<pre class="body">{endings.escape.body}</pre>{/if}
+      {#if ending === 'held'}<p>{endings.escape.held}</p>{#if anotherDesk}<p>{ANOTHER_DESK}</p>{/if}{/if}
     </div>
   {/if}
 </main>

@@ -10,6 +10,17 @@
     FORUM_URL,
     fetchDossierPage,
   } from './dossier';
+  import type { Dossier } from './dossier-night-desk';
+
+  // Wakefield's documents unless the case brings its own (Night Desk: dossier-night-desk.ts).
+  const WAKEFIELD: Dossier = {
+    forumUrl: FORUM_URL,
+    fetchPage: fetchDossierPage,
+    emails: DOSSIER_EMAILS,
+    openEmailId: CLOSURE_ID,
+    contacts: DOSSIER_CONTACTS,
+    logs: DOSSIER_LOGS,
+  };
 
   interface Props {
     /** True once every worker has posted `ready`. Starts the fade-out. */
@@ -18,9 +29,11 @@
     fadeMs?: number;
     /** Called once, after the dossier has gone. The parent (App, G11) then starts Beat 2. */
     onfaded?: () => void;
+    /** The documents to read. Wakefield's when omitted. */
+    dossier?: Dossier;
   }
 
-  let { ready = false, fadeMs = 1500, onfaded }: Props = $props();
+  let { ready = false, fadeMs = 1500, onfaded, dossier = WAKEFIELD }: Props = $props();
 
   let gone = $state(false);
   let fading = $state(false);
@@ -55,10 +68,10 @@
     aria-label="Case archive"
     inert={fading}
   >
-    <div class="archive"><ArchivePane startUrl={FORUM_URL} fetchPage={fetchDossierPage} /></div>
-    <div class="inbox"><InboxPane emails={DOSSIER_EMAILS} initialOpenEmailId={CLOSURE_ID} /></div>
+    <div class="archive"><ArchivePane startUrl={dossier.forumUrl} fetchPage={dossier.fetchPage} /></div>
+    <div class="inbox"><InboxPane emails={dossier.emails} initialOpenEmailId={dossier.openEmailId} /></div>
     <div class="comms">
-      <CommsPane contacts={DOSSIER_CONTACTS} initialMessages={DOSSIER_LOGS} inputVisible={false} />
+      <CommsPane contacts={dossier.contacts} initialMessages={dossier.logs} inputVisible={false} />
     </div>
   </div>
 {/if}

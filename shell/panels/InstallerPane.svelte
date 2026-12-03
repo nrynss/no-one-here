@@ -1,12 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { errorTone } from '../audio/ModemSoundscape.js';
-  import { detectOs, hasWebGpu, modemLabel, padLine, verifyExchange } from './installer-steps.js';
+  import { DESK_PHONE_STEP, detectOs, hasWebGpu, isDeskCase, modemLabel, padLine, verifyExchange } from './installer-steps.js';
 
   interface Props {
     onevent?: (e: { type: 'installer-complete' }) => void;
+    /** 'night-desk' adds the desk phone check. Wakefield (the default) is unchanged. */
+    caseId?: string;
   }
-  let { onevent }: Props = $props();
+  let { onevent, caseId }: Props = $props();
 
   type Line = { text: string; result?: string; cls?: string };
   let lines = $state<Line[]>([]);
@@ -46,6 +48,7 @@
     await step('Detecting operating system', async () => ({ result: `${detectOs(nav.userAgent)}  ✓` }));
     await step('Checking DirectX version', async () => ({ result: 'DirectX 8.1 or later  ✓' }));
     await step('Checking modem', async () => ({ result: `${modemLabel(nav.connection?.effectiveType)}  ✓` }));
+    if (isDeskCase(caseId)) await step(DESK_PHONE_STEP.label, async () => ({ result: DESK_PHONE_STEP.result }));
     await step('Checking WebGPU acceleration', async () => {
       if (await hasWebGpu(nav)) return { result: 'WebGPU: OK  ✓' };
       errorTone();
