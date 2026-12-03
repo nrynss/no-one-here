@@ -6,11 +6,20 @@ It is fiction. The game acts as if it knows where you are, what you do and who y
 
 ## How a session plays
 
-1. You open the client and a contact, torch042, writes first. Say hi, or ask who it is.
+1. You open the client and a contact writes first (torch042 in Wakefield, wren19 at the Night Desk). Say hi, or ask who it is.
 2. When a contact sends you something, a button appears under their line (Open fax, Open archive). The same items are in the INBOX, FAX and ARCHIVE panels.
-3. Read what you opened, then tell the contact what it says. The dialer fills three digits only when the game accepts what you told them. Getting something in your inbox does not fill it.
+3. Read what you opened, then tell the contact what it says. The dialer fills three digits for each group, only when the game accepts what you told them. Getting something in your inbox does not fill it.
 4. Stuck? Press [ NEED A HINT? ]. The first hint names where to look. The second narrows it. Neither gives the digits.
-5. When all three groups are found, the camera panel opens (if you allow it) and DIAL is ready. After the call you can close the case, or stay.
+5. When every group is found (three in Wakefield, four at the Night Desk), the camera panel opens (if you allow it) and DIAL is ready. After the call you can close the case, or stay.
+
+### The cases
+
+| Case | How to start it | Groups |
+|---|---|---|
+| Wakefield (episode 1) | The default. | Three, nine digits. |
+| Night Desk (episode 2, December 2001) | `?case=2` or `?case=night-desk` on the address, or the NEXT CASE button on the landing page once Wakefield is done. | Four, twelve digits. |
+
+Episode 2 is one fixed case: `?seed=` does nothing there. A Wakefield save that is still open is never overwritten. Close it first, or the landing page tells you it is open.
 
 ## Honest limits
 
@@ -30,7 +39,7 @@ These come from standard browser values. The code is in `shell/app/signals.ts`.
 
 - If the browser gives no value, the game makes one up from a random number kept in this browser (`thehum:signal-seed`), not from the case. It stays the same all session.
 - The values live in memory for the session. They are not written to storage and are not sent anywhere.
-- Today nothing in the game reads these values back. The code only collects them. Later builds may use them in the story.
+- Only one thing reads two of these values back: the Night Desk's mail header (local time and time zone, see below). Nothing else in the game uses them.
 - The installer screen also prints lines such as "DirectX 8.1 or later". The DirectX line is fixed text. The "operating system" line is a guess from your browser's user-agent text, shown as a 2001 name. The modem speed is a label picked from the connection type.
 - Typing speed and idle time are **not** read.
 
@@ -40,11 +49,15 @@ These come from standard browser values. The code is in `shell/app/signals.ts`.
 |---|---|---|
 | Location | The installer asks the browser once. The coordinate is rounded to 0.1 degree (about 11 km). It is matched in your tab against a bundled table of 7,342 towns (`public/geo.bin`, from Natural Earth). The town name appears on the installer screen. | Nothing is stored or sent. There is no map service or lookup website. |
 | Microphone | Lets you answer calls aloud. Sound goes from the mic to a speech model in your tab. Only the text it hears comes back. | No recording is kept. Sound is not sent anywhere. |
-| Camera | Shows your camera in a small "tracking" panel when the third group is found, just before you dial. The landing page names it too. | The picture goes to a video element only. The code never reads, saves or sends a frame. |
+| Camera | Shows your camera in a small "tracking" panel when the third group is found (the fourth at the Night Desk, where it is labelled DESK), just before you dial. The landing page names it too. | The picture goes to a video element only. The code never reads, saves or sends a frame. |
 
 If you say no, play does not change. The game claims it knows anyway. That claim is made up. Saying no and saying yes lead to the same next scene.
 
 The location request happens in the installer. The browser shows its own permission box, not a game dialog.
+
+### The mail header in the Night Desk
+
+The mail header in the desk case shows your computer's local time and time zone. They are read in your tab and never sent. The date is fixed. They are the same two values listed in the table above (`shell/app/signals.ts`). If the browser gives no time, the game makes one up from the random number kept in this browser. If it gives no time zone, the header shows `UTC`.
 
 ### The game "knows" things it does not
 
@@ -70,7 +83,7 @@ A guest has no account and sends no data. Everything the game fetches comes from
 
 The libraries inside the speech and cast workers contain addresses on Hugging Face and a code CDN as defaults. The speech workers override them to point at the same site (`cast/stt.worker.ts`, `cast/tts-assets.ts`, `cast/tts.worker.ts`). The cast worker (`cast/cast.worker.ts`) now points its ONNX Runtime files at the same site too, but no check has run it under the guard, so that is what the code says, not something proven. `scripts/off-origin.ts` blocks and records any request that leaves the site. `scripts/tts-smoke.ts` and `scripts/stt-smoke.ts` use it on the voice and speech workers. **No automated check runs the whole game with that guard on.** To see for yourself, open the browser's Network tab and play as a guest.
 
-Your save sits in your browser (`localStorage`, keys `thehum:save` and `thehum:closed`). "Close the case" deletes the save and keeps only the case seed under `thehum:closed`, so reopening is the same night. If you have an account, it also deletes the cloud copy.
+Your save sits in your browser (`localStorage`, keys `thehum:save`, `thehum:closed` and `thehum:done`). "Close the case" deletes the save and keeps only the case seed (and the case name, for the Night Desk) under `thehum:closed`, so reopening is the same night. `thehum:done` is a list of the cases you have finished, such as `["wakefield"]`. It decides whether NEXT CASE shows. All three stay in your browser. If you have an account, it also deletes the cloud copy.
 
 After the first load the files are held by your browser's normal cache. This build does not add its own offline cache for the model and speech files (`worker/pwa-workbox.ts` leaves them out). If the browser drops its cache, they download again.
 
@@ -121,7 +134,7 @@ pnpm dev        # Vite dev server
 pnpm tsc        # Type check
 pnpm lint       # ESLint
 pnpm test       # Vitest
-pnpm solve      # Puzzle solvability check
+pnpm solve      # Puzzle solvability check (Wakefield seeds 0 to 99, and the Night Desk)
 pnpm build      # Production build
 ```
 

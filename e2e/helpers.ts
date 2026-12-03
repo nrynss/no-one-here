@@ -46,7 +46,16 @@ export const theirs = (page: Page) => page.locator('.msg:not(.player) .text');
 /** The dialer's filled digit slots. */
 export const slots = (page: Page) => page.locator('[data-testid="slot"] .digit');
 
+/** Per-case start: the harness URL and the line the contact opens with. Wakefield stays the default. */
+export const CASES = {
+  wakefield: { url: '/e2e/harness.html', opening: 'who is this?', pointer: 'the fax is in your inbox.', lastLine: 'tell me what it says, love.' },
+  'night-desk': { url: '/e2e/harness.html?case=2', opening: "oh, you're here. sorry. it's been quiet.", pointer: 'have a look at the fax. go on.', lastLine: 'tell me what it says. go on.' },
+} as const;
+export type CaseKey = keyof typeof CASES;
+
 export interface BeginOpts {
+  /** The case to start. Default wakefield. A `url` argument to `begin` still wins. */
+  caseId?: CaseKey;
   /** The player's first line. It is a real turn: any line starts the exchange and delivers F1. */
   first?: string;
   /** Runs after "who is this?" and before the first line (to set a harness control). */
@@ -56,17 +65,18 @@ export interface BeginOpts {
 }
 
 /** Installer, Beat 1 and the player's first line: the state a player is in when they first can type. F1 (the fax) is delivered. */
-export async function begin(page: Page, url = '/e2e/harness.html', o: BeginOpts = {}): Promise<void> {
-  await page.goto(url);
+export async function begin(page: Page, url?: string, o: BeginOpts = {}): Promise<void> {
+  const c = CASES[o.caseId ?? 'wakefield'];
+  await page.goto(url ?? c.url);
   await startGame(page);
   await expect(page.getByText('Press any key to continue')).toBeVisible({ timeout: 30_000 });
   await page.keyboard.press('Space');
-  await expect(page.getByText('who is this?')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(c.opening)).toBeVisible({ timeout: 15_000 });
   await o.before?.(page);
   await say(page, o.first ?? 'hi torch042, i am here');
   if (o.settle === false) return;
-  await expect(page.getByText('the fax is in your inbox.')).toBeVisible();
-  await expect(page.getByText('tell me what it says, love.')).toBeVisible(); // the last scripted line of the F1 turn
+  await expect(page.getByText(c.pointer)).toBeVisible();
+  await expect(page.getByText(c.lastLine)).toBeVisible(); // the last scripted line of the F1 turn
   await expect(box(page)).toHaveAttribute('aria-busy', 'false');
 }
 
@@ -86,12 +96,12 @@ export const found = (...ids: string[]) => (st: SaveState) => {
   st.shownFacts.push('beat:guided', 'greeting', ...ids.map((i) => `found:${i}`));
 };
 
-/** Starts the game from a seed 0 save (no landing page, no installer) and waits for the comms box. */
-export async function boot(page: Page, setup: (st: SaveState) => void = () => {}, beat = 3): Promise<void> {
-  const st = newSave(generate(0));
+/** Starts the game from a seed 0 save of the case (no landing page, no installer) and waits for the comms box. */
+export async function boot(page: Page, setup: (st: SaveState) => void = () => {}, beat = 3, caseId: CaseKey = 'wakefield'): Promise<void> {
+  const st = newSave(caseId === 'wakefield' ? generate(0) : generate(0, caseId));
   st.currentBeat = beat;
   setup(st);
   await page.addInitScript((save) => localStorage.setItem('thehum:save', save), serialise(st));
-  await page.goto('/e2e/harness.html');
+  await page.goto(CASES[caseId].url);
   await expect(box(page)).toHaveAttribute('aria-busy', 'false', { timeout: 40_000 });
 }
