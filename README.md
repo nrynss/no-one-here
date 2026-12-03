@@ -57,7 +57,7 @@ The location request happens in the installer. The browser shows its own permiss
 
 ### The mail header in the Night Desk
 
-The mail header in the desk case shows your computer's local time and time zone. They are read in your tab and never sent. The date is fixed. They are the same two values listed in the table above (`shell/app/signals.ts`). If the browser gives none, the game makes them up, as for every other signal.
+The mail header in the desk case shows your computer's local time and time zone. They are read in your tab and never sent. The date is fixed. They are the same two values listed in the table above (`shell/app/signals.ts`). If the browser gives no time, the game makes one up from the random number kept in this browser. If it gives no time zone, the header shows `UTC`.
 
 ### The game "knows" things it does not
 

@@ -84,7 +84,7 @@ test('night desk: the typed run reaches the Escape ending, the fourth group fill
   expect(JSON.parse(store.done!)).toEqual(['night-desk']);
 
   const origin = new URL(page.url()).origin;
-  expect(requests.filter((u) => !u.startsWith(origin) && !u.startsWith('data:') && !u.startsWith('blob:'))).toEqual([]);
+  expect(requests.filter((u) => !u.startsWith('data:') && !u.startsWith('blob:') && new URL(u).origin !== origin)).toEqual([]);
   expect([...artefacts].filter(([, verdict]) => verdict !== 'ok')).toEqual([]);
 });
 
@@ -151,7 +151,7 @@ test('night desk: Long Night. A closed desk resumes with the voice, no installer
   expect(store.save).toBeNull();
   expect(JSON.parse(store.closed!)).toEqual({ seed: 0, caseId: 'night-desk' });
   const origin = new URL(page.url()).origin;
-  expect(requests.filter((u) => !u.startsWith(origin) && !u.startsWith('data:') && !u.startsWith('blob:'))).toEqual([]);
+  expect(requests.filter((u) => !u.startsWith('data:') && !u.startsWith('blob:') && new URL(u).origin !== origin)).toEqual([]);
 });
 
 test('night desk: reload after the fourth group. The dialer still has all twelve digits and DIAL still works', async ({ page }) => {
