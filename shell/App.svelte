@@ -69,7 +69,8 @@
   } = $props();
 
   // Presentational state only (Svelte runes). Game state lives in GameCore.
-  const wantCase = caseProp === 'night-desk' ? 'night-desk' : caseProp === 'wakefield' ? 'wakefield' : startCase(location.search);
+  // The URL picks the case only when no prop is given; an unknown prop is Wakefield.
+  const wantCase = caseProp === undefined ? startCase(location.search) : caseProp === 'night-desk' ? 'night-desk' : 'wakefield';
   const start = chooseStart(seed ?? startSeed(location.search), wantCase);
   const graph = start.graph;
   const caseId = graph.caseId ?? 'wakefield';
@@ -626,6 +627,8 @@
     }
     // The mail for a found F2 is not tied to a delivery: put it back (silently) with the rest.
     if (core.found('F2')) sitePointer(false);
+    // A reload after the fourth group: the final act is not saved, so DIAL must still work (it starts at the READY dialer).
+    if (desk && resumed && !longNight && allDigits(digits) && core.state.endingReached !== 'unfinished') bridge.resumeAtDial();
     // The open lead's cue comes back with it; the hint rung is rebuilt by the core from shownFacts.
     cue = leadCue();
     leadKind = cue?.kind ?? null;
@@ -741,6 +744,7 @@
       <div class="surveillance">
         <SurveillancePanel
           open={cameraOpen}
+          label={desk ? 'DESK' : undefined}
           onerror={() => {
             ensureContact(voice.handle);
             bridge.bluff('camera', voice); // both answers go on to the dial
@@ -751,7 +755,7 @@
         <button type="button" class="close-case" onclick={closeTheCase}>{desk ? '[ CLOSE THE DESK ]' : '[ close the case ]'}</button>
       {/if}
     </div>
-    {#if installed && !readingGone}
+    {#if installed && entered && !readingGone}
       <div class="reading-layer"><ReadingBackground {ready} {fadeMs} {onfaded} dossier={desk ? NIGHT_DESK_DOSSIER : undefined} /></div>
     {/if}
     {#if !entered}

@@ -9,6 +9,7 @@ import { serialise } from '../../core/save/index.js';
 import { DONE_KEY } from '../../core/save/storage.js';
 import { CLOSED_KEY, SAVE_KEY, newSave } from './session.js';
 import type { Engines } from './engines.js';
+import SurveillancePanel from '../panels/SurveillancePanel.svelte';
 import InstallerPane from '../panels/InstallerPane.svelte';
 import { DESK_PHONE_STEP } from '../panels/installer-steps.js';
 import { ND_CONTACTS, ND_EMAILS, ND_LOGS, NIGHT_DESK_DOSSIER } from '../reading/dossier-night-desk.js';
@@ -302,5 +303,128 @@ describe('installer and reading text per case', () => {
     const file = readFileSync('public/artefacts/night-desk/forum-thread-1213.html', 'utf8');
     expect(NIGHT_DESK_DOSSIER.forumUrl).toBe('http://archive.thehum.invalid/night-desk/forum-thread-1213.html');
     expect(file).toContain('does anyone have the rota');
+  });
+});
+
+/** A desk save with all four groups found (a reload after F4), mounted with the stt hook captured. */
+async function bootFound(props: Record<string, unknown> = {}) {
+  let hear: (text: string) => void = () => {};
+  const make = (_d: string[], onTranscript: (t: string) => void): Engines => {
+    hear = onTranscript;
+    return factory()();
+  };
+  globalThis.fetch = (async () => new Response('<html><body>page</body></html>', html)) as typeof fetch;
+  const st = newSave(generate(0, 'night-desk'));
+  st.currentBeat = 3;
+  st.unlockedFragments = ['F1', 'F2', 'F3', 'F4'];
+  st.shownFacts = ['beat:guided', 'greeting', 'found:F1', 'found:F2', 'found:F3', 'found:F4'];
+  localStorage.setItem(SAVE_KEY, serialise(st));
+  const { default: App } = await import('../App.svelte');
+  app = mount(App, { target: document.body, props: { fadeMs: 0, yourTurnMs: 100000, sleep: heldSleep().sleep, engineFactory: make, ...props } });
+  await settle();
+  return { hear: (t: string) => hear(t) };
+}
+const incoming = () => document.querySelector('[data-testid="incoming"]')?.textContent ?? '';
+
+describe('a reload after the fourth group never strands DIAL', () => {
+  it('a typed "dial" starts the ring-back', async () => {
+    await bootFound();
+    await send('dial');
+    expect(incoming()).toBe('INCOMING');
+    expect(button('[ ANSWER ]')).toBeTruthy();
+  });
+  it('the DIAL button starts the ring-back', async () => {
+    await bootFound();
+    dialButton()!.click();
+    await settle();
+    expect(incoming()).toBe('INCOMING'); // no modem log, no camera step needed
+  });
+  it('a spoken "dial" fires once: a second one while it rings does not press [ ANSWER ]', async () => {
+    const { hear } = await bootFound();
+    hear('dial');
+    await settle();
+    expect(incoming()).toBe('INCOMING');
+    hear('dial');
+    await settle();
+    expect(incoming()).toBe('INCOMING');
+    expect(button('[ ANSWER ]')).toBeTruthy();
+  });
+  it('a save already at the close offer does not restart the act', async () => {
+    const st = newSave(generate(0, 'night-desk'));
+    st.currentBeat = 9;
+    st.unlockedFragments = ['F1', 'F2', 'F3', 'F4'];
+    st.shownFacts = ['beat:guided', 'greeting', 'found:F1', 'found:F2', 'found:F3', 'found:F4'];
+    st.endingReached = 'unfinished';
+    localStorage.setItem(SAVE_KEY, serialise(st));
+    const { default: App } = await import('../App.svelte');
+    app = mount(App, { target: document.body, props: { fadeMs: 0, sleep: heldSleep().sleep, engineFactory: factory() } });
+    await settle();
+    expect(button('[ CLOSE THE DESK ]')).toBeTruthy();
+    await send('dial');
+    expect(incoming()).toBe('');
+  });
+});
+
+describe('the camera label', () => {
+  const camera = (ok: boolean) =>
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: { getUserMedia: async () => (ok ? ({ getTracks: () => [{ stop() {} }] } as unknown as MediaStream) : Promise.reject(new Error('no'))) },
+      configurable: true,
+    });
+  it('the desk feed is labelled DESK and nothing else', async () => {
+    camera(true);
+    const t = heldSleep();
+    await bootDesk({ sleep: t.sleep });
+    await send('one five eight');
+    t.release();
+    await settle();
+    dialButton()!.click(); // DIAL in the silence: FA5 asks for the camera, which is granted
+    await settle();
+    const header = document.querySelector('.cam header')?.textContent ?? '';
+    expect(header.replace('●', '').trim()).toBe('DESK');
+    Object.defineProperty(navigator, 'mediaDevices', { value: undefined, configurable: true });
+  });
+  it('Wakefield (the default) keeps its TRACKING label', async () => {
+    camera(true);
+    const target = document.createElement('div');
+    document.body.append(target);
+    const c = mount(SurveillancePanel, { target, props: { open: true } });
+    await settle(2);
+    expect(target.querySelector('.cam header')?.textContent).toContain('TRACKING [ CAM — FEED 01 ]');
+    const d = document.createElement('div');
+    document.body.append(d);
+    const c2 = mount(SurveillancePanel, { target: d, props: { open: true, label: 'DESK' } });
+    await settle(2);
+    expect(d.querySelector('.cam header')?.textContent).not.toContain('TRACKING');
+    unmount(c);
+    unmount(c2);
+    Object.defineProperty(navigator, 'mediaDevices', { value: undefined, configurable: true });
+  });
+});
+
+describe('the reading layer waits for START', () => {
+  it('?case=2 over an open Wakefield save: the notice landing shows and Beat 1 does not start until START', async () => {
+    const st = newSave(generate(0)); // beat 1, as a tab-hide autosave leaves it
+    localStorage.setItem(SAVE_KEY, serialise(st));
+    const { default: App } = await import('../App.svelte');
+    app = mount(App, { target: document.body, props: { caseId: 'night-desk', fadeMs: 0, sleep: async () => {}, engineFactory: factory() } });
+    await settle();
+    expect(document.querySelector('[data-testid="open-case-notice"]')).toBeTruthy();
+    expect(document.querySelector('[data-testid="reading-background"]')).toBeNull();
+    expect(body()).not.toContain('who is this?'); // runBeat1 has not run
+    button('START')!.click();
+    await settle();
+    expect(body()).toContain('who is this?');
+  });
+});
+
+describe('the URL picks the case only when no prop is given', () => {
+  it.each([['wakefield'], ['bogus']])('caseId=%s wins over ?case=2', async (prop) => {
+    window.history.replaceState({}, '', '/?case=2');
+    const { default: App } = await import('../App.svelte');
+    app = mount(App, { target: document.body, props: { caseId: prop, sleep: async () => {} } });
+    await settle(2);
+    expect(document.querySelectorAll('[data-testid="slot"]')).toHaveLength(9);
+    window.history.replaceState({}, '', '/');
   });
 });

@@ -166,7 +166,7 @@ export class Bridge {
   private speaking: string | null = null; // handle of the contact who spoke last
   // shortcut: memory only, so after a reload the voice's next reply is authored once more; move to SaveState if that reads wrong.
   private readonly firstDone = new Set<string>(); // roles whose authored first reply has been said
-  // Night Desk final act (memory only). shortcut: a reload mid-act restarts it from the READY dialer; move to SaveState if that reads wrong.
+  // Night Desk final act (memory only). shortcut: a reload mid-act is not saved; the shell calls resumeAtDial() so the player lands at the READY dialer. Move to SaveState if the act should resume where it stopped.
   private act: 'idle' | 'handover' | 'roll' | 'await-echo' | 'echo' | 'silence' | 'camera' | 'dial-wait' | 'ring' | 'reveal' | 'last-ring' | 'closing' = 'idle';
   private echoDone: (() => void) | null = null;
   private skipSilence: (() => void) | null = null;
@@ -729,6 +729,13 @@ export class Bridge {
       return true;
     }
     return false;
+  }
+
+  /** A reload with all four groups found and the act not finished: start at the READY dialer, so DIAL is never dead. */
+  resumeAtDial(): void {
+    if (!this.desk || this.act !== 'idle') return;
+    this.act = 'dial-wait';
+    this.d.ui.dialReady?.();
   }
 
   /** The [ ANSWER ] button. */

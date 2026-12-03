@@ -1,7 +1,7 @@
 <script lang="ts">
   // The camera feed goes to a <video> only. Frames are never read, recorded or sent.
   // The parent sets `open` at the Beat 7 grant and clears it at the Escape ending.
-  let { open, onerror }: { open: boolean; onerror?: (e: unknown) => void } = $props();
+  let { open, onerror, label = 'TRACKING [ CAM — FEED 01 ]' }: { open: boolean; onerror?: (e: unknown) => void; label?: string } = $props();
 
   let video = $state<HTMLVideoElement>();
   let live = $state(false);
@@ -34,7 +34,7 @@
 {#if open}
   <!-- Hidden until a stream is live, so a denied camera never shows a panel. -->
   <aside class="cam" hidden={!live} aria-label="Camera feed">
-    <header><span class="dot" aria-hidden="true">●</span> TRACKING [ CAM — FEED 01 ]</header>
+    <header><span class="dot" aria-hidden="true">●</span> {label}</header>
     <div class="view">
       <video bind:this={video} autoplay muted playsinline></video>
       <div class="scan" aria-hidden="true"></div>
