@@ -1,0 +1,62 @@
+{
+  "ally": {
+    "tier1": 4,
+    "lines": [
+      "i am talking. sorry.",
+      "hang on. let me finish.",
+      "nearly there. one second.",
+      "sorry. one more thing.",
+      "oh. you've typed. wait, i'm-",
+      "i keep losing my place.",
+      "it gets quiet, this late.",
+      "give me a minute.",
+      "i thought i heard the other phone.",
+      "i'll just finish this and-"
+    ]
+  },
+  "watcher": {
+    "tier1": 4,
+    "lines": [
+      "wait.",
+      "not yet.",
+      "count first.",
+      "you're early.",
+      "stop. i heard that.",
+      "one at a time.",
+      "that's not on the log. who's that?",
+      "i count what rings.",
+      "quiet. i'm count-",
+      "wait. i had it."
+    ]
+  },
+  "gone": {
+    "tier1": 4,
+    "lines": [
+      "hold on.",
+      "not done.",
+      "i was saying.",
+      "you can wait. it's ok.",
+      "i was in the middle of-",
+      "slow. i'm slow.",
+      "it's quiet here.",
+      "i wrote it down so i would.",
+      "you read it? the log?",
+      "the chair was-"
+    ]
+  },
+  "voice": {
+    "tier1": 4,
+    "lines": [
+      "shh.",
+      "wait.",
+      "not yet.",
+      "i'm speaking.",
+      "listen.",
+      "you rang me.",
+      "let it finish.",
+      "you're still there.",
+      "i like how you say it.",
+      "stay. i'm nearly-"
+    ]
+  }
+}

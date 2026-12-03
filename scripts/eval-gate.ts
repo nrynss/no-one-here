@@ -62,6 +62,8 @@ export const REGISTER_BANNED = [
   /\bhandle:/i, /\bnever says\b/i, /\bstyle:/i, /\blowercase\b/i, /\blowers\b/i,
   // The card's own self-description said back to the player ("this is a patient on a 2002 line").
   /\b2002 (phone )?line\b/i, /\b2002 chat room\b/i,
+  // Episode 2 (night desk) scaffolding and scene words copied back out of its cards.
+  /\b2001 (phone )?line\b/i, /\b2001 chat room\b/i, /\byear active\b/i, /(^|[.!?]\s+)night desk\.?$/i, /\bsecond chair\b/i, /\bseat (two|2)\b/i,
   /\bthis is a \w+ voice\b/i, /\bon (a|the) phone line\b/i,
 ];
 const EVAL_DENYLIST = ['openai', 'anthropic', 'claude', 'chatgpt', 'liquid ai'];

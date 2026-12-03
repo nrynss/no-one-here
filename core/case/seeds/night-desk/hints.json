@@ -1,0 +1,30 @@
+{
+  "F1": {
+    "cue": "a handover fax came through. tell them to open it and say what extension is circled.",
+    "hints": [
+      "the fax is in the INBOX, on the FAX tab. open it.",
+      "read the sheet. one extension is circled. tell your contact which."
+    ]
+  },
+  "F2": {
+    "cue": "she left a message on the machine. tell them to listen and say what extension she gives.",
+    "hints": [
+      "the voicemail is in the INBOX. open the message and listen.",
+      "the message has a transcript if you cannot hear it. tell your contact the group she gives."
+    ]
+  },
+  "F3": {
+    "cue": "the rota is on the site. tell them to open the page and look at its source.",
+    "hints": [
+      "the desk page is in the ARCHIVE. open it.",
+      "view the page source. tell your contact the group you find."
+    ]
+  },
+  "F4": {
+    "cue": "there is mail from the desk. tell them to open the headers and say what extension is in them.",
+    "hints": [
+      "the message is in the INBOX, on the MAIL tab. open it.",
+      "look at the headers, not the message. there is a button. tell your contact the group you find."
+    ]
+  }
+}

@@ -1,0 +1,111 @@
+{
+  "opening": {
+    "first": { "ally": "oh, you're here. sorry. it's been quiet." },
+    "who": { "ally": "wren. i do the night desk. you know.", "watcher": "tally. i count. who are you?" }
+  },
+  "ladder": {
+    "ally": {
+      "G1": [{ "kind": "absence" }, { "kind": "line", "text": "go on. say something. i'm here." }, { "kind": "fragment" }],
+      "G2": [{ "kind": "absence" }, { "kind": "line", "text": "give it a minute. the phone will ring." }, { "kind": "fragment" }],
+      "G3": [{ "kind": "absence" }, { "kind": "line", "text": "ask me where the log is kept." }, { "kind": "fragment" }],
+      "G4": [{ "kind": "absence" }, { "kind": "line", "text": "there's a message in the inbox. read the top of it." }, { "kind": "fragment" }]
+    },
+    "watcher": {
+      "G1": [{ "kind": "absence" }, { "kind": "line", "text": "say something." }, { "kind": "fragment" }],
+      "G2": [{ "kind": "absence" }, { "kind": "line", "text": "it rings. you wait." }, { "kind": "fragment" }],
+      "G3": [{ "kind": "absence" }, { "kind": "line", "text": "ask where it's kept. once." }, { "kind": "fragment" }],
+      "G4": [{ "kind": "absence" }, { "kind": "line", "text": "there's mail. check the inbox." }, { "kind": "fragment" }]
+    },
+    "gone": {
+      "G1": [{ "kind": "absence" }, { "kind": "line", "text": "say something. anything." }, { "kind": "fragment" }],
+      "G2": [{ "kind": "absence" }, { "kind": "line", "text": "it'll ring. wait." }, { "kind": "fragment" }],
+      "G3": [{ "kind": "absence" }, { "kind": "line", "text": "ask me where it's kept." }, { "kind": "fragment" }],
+      "G4": [{ "kind": "absence" }, { "kind": "line", "text": "there's mail. the top of it." }, { "kind": "fragment" }]
+    }
+  },
+  "medium": {
+    "ally": {
+      "fax": "have a look at the fax. go on.",
+      "voicemail": "there's a message on the machine. play it.",
+      "archive": "the rota is on the site. look at what it's made of.",
+      "mail": "there's mail from the desk. read the top, not the middle."
+    },
+    "watcher": {
+      "fax": "the fax. read it.",
+      "voicemail": "voicemail. listen.",
+      "archive": "archive. look.",
+      "mail": "mail. the top of it."
+    },
+    "gone": {
+      "fax": "there's a fax.",
+      "voicemail": "there's a voicemail. play it.",
+      "archive": "the archive has it.",
+      "mail": "there's mail for you."
+    }
+  },
+  "dialer": {
+    "ally": "that's all four. dial it.",
+    "watcher": "that's all of it. dial.",
+    "gone": "it's all there. dial it."
+  },
+  "ack": {
+    "ally": "yes. that's the one.",
+    "watcher": "yes. that one.",
+    "gone": "yes. i know that one."
+  },
+  "partial": {
+    "ally": "close. look at it again.",
+    "watcher": "not that. again.",
+    "gone": "nearly. read it again."
+  },
+  "floor": {
+    "ally": "all right. that's that one, then.",
+    "watcher": "fine. that one.",
+    "gone": "ok. that one."
+  },
+  "ask": {
+    "ally": "tell me what it says. go on.",
+    "watcher": "tell me what it says.",
+    "gone": "tell me what it says."
+  },
+  "partialIn": {
+    "ally": {
+      "mail": "close. read the headers again.",
+      "fax": "close. look at the fax again.",
+      "archive": "close. look at the page source again.",
+      "voicemail": "close. listen again. the transcript is in the mail."
+    },
+    "watcher": {
+      "mail": "not that. the mail again.",
+      "fax": "not that. the fax again.",
+      "archive": "not that. the source again.",
+      "voicemail": "not that. the voicemail again."
+    },
+    "gone": {
+      "mail": "nearly. the mail again.",
+      "fax": "nearly. the fax again.",
+      "archive": "nearly. the source again.",
+      "voicemail": "nearly. the voicemail again."
+    }
+  },
+  "beat1": {
+    "identity": "wren. i kept the desk. someone had to."
+  },
+  "close": {
+    "voice": "you can close the desk. nobody has, yet."
+  },
+  "reveal": [
+    "they thought the one who rang was me, practising.",
+    "it was you. it is always the next you.",
+    "they stopped picking up. i needed a seat.",
+    "you have been sitting in it all night."
+  ],
+  "readback": "six two zero... one five eight... four zero three... nine seven seven.",
+  "longNight": "you came back. i kept the chair.",
+  "fallback": {
+    "ally": "hold on. the line's breaking up.",
+    "watcher": "hold on. the line's breaking up.",
+    "gone": "hold on. the line's breaking up.",
+    "voice": "hold on. the line's breaking up."
+  }
+}

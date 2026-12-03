@@ -1,0 +1,6 @@
+{
+  "wren19": { "role": "ally", "voiceId": "bm_george" },
+  "tally": { "role": "watcher", "voiceId": "am_onyx" },
+  "lowtide": { "role": "gone", "voiceId": "af_nova" },
+  "the-voice": { "role": "voice", "voiceId": "af_sky" }
+}
