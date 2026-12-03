@@ -1,11 +1,19 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { LANDING } from './landing-text.js';
+  import { landingFor, NEXT_CASE_LABEL, OPEN_CASE_NOTICE } from './landing-text.js';
 
   interface Props {
     onstart?: () => void;
+    /** Which case's words to show. Anything but 'night-desk' is Wakefield. */
+    caseId?: string;
+    /** Shows [ NEXT CASE ]. The parent decides from the saved markers. */
+    nextCase?: boolean;
+    onnextcase?: () => void;
+    /** Shows the one-line "a wakefield case is already open" notice. */
+    openCaseNotice?: boolean;
   }
-  let { onstart }: Props = $props();
+  let { onstart, caseId, nextCase = false, onnextcase, openCaseNotice = false }: Props = $props();
+  const LANDING = $derived(landingFor(caseId));
   let go = $state<HTMLButtonElement>();
   let done = false;
 
@@ -13,6 +21,11 @@
     if (done) return; // Enter on the focused button fires a keydown and a click: count once
     done = true;
     onstart?.();
+  }
+  function next(): void {
+    if (done) return;
+    done = true;
+    onnextcase?.();
   }
   // Enter starts the game from the page or the START button. On the README link it must open the link instead.
   function onkey(e: KeyboardEvent): void {
@@ -58,6 +71,8 @@
     <div class="actions">
       <button type="button" bind:this={go} onclick={start}>[ START ]</button>
       <span class="dim">or press Enter</span>
+      {#if nextCase}<button type="button" class="next" onclick={next}>{NEXT_CASE_LABEL}</button>{/if}
+      {#if openCaseNotice}<span class="dim" role="status" data-testid="open-case-notice">{OPEN_CASE_NOTICE}</span>{/if}
     </div>
   </div>
 </section>

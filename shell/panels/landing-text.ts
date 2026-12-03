@@ -1,7 +1,7 @@
 // The landing page words. Plain on purpose: it must be clear before it is atmospheric.
 // Rules: no clue, no digit of the relay code, no hint of the reveal, no real person or place.
 // The size and the honesty lines follow README.md ("System requirements", "Honest limits"). landing.test.ts checks them.
-export const LANDING = {
+const WAKEFIELD_LANDING = {
   title: 'NO ONE HERE',
   tagline: 'a 2001 investigation. read this once, then begin.',
   what:
@@ -28,3 +28,37 @@ export const LANDING = {
   readmeUrl: 'https://github.com/nrynss/no-one-here#honest-limits',
   readmeLabel: 'README: what the game really reads',
 } as const;
+
+/** Per-case words for the pieces that name a count or a first contact. Wakefield is the default everywhere. */
+export const CASE_WORDS = {
+  wakefield: { contact: 'torch042', digits: 'nine', groups: 'three' },
+  'night-desk': { contact: 'wren19', digits: 'twelve', groups: 'four' },
+} as const;
+export type LandingCaseId = keyof typeof CASE_WORDS;
+export const caseWords = (caseId?: string) => (caseId === 'night-desk' ? CASE_WORDS['night-desk'] : CASE_WORDS.wakefield);
+
+const NIGHT_DESK_LANDING = {
+  ...WAKEFIELD_LANDING,
+  what:
+    'You open an old chat archive. Someone answers. ' +
+    'In 2001 a night phone desk went quiet. The archive is all that is left of it. The people in it talk to you, ' +
+    'and what they point you to leads to a relay code of twelve digits. When you have all twelve, you dial it. It is a horror game. ' +
+    'Nothing in it is real.',
+  steps: [
+    WAKEFIELD_LANDING.steps[0],
+    'When they send you something, press the button under their line. It is also in your INBOX, FAX and ARCHIVE. Need a nudge? Press [ NEED A HINT? ].',
+    WAKEFIELD_LANDING.steps[2],
+    'Each thing you tell them fills three digits in the DIALER. The code is four groups of three.',
+    WAKEFIELD_LANDING.steps[4].replace('all three groups', 'all four groups'),
+  ],
+};
+
+export type LandingText = { [K in keyof typeof WAKEFIELD_LANDING]: (typeof WAKEFIELD_LANDING)[K] extends readonly string[] ? readonly string[] : string };
+
+/** The landing words for a case. No argument, or an unknown id, gives Wakefield. */
+export const landingFor = (caseId?: string): LandingText => (caseId === 'night-desk' ? NIGHT_DESK_LANDING : WAKEFIELD_LANDING);
+
+export const LANDING: LandingText = WAKEFIELD_LANDING;
+
+export const NEXT_CASE_LABEL = '[ NEXT CASE ]';
+export const OPEN_CASE_NOTICE = 'a wakefield case is already open. close it first.';

@@ -21,6 +21,7 @@
     onaction,
     onhint,
     hintLine = '',
+    deskStatus = '',
   }: {
     contacts: Contact[];
     initialMessages?: Record<string, Message[]>;
@@ -46,6 +47,8 @@
     onhint?: () => void;
     /** The hint text, shown as a system line (never as a contact). */
     hintLine?: string;
+    /** The desk status text (DESK, then DESK: 1 ON SHIFT). Empty hides the line. Authored by the shell. */
+    deskStatus?: string;
   } = $props();
 
   // Presentational state only. Game state lives in GameCore (design.md).
@@ -90,6 +93,17 @@
   export function clearNotice(text: string): void {
     if (notice === text) notice = '';
   }
+
+  // A name that shows in the contact list for a moment and leaves. Cut in, cut out: no fade.
+  let blipHandle = $state('');
+  let blipTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Shows `handle` as online for `ms`, then back to how it was, each change in one frame. */
+  export function blip(handle: string, ms = 1000): void {
+    clearTimeout(blipTimer);
+    blipHandle = handle;
+    blipTimer = setTimeout(() => (blipHandle = ''), ms);
+  }
+  $effect(() => () => clearTimeout(blipTimer));
 
   function nowLabel(): string {
     return new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
@@ -201,7 +215,7 @@
   <!-- One list: presence and contact picker. Last-seen is never cut off. -->
   <ul class="presence contacts" aria-label="Contacts">
     {#each contacts as c (c.handle)}
-      <li title={presenceTooltip(c)} class:online={c.online}>
+      <li title={presenceTooltip(c)} class:online={c.online || c.handle === blipHandle}>
         <button
           type="button"
           class:active={c.handle === current}
@@ -209,14 +223,16 @@
           aria-current={c.handle === current ? 'true' : undefined}
           onclick={() => select(c.handle)}
         >
-          <span class="dot" aria-hidden="true">{c.online ? '●' : '○'}</span>
+          <span class="dot" aria-hidden="true">{c.online || c.handle === blipHandle ? '●' : '○'}</span>
           <span class="handle">{c.handle}</span>
           {#if unread[c.handle]}<span class="unread" aria-label="new line">●</span>{/if}
-          {#if !c.online && c.lastSeen}<span class="seen">— last seen {c.lastSeen}</span>{/if}
+          {#if !c.online && c.handle !== blipHandle && c.lastSeen}<span class="seen">— last seen {c.lastSeen}</span>{/if}
         </button>
       </li>
     {/each}
   </ul>
+
+  {#if deskStatus}<div class="deskstatus" role="status" data-testid="desk-status">{deskStatus}</div>{/if}
 
   <div class="thread" role="log" aria-live="polite" aria-relevant="additions">
     {#each thread as m, i}
@@ -446,6 +462,11 @@
   }
   .action:active {
     border-color: var(--bevel-lo) var(--bevel-hi) var(--bevel-hi) var(--bevel-lo);
+  }
+  .deskstatus {
+    padding: var(--s1) var(--s2);
+    color: var(--text-dim);
+    font: 1.1rem 'VT323', 'Courier New', monospace;
   }
   .sysline {
     margin-top: var(--s2);

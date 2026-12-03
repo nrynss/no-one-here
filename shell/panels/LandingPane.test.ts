@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { generate } from '../../core/case/generator.js';
-import { LANDING } from './landing-text.js';
+import { LANDING, NEXT_CASE_LABEL, landingFor } from './landing-text.js';
 import { SAVE_KEY, newSave } from '../app/session.js';
 import { serialise } from '../../core/save/index.js';
 import LandingPane from './LandingPane.svelte';
@@ -173,5 +173,36 @@ describe('landing house rules', () => {
   it('uses no animation, no transition, no raw colour', () => {
     expect(src).not.toMatch(/@keyframes|animation:|transition:/);
     expect(src).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  });
+});
+
+describe('landing: Night Desk, next case and notice', () => {
+  const nd = landingFor('night-desk');
+  it('defaults to Wakefield words and has no next-case button or notice', () => {
+    expect(landingFor()).toBe(LANDING);
+    c = mount(LandingPane, { target: document.body });
+    expect(document.body.textContent).toContain('nine digits');
+    expect(document.body.textContent).not.toContain(NEXT_CASE_LABEL);
+    expect(document.querySelector('[data-testid="open-case-notice"]')).toBeNull();
+  });
+  it('Night Desk words name twelve digits and four groups, and keep the house rules', () => {
+    const t = JSON.stringify(nd);
+    expect(t).toContain('twelve');
+    expect(t).toContain('four groups of three');
+    expect(t).not.toMatch(/nine|three groups|Open fax/);
+    expect(t.replace(/2001/g, '')).not.toMatch(/\d{3}/);
+    for (const part of generate(0, 'night-desk').relayCode.split('-')) expect(t).not.toContain(part);
+    for (const s of [nd.what, ...nd.steps]) for (const x of s.split(/(?<=[.!?])\s+/)) expect(x.split(/\s+/).length).toBeLessThanOrEqual(32);
+    c = mount(LandingPane, { target: document.body, props: { caseId: 'night-desk' } });
+    expect(document.body.textContent).toContain('twelve digits');
+  });
+  it('NEXT CASE shows when asked, fires once, and the notice text is exact', () => {
+    let n = 0;
+    c = mount(LandingPane, { target: document.body, props: { nextCase: true, openCaseNotice: true, onnextcase: () => n++ } });
+    const b = [...document.querySelectorAll('button')].find((x) => x.textContent === NEXT_CASE_LABEL) as HTMLElement;
+    b.click();
+    b.click();
+    expect(n).toBe(1);
+    expect(document.querySelector('[data-testid="open-case-notice"]')?.textContent).toBe('a wakefield case is already open. close it first.');
   });
 });
