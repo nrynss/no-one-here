@@ -1,15 +1,23 @@
+/** Wakefield's slot count. A case with more groups passes its own (core/guided/dial.ts slotCount). */
 export const SLOT_COUNT = 9;
 
 export type Digits = ReadonlyArray<string | null>;
 
-export const isFull = (d: Digits): boolean =>
-  d.length === SLOT_COUNT && d.every((x) => x !== null && /^[0-9]$/.test(x));
+export const isFull = (d: Digits, slots = SLOT_COUNT): boolean =>
+  d.length === slots && d.every((x) => x !== null && /^[0-9]$/.test(x));
 
-/** `086-971-314` from nine filled digits; `_` for empty slots. */
-export function formatNumber(d: Digits): string {
-  const c = Array.from({ length: SLOT_COUNT }, (_, i) => d[i] ?? '_');
-  return `${c.slice(0, 3).join('')}-${c.slice(3, 6).join('')}-${c.slice(6).join('')}`;
+/** `086-971-314` from nine filled digits (`620-158-403-977` from twelve); `_` for empty slots. */
+export function formatNumber(d: Digits, slots = SLOT_COUNT): string {
+  const c = Array.from({ length: slots }, (_, i) => d[i] ?? '_');
+  return Array.from({ length: slots / 3 }, (_, g) => c.slice(g * 3, g * 3 + 3).join('')).join('-');
 }
+
+/** Position-only labels: `1 OF 3`..`3 OF 3`, or `1 OF 4`..`4 OF 4`. */
+export const groupLabelsFor = (slots = SLOT_COUNT): string[] =>
+  Array.from({ length: slots / 3 }, (_, g) => `${g + 1} OF ${slots / 3}`);
+
+const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six'];
+export const countWord = (n: number): string => WORDS[n] ?? String(n);
 
 /** The connection log, typed one line at a time (shell-ux.md 7.3). */
 export function connectionLog(number: string): string[] {

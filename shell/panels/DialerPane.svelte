@@ -1,15 +1,21 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { SLOT_COUNT, connectionLog, formatDuration, formatNumber, isFull, sessionIdFor } from './dialer/script';
+  import { SLOT_COUNT, connectionLog, countWord, formatDuration, formatNumber, groupLabelsFor, isFull, sessionIdFor } from './dialer/script';
 
   interface Props {
-    /** Nine slots; `null` is empty. Slots fill in the order the case assigns them. */
+    /** `slots` slots (nine by default); `null` is empty. Slots fill in the order the case assigns them. */
     digits: ReadonlyArray<string | null>;
     /** Shows the "relay console offline" text block (case files still restoring). Same as `ready={false}`. */
     offline?: boolean;
     /** Case files are restored. Wins over `offline` when given. */
     ready?: boolean;
-    /** How many of the three recovered groups (fax, line, site) have arrived. */
+    /** Slot count: three per group. Nine (Wakefield) unless the case says otherwise. */
+    slots?: number;
+    /** Someone is ringing the player (the ring-back). Shows INCOMING and [ ANSWER ]; the parent owns the ring sound. */
+    incoming?: boolean;
+    /** Fired when [ ANSWER ] is pressed. */
+    onpickup?: () => void;
+    /** How many of the recovered groups have arrived. */
     groupsFilled?: number;
     /** One line under the slots naming the evidence that earned the last group. Empty shows nothing. */
     confirmation?: string;
@@ -37,7 +43,10 @@
     ready,
     groupsFilled = 0,
     confirmation = '',
-    groupLabels = ['1 OF 3', '2 OF 3', '3 OF 3'],
+    groupLabels,
+    slots = SLOT_COUNT,
+    incoming = false,
+    onpickup,
     play,
     onanswer,
     ondial,
@@ -57,10 +66,12 @@
   let flashing = $state<Record<number, true>>({});
 
   const isReady = $derived(ready ?? !offline);
-  const groups = $derived(Math.min(3, Math.max(0, Math.floor(groupsFilled))));
+  const groupCount = $derived(slots / 3);
+  const labels = $derived(groupLabels ?? groupLabelsFor(slots));
+  const groups = $derived(Math.min(groupCount, Math.max(0, Math.floor(groupsFilled))));
 
-  const full = $derived(isFull(digits));
-  const number = $derived(formatNumber(digits));
+  const full = $derived(isFull(digits, slots));
+  const number = $derived(formatNumber(digits, slots));
   const session = $derived(sessionId ?? sessionIdFor(number));
 
   // Brief accent flash on the slot that just received its value.
@@ -69,7 +80,7 @@
   let dead = false;
 
   $effect(() => {
-    const next = Array.from({ length: SLOT_COUNT }, (_, i) => digits[i] ?? null);
+    const next = Array.from({ length: slots }, (_, i) => digits[i] ?? null);
     next.forEach((v, i) => {
       if (v !== null && prev[i] == null && prev.length > 0) {
         flashing[i] = true;
@@ -128,11 +139,14 @@
 
 <section class="dialer" aria-label="DIALER">
   <div class="stack">
-  {#if phase === 'idle'}
+  {#if incoming && phase === 'idle'}
+    <p class="confirm" role="status" data-testid="incoming">INCOMING</p>
+    <button type="button" class="dial ready" onclick={() => onpickup?.()}>[ ANSWER ]</button>
+  {:else if phase === 'idle'}
     <div class="slots" role="group" aria-label="Relay number">
-      {#each [0, 1, 2] as g (g)}
+      {#each Array.from({ length: groupCount }, (_, n) => n) as g (g)}
         <div class="group">
-          <span class="glabel" aria-hidden="true">{groupLabels[g] ?? ''}</span>
+          <span class="glabel" aria-hidden="true">{labels[g] ?? ''}</span>
           <div class="cells">
             {#each [0, 1, 2] as k (k)}
               {@const i = g * 3 + k}
@@ -147,7 +161,7 @@
     <p class="confirm" role="status" data-testid="confirm">{confirmation}</p>
     <button type="button" class="dial" class:ready={full} disabled={!full} onclick={dial}>{full ? 'DIAL' : 'AWAITING SIGNAL'}</button>
     <p class="console" class:online={isReady}>
-      {#if isReady && full}all three groups in. press DIAL.{:else if isReady}RELAY CONSOLE ONLINE — {groups} of 3 groups{:else}RELAY CONSOLE OFFLINE — case files restoring…{/if}
+      {#if isReady && full}all {countWord(groupCount)} groups in. press DIAL.{:else if isReady}RELAY CONSOLE ONLINE — {groups} of {groupCount} groups{:else}RELAY CONSOLE OFFLINE — case files restoring…{/if}
     </p>
   {:else if phase !== 'connected'}
     <pre class="log" data-testid="log">{lines.join('\n')}{lines.length ? '\n' : ''}{typing}{#if phase === 'ringing'}

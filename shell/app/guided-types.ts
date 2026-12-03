@@ -61,3 +61,19 @@ export interface GuidedCore {
   asked(fact: string): boolean;
   floorAck(role: string): string | null;
 }
+
+/**
+ * Night Desk final-act events (spec sections 6 and 7). Shapes only: W3a emits them, W3b/W4 render them.
+ * Presence and silence are protocol events, never model text.
+ */
+export type DeskEvent =
+  | { type: 'presence'; handle: string; online: boolean }
+  | { type: 'silence'; ms: number } // case-clock milliseconds, not wall clock
+  | { type: 'ring-back'; phase: 'incoming' | 'answered' | 'missed' };
+
+/** What the dialer pane needs for the ring-back: INCOMING text and an [ ANSWER ] button. */
+export interface RingBackUi {
+  incoming(): void;
+  /** The ring ended: answered, or auto-answered after the third ring. */
+  stopIncoming(): void;
+}

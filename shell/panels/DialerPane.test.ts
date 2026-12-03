@@ -2,7 +2,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reactiveProps } from './dialer/props.svelte';
 import DialerPane from './DialerPane.svelte';
-import { connectionLog, formatDuration, formatNumber, isFull, sessionIdFor } from './dialer/script';
+import { connectionLog, formatDuration, formatNumber, groupLabelsFor, isFull, sessionIdFor } from './dialer/script';
 
 const FULL = ['0', '8', '6', '9', '7', '1', '3', '1', '4'];
 let cmp: ReturnType<typeof mount> | undefined;
@@ -200,5 +200,39 @@ describe('DialerPane', () => {
     cmp = undefined;
     await vi.advanceTimersByTimeAsync(60_000);
     expect(onanswer).not.toHaveBeenCalled();
+  });
+});
+
+describe('DialerPane with four groups', () => {
+  const TWELVE = [...'620158403977'];
+  it('fills and validates twelve slots, formats the number', () => {
+    expect(formatNumber(TWELVE, 12)).toBe('620-158-403-977');
+    expect(formatNumber([null, '1'], 12)).toBe('_1_-___-___-___');
+    expect(isFull(TWELVE, 12)).toBe(true);
+    expect(isFull(TWELVE.slice(0, 11), 12)).toBe(false);
+    expect(isFull(TWELVE.slice(0, 9))).toBe(true); // default stays nine
+    expect(groupLabelsFor(12)).toEqual(['1 OF 4', '2 OF 4', '3 OF 4', '4 OF 4']);
+    expect(groupLabelsFor()).toEqual(['1 OF 3', '2 OF 3', '3 OF 3']);
+  });
+  it('shows twelve slots, labels 1 OF 4..4 OF 4, and DIAL only when all twelve are in', () => {
+    const props = reactiveProps<{ digits: Array<string | null>; slots: number; ready: boolean }>({ digits: [...TWELVE.slice(0, 9), null, null, null], slots: 12, ready: true });
+    render(props);
+    expect(document.body.querySelectorAll('[data-testid=slot]')).toHaveLength(12);
+    expect([...document.body.querySelectorAll('.glabel')].map((e) => e.textContent)).toEqual(['1 OF 4', '2 OF 4', '3 OF 4', '4 OF 4']);
+    expect(dialBtn().disabled).toBe(true);
+    expect(document.body.querySelector('.console')!.textContent).toContain('of 4 groups');
+    props.digits = [...TWELVE];
+    flushSync();
+    expect(dialBtn().disabled).toBe(false);
+    expect(document.body.querySelector('.console')!.textContent!.trim()).toBe('all four groups in. press DIAL.');
+  });
+  it('shows INCOMING and an [ ANSWER ] button that fires onpickup', () => {
+    let picked = 0;
+    render({ digits: [...TWELVE], slots: 12, incoming: true, onpickup: () => picked++ });
+    expect(document.body.querySelector('[data-testid=incoming]')!.textContent).toBe('INCOMING');
+    const btn = document.body.querySelector<HTMLButtonElement>('.dial')!;
+    expect(btn.textContent).toBe('[ ANSWER ]');
+    btn.click();
+    expect(picked).toBe(1);
   });
 });

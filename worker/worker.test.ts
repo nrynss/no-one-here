@@ -213,6 +213,12 @@ describe('save routes (12.4, 12.5)', () => {
     expect((await worker.fetch(req('/save', { method: 'DELETE', headers: { Cookie: cookie } }), env)).status).toBe(200);
     expect(env.R2.data.size).toBe(0);
   });
+  it('stores a save with caseId as is', async () => {
+    const { env, cookie } = await signIn();
+    const body = '{"seed":0,"caseId":"night-desk"}';
+    expect((await worker.fetch(save(cookie, body), env)).status).toBe(200);
+    expect(await (await worker.fetch(req('/save', { headers: { Cookie: cookie } }), env)).text()).toBe(body);
+  });
   it('rejects bodies over 64 KB (declared and streamed), non-JSON and wrong type', async () => {
     const { env, cookie } = await signIn();
     const big = JSON.stringify({ a: 'x'.repeat(MAX_SAVE_BYTES) });
