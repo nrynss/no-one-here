@@ -397,3 +397,55 @@ describe('Night Desk final act (bridge)', () => {
     expect(DESK_OPENING).toBe("oh, you're here. sorry. it's been quiet.");
   });
 });
+
+describe('Night Desk final act: review fixes', () => {
+  it('FA5 never strands the ring-back: if the shell never answers requestDesk, a typed "dial" counts as a refusal and rings', async () => {
+    const r = deskRig();
+    await r.run(); // requestDesk() is called and nobody calls cameraResult()
+    expect(r.log.at(-1)).toBe('requestDesk');
+    await r.bridge.onPlayerInput('dial');
+    await tick();
+    expect(r.ring.play).toHaveBeenCalledWith(3);
+    expect(r.log).toContain('incoming');
+    expect(r.lines).toContain(`af_nova|${said('fa5.deny')}`); // the refusal's bluff line, once
+  });
+
+  it('FA5: the dial button (dialRequested) in the camera act also rings', async () => {
+    const r = deskRig();
+    await r.run();
+    expect(r.bridge.dialRequested()).toBe(true);
+    await tick();
+    expect(r.ring.play).toHaveBeenCalledWith(3);
+  });
+
+  it('a question with a dial word in it ("who did i call?") in the silence is a line, not the DIAL press', async () => {
+    const r = deskRig({ hold: [31_000] });
+    const running = r.run();
+    for (let i = 0; i < 3; i++) await tick();
+    await r.bridge.onPlayerInput('who did i call?');
+    for (let i = 0; i < 4; i++) await tick();
+    expect(r.log).not.toContain('requestDesk');
+    expect(r.bridge.dialRequested()).toBe(true); // still waiting; the real press goes on
+    await running;
+  });
+
+  it('reporting F4 through onPlayerInput starts the final act: the FA1 line comes, the dial hint does not', async () => {
+    const r = deskRig();
+    r.core.state.unlockedFragments.push('F1', 'F2', 'F3', 'F4');
+    r.core.state.shownFacts.push('found:F1', 'found:F2', 'found:F3');
+    await r.bridge.onPlayerInput('one five eight');
+    for (let i = 0; i < 10; i++) await tick();
+    expect(r.core.foundIds()).toEqual(['F1', 'F2', 'F3', 'F4']);
+    expect(r.lines.some((l) => l === `bm_george|${said('fa1.handover')}`)).toBe(true);
+    expect(r.lines.some((l) => l.includes("that's all four. dial it."))).toBe(false);
+    expect(r.log).toContain('requestDesk');
+  });
+
+  it('the desk voice does not get Wakefield\'s authored "you called." first reply', async () => {
+    const r = deskRig();
+    const voice = { ...r.graph.contacts.find((c) => c.id === 'voice')!, authorisedFragment: r.graph.fragments[0] };
+    await r.bridge.scheduleNextContact(voice);
+    expect(r.lines).not.toContain('af_sky|you called.');
+    expect(r.cast.calls).toHaveLength(1);
+  });
+});

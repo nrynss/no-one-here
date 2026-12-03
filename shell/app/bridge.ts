@@ -93,6 +93,8 @@ export const AUTO_ANSWER_MS = 5000;
 const BLIP_MS = 1000;
 const RING_CALL = 3;
 const DIAL_WORDS = /\b(dial|call|ring|connect)\b/i;
+/** A question ("who called?") is a line to the contact, not the DIAL press. */
+const NOT_A_COMMAND = /\?|\bwho\b|\bwhat\b|\bwhy\b/i;
 /** The most the bridge waits for a voice to finish before it moves on. */
 const SPEAK_CAP_MS = 75_000;
 /** The most a line's text waits for its voice to start. After this it shows anyway, so no text stays hidden. */
@@ -209,7 +211,7 @@ export class Bridge {
       w(t);
       return Promise.resolve();
     }
-    if (this.desk && DIAL_WORDS.test(t) && this.dialRequested()) return Promise.resolve(); // "dial" in the silence or before the ring is the DIAL press
+    if (this.desk && DIAL_WORDS.test(t) && !NOT_A_COMMAND.test(t) && this.dialRequested()) return Promise.resolve(); // "dial" in the silence or before the ring is the DIAL press
     if (this.d.lock?.busy) return Promise.resolve(); // the pane is locked too; this covers a spoken line or a race
     return this.takeTurn(t, to);
   }
@@ -721,6 +723,7 @@ export class Bridge {
       this.skipSilence?.();
       return true;
     }
+    if (this.act === 'camera') this.cameraResult(false); // the shell never answered: dial counts as a refusal, so the ring is never stranded
     if (this.act === 'dial-wait') {
       void this.ringBack();
       return true;
