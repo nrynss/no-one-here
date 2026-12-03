@@ -112,10 +112,25 @@ describe('cards', () => {
   });
   it('no card trips the register guard the eval gate applies to model output', () => {
     // Scaffolding words are banned in output, so they must not be quoted in speech examples.
-    // The scene-word guard (second chair) is skipped on purpose: lowtide's speech example is the phrase the guard watches for.
     for (const h of HANDLES) {
       const speech = cards[h]!.split('\n').filter((l) => /^(speech|asked who you are): /.test(l)).join(' ');
-      for (const re of REGISTER_BANNED.filter((r) => !r.test('the second chair'))) expect(speech, `${h} ${re}`).not.toMatch(re);
+      for (const re of REGISTER_BANNED) expect(speech, `${h} ${re}`).not.toMatch(re);
+    }
+  });
+});
+
+describe('seat-two guard', () => {
+  it('REGISTER_BANNED catches seat two and the second chair', () => {
+    for (const s of ['seat two', 'Seat 2 is warm', 'the second chair']) expect(REGISTER_BANNED.some((re) => re.test(s)), s).toBe(true);
+  });
+  it('Wakefield cards, lines and endings hit no pattern', () => {
+    const w = join(here, '../wakefield');
+    const texts = [...readdirSync(join(w, 'cards')).map((f) => readFileSync(join(w, 'cards', f), 'utf8')), ...readdirSync(join(w, 'endings')).map((f) => readFileSync(join(w, 'endings', f), 'utf8'))];
+    for (const f of ['nudges.json', 'interrupts.json', 'hints.json']) texts.push(...(readFileSync(join(w, f), 'utf8').match(/"[^"]+"/g) ?? []));
+    // Card scaffolding labels ("handle:", "style:") are meant to be banned in output, so the cards are checked line by line on their speech only.
+    for (const t of texts) {
+      const speech = t.includes('handle:') ? t.split('\n').filter((l) => /^(speech|asked who you are): /.test(l)).join(' ') : t;
+      for (const re of REGISTER_BANNED) expect(speech, `${re}`).not.toMatch(re);
     }
   });
 });

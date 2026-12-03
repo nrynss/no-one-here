@@ -4,6 +4,6 @@
   "fa2.count2": { "role": "watcher", "text": "two. no. one. one. on-" },
   "fa4.still": { "role": "gone", "text": "still here." },
   "fa5.grant": { "role": "gone", "text": "there you are." },
-  "fa5.deny": { "role": "gone", "text": "that's all right. the desk can see you anyway." },
+  "fa5.deny": { "role": "gone", "text": "that's all right. the desk knows where you are." },
   "fa6.answer": { "role": "voice", "text": "desk. go ahead." }
 }
