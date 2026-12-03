@@ -1,0 +1,97 @@
+{
+  "seed": 0,
+  "fragments": [
+    {
+      "id": "F1",
+      "medium": "fax",
+      "value": "Ledger, Operations Log. Group 314. Recovery list: 1. FAX / 2. LINE / 3. SITE. Note: \"read them back to front - she always did.\"",
+      "verified": true,
+      "cue": "a fax came through. tell them to open it and say what group it shows."
+    },
+    {
+      "id": "F2",
+      "medium": "chat",
+      "value": "\"second group\" voicemail: 9... 7... 1... she's still on the line. Group 971.",
+      "verified": false,
+      "cue": "she left a voicemail. tell them to listen and say what group she gives."
+    },
+    {
+      "id": "F3",
+      "medium": "archive",
+      "value": "case-files page, view-source comment: group 086.",
+      "verified": true,
+      "cue": "the case files are on the site. tell them to open the page and look at its source."
+    }
+  ],
+  "gates": [
+    {
+      "id": "G1",
+      "requiredFacts": [
+        "greeting"
+      ],
+      "unlocksFragment": "F1",
+      "hint1": "Say hello to the ally.",
+      "hint2": "Tell them you are here.",
+      "solution": "hi torch042, i'm here"
+    },
+    {
+      "id": "G2",
+      "requiredFacts": [
+        "found:F1"
+      ],
+      "unlocksFragment": "F2",
+      "hint1": "Wait. The line will ring.",
+      "hint2": "Keep working the first group.",
+      "solution": "report the first group to the ally"
+    },
+    {
+      "id": "G3",
+      "requiredFacts": [
+        "where-kept",
+        "found:F2"
+      ],
+      "unlocksFragment": "F3",
+      "hint1": "Ask where the case file is kept.",
+      "hint2": "View the page source.",
+      "solution": "torch042, where is the case file kept?"
+    }
+  ],
+  "contacts": [
+    {
+      "id": "ally",
+      "handle": "torch042",
+      "voiceId": "bm_george",
+      "cardPath": "core/case/seeds/wakefield/cards/torch042.md"
+    },
+    {
+      "id": "watcher",
+      "handle": "spectre",
+      "voiceId": "am_onyx",
+      "cardPath": "core/case/seeds/wakefield/cards/spectre.md"
+    },
+    {
+      "id": "gone",
+      "handle": "m0xie",
+      "voiceId": "af_nova",
+      "cardPath": "core/case/seeds/wakefield/cards/m0xie.md"
+    },
+    {
+      "id": "voice",
+      "handle": "the-voice",
+      "voiceId": "af_sky",
+      "cardPath": "core/case/seeds/wakefield/cards/the-voice.md"
+    }
+  ],
+  "relayCode": "086-971-314",
+  "endings": [
+    {
+      "id": "escape"
+    },
+    {
+      "id": "long-night"
+    },
+    {
+      "id": "unfinished"
+    }
+  ]
+}

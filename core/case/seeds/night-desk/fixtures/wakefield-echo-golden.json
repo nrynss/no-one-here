@@ -1,0 +1,2100 @@
+{
+ "lines": [
+  "check the fax",
+  "i left the window open last night",
+  "what about the site?",
+  "did you hear the voicemail tonight",
+  "Call the line again",
+  "torch042 is the ledger real",
+  "she is always alone",
+  "is my code the door?",
+  "hello",
+  "zzz",
+  "Where is the Fax, he said.",
+  "it is late, the house is dark"
+ ],
+ "sets": [
+  [
+   "check the fax",
+   "i left the window open last night",
+   "what about the site?"
+  ],
+  [
+   "Call the line again",
+   "ok"
+  ],
+  [
+   "ok",
+   "what?"
+  ],
+  [
+   "12 34",
+   "the fax"
+  ],
+  []
+ ],
+ "gold": {
+  "0|check the fax": {
+   "text": "check the page",
+   "index": 2,
+   "from": "fax",
+   "to": "page"
+  },
+  "0|i left the window open last night": {
+   "text": "i left the house open last night",
+   "index": 3,
+   "from": "window",
+   "to": "house"
+  },
+  "0|what about the site?": {
+   "text": "what about the ledger?",
+   "index": 3,
+   "from": "site?",
+   "to": "ledger?"
+  },
+  "0|did you hear the voicemail tonight": {
+   "text": "did you hear the door tonight",
+   "index": 4,
+   "from": "voicemail",
+   "to": "door"
+  },
+  "0|Call the line again": {
+   "text": "Call the ledger again",
+   "index": 2,
+   "from": "line",
+   "to": "ledger"
+  },
+  "0|torch042 is the ledger real": {
+   "text": "torch042 is the line real",
+   "index": 3,
+   "from": "ledger",
+   "to": "line"
+  },
+  "0|she is always alone": {
+   "text": "she is always open",
+   "index": 3,
+   "from": "alone",
+   "to": "open"
+  },
+  "0|is my code the door?": {
+   "text": "is my code the phone?",
+   "index": 4,
+   "from": "door?",
+   "to": "phone?"
+  },
+  "0|hello": null,
+  "0|zzz": null,
+  "0|Where is the Fax, he said.": {
+   "text": "Where is the Door, he said.",
+   "index": 3,
+   "from": "Fax,",
+   "to": "Door,"
+  },
+  "0|it is late, the house is dark": {
+   "text": "it is late, the room is dark",
+   "index": 4,
+   "from": "house",
+   "to": "room"
+  },
+  "0|set0": {
+   "text": "what about the ledger?",
+   "index": 3,
+   "from": "site?",
+   "to": "ledger?"
+  },
+  "0|set1": {
+   "text": "Call the ledger again",
+   "index": 2,
+   "from": "line",
+   "to": "ledger"
+  },
+  "0|set2": null,
+  "0|set3": {
+   "text": "the number",
+   "index": 1,
+   "from": "fax",
+   "to": "number"
+  },
+  "0|set4": null,
+  "1|check the fax": {
+   "text": "check the message",
+   "index": 2,
+   "from": "fax",
+   "to": "message"
+  },
+  "1|i left the window open last night": {
+   "text": "i left the stairs open last night",
+   "index": 3,
+   "from": "window",
+   "to": "stairs"
+  },
+  "1|what about the site?": {
+   "text": "what about the ledger?",
+   "index": 3,
+   "from": "site?",
+   "to": "ledger?"
+  },
+  "1|did you hear the voicemail tonight": {
+   "text": "did you hear the line tonight",
+   "index": 4,
+   "from": "voicemail",
+   "to": "line"
+  },
+  "1|Call the line again": {
+   "text": "Call the ledger again",
+   "index": 2,
+   "from": "line",
+   "to": "ledger"
+  },
+  "1|torch042 is the ledger real": {
+   "text": "torch042 is the fax real",
+   "index": 3,
+   "from": "ledger",
+   "to": "fax"
+  },
+  "1|she is always alone": {
+   "text": "she is always open",
+   "index": 3,
+   "from": "alone",
+   "to": "open"
+  },
+  "1|is my code the door?": {
+   "text": "is my fax the door?",
+   "index": 2,
+   "from": "code",
+   "to": "fax"
+  },
+  "1|hello": null,
+  "1|zzz": null,
+  "1|Where is the Fax, he said.": {
+   "text": "Where is the Line, he said.",
+   "index": 3,
+   "from": "Fax,",
+   "to": "Line,"
+  },
+  "1|it is late, the house is dark": {
+   "text": "it is late, the stairs is dark",
+   "index": 4,
+   "from": "house",
+   "to": "stairs"
+  },
+  "1|set0": {
+   "text": "what about the ledger?",
+   "index": 3,
+   "from": "site?",
+   "to": "ledger?"
+  },
+  "1|set1": {
+   "text": "Call the ledger again",
+   "index": 2,
+   "from": "line",
+   "to": "ledger"
+  },
+  "1|set2": null,
+  "1|set3": {
+   "text": "the number",
+   "index": 1,
+   "from": "fax",
+   "to": "number"
+  },
+  "1|set4": null,
+  "2|check the fax": {
+   "text": "check the voicemail",
+   "index": 2,
+   "from": "fax",
+   "to": "voicemail"
+  },
+  "2|i left the window open last night": {
+   "text": "i left the kitchen open last night",
+   "index": 3,
+   "from": "window",
+   "to": "kitchen"
+  },
+  "2|what about the site?": {
+   "text": "what about the door?",
+   "index": 3,
+   "from": "site?",
+   "to": "door?"
+  },
+  "2|did you hear the voicemail tonight": {
+   "text": "did you hear the line tonight",
+   "index": 4,
+   "from": "voicemail",
+   "to": "line"
+  },
+  "2|Call the line again": {
+   "text": "Call the door again",
+   "index": 2,
+   "from": "line",
+   "to": "door"
+  },
+  "2|torch042 is the ledger real": {
+   "text": "torch042 is the page real",
+   "index": 3,
+   "from": "ledger",
+   "to": "page"
+  },
+  "2|she is always alone": {
+   "text": "she is never alone",
+   "index": 2,
+   "from": "always",
+   "to": "never"
+  },
+  "2|is my code the door?": {
+   "text": "is my phone the door?",
+   "index": 2,
+   "from": "code",
+   "to": "phone"
+  },
+  "2|hello": null,
+  "2|zzz": null,
+  "2|Where is the Fax, he said.": {
+   "text": "Where is the Line, he said.",
+   "index": 3,
+   "from": "Fax,",
+   "to": "Line,"
+  },
+  "2|it is late, the house is dark": {
+   "text": "it is late, the kitchen is dark",
+   "index": 4,
+   "from": "house",
+   "to": "kitchen"
+  },
+  "2|set0": {
+   "text": "what about the door?",
+   "index": 3,
+   "from": "site?",
+   "to": "door?"
+  },
+  "2|set1": {
+   "text": "Call the door again",
+   "index": 2,
+   "from": "line",
+   "to": "door"
+  },
+  "2|set2": null,
+  "2|set3": {
+   "text": "the door",
+   "index": 1,
+   "from": "fax",
+   "to": "door"
+  },
+  "2|set4": null,
+  "3|check the fax": {
+   "text": "check the door",
+   "index": 2,
+   "from": "fax",
+   "to": "door"
+  },
+  "3|i left the window open last night": {
+   "text": "i left the room open last night",
+   "index": 3,
+   "from": "window",
+   "to": "room"
+  },
+  "3|what about the site?": {
+   "text": "what about the message?",
+   "index": 3,
+   "from": "site?",
+   "to": "message?"
+  },
+  "3|did you hear the voicemail tonight": {
+   "text": "did you hear the page tonight",
+   "index": 4,
+   "from": "voicemail",
+   "to": "page"
+  },
+  "3|Call the line again": {
+   "text": "Call the message again",
+   "index": 2,
+   "from": "line",
+   "to": "message"
+  },
+  "3|torch042 is the ledger real": {
+   "text": "torch042 is the phone real",
+   "index": 3,
+   "from": "ledger",
+   "to": "phone"
+  },
+  "3|she is always alone": {
+   "text": "she is always late",
+   "index": 3,
+   "from": "alone",
+   "to": "late"
+  },
+  "3|is my code the door?": {
+   "text": "is my voicemail the door?",
+   "index": 2,
+   "from": "code",
+   "to": "voicemail"
+  },
+  "3|hello": null,
+  "3|zzz": null,
+  "3|Where is the Fax, he said.": {
+   "text": "Where is the Page, he said.",
+   "index": 3,
+   "from": "Fax,",
+   "to": "Page,"
+  },
+  "3|it is late, the house is dark": {
+   "text": "it is late, the window is dark",
+   "index": 4,
+   "from": "house",
+   "to": "window"
+  },
+  "3|set0": {
+   "text": "what about the message?",
+   "index": 3,
+   "from": "site?",
+   "to": "message?"
+  },
+  "3|set1": {
+   "text": "Call the message again",
+   "index": 2,
+   "from": "line",
+   "to": "message"
+  },
+  "3|set2": null,
+  "3|set3": {
+   "text": "the number",
+   "index": 1,
+   "from": "fax",
+   "to": "number"
+  },
+  "3|set4": null,
+  "4|check the fax": {
+   "text": "check the number",
+   "index": 2,
+   "from": "fax",
+   "to": "number"
+  },
+  "4|i left the window open last night": {
+   "text": "i left the kitchen open last night",
+   "index": 3,
+   "from": "window",
+   "to": "kitchen"
+  },
+  "4|what about the site?": {
+   "text": "what about the phone?",
+   "index": 3,
+   "from": "site?",
+   "to": "phone?"
+  },
+  "4|did you hear the voicemail tonight": {
+   "text": "did you hear the message tonight",
+   "index": 4,
+   "from": "voicemail",
+   "to": "message"
+  },
+  "4|Call the line again": {
+   "text": "Call the voicemail again",
+   "index": 2,
+   "from": "line",
+   "to": "voicemail"
+  },
+  "4|torch042 is the ledger real": {
+   "text": "torch042 is the door real",
+   "index": 3,
+   "from": "ledger",
+   "to": "door"
+  },
+  "4|she is always alone": {
+   "text": "he is always alone",
+   "index": 0,
+   "from": "she",
+   "to": "he"
+  },
+  "4|is my code the door?": {
+   "text": "is my code the number?",
+   "index": 4,
+   "from": "door?",
+   "to": "number?"
+  },
+  "4|hello": null,
+  "4|zzz": null,
+  "4|Where is the Fax, he said.": {
+   "text": "Where is the Message, he said.",
+   "index": 3,
+   "from": "Fax,",
+   "to": "Message,"
+  },
+  "4|it is late, the house is dark": {
+   "text": "it is late, the kitchen is dark",
+   "index": 4,
+   "from": "house",
+   "to": "kitchen"
+  },
+  "4|set0": {
+   "text": "what about the phone?",
+   "index": 3,
+   "from": "site?",
+   "to": "phone?"
+  },
+  "4|set1": {
+   "text": "Call the voicemail again",
+   "index": 2,
+   "from": "line",
+   "to": "voicemail"
+  },
+  "4|set2": null,
+  "4|set3": {
+   "text": "the page",
+   "index": 1,
+   "from": "fax",
+   "to": "page"
+  },
+  "4|set4": null,
+  "5|check the fax": {
+   "text": "check the line",
+   "index": 2,
+   "from": "fax",
+   "to": "line"
+  },
+  "5|i left the window open last night": {
+   "text": "i left the stairs open last night",
+   "index": 3,
+   "from": "window",
+   "to": "stairs"
+  },
+  "5|what about the site?": {
+   "text": "what about the number?",
+   "index": 3,
+   "from": "site?",
+   "to": "number?"
+  },
+  "5|did you hear the voicemail tonight": {
+   "text": "did you hear the site tonight",
+   "index": 4,
+   "from": "voicemail",
+   "to": "site"
+  },
+  "5|Call the line again": {
+   "text": "Call the number again",
+   "index": 2,
+   "from": "line",
+   "to": "number"
+  },
+  "5|torch042 is the ledger real": {
+   "text": "torch042 is the number real",
+   "index": 3,
+   "from": "ledger",
+   "to": "number"
+  },
+  "5|she is always alone": {
+   "text": "she is always late",
+   "index": 3,
+   "from": "alone",
+   "to": "late"
+  },
+  "5|is my code the door?": {
+   "text": "is my code the page?",
+   "index": 4,
+   "from": "door?",
+   "to": "page?"
+  },
+  "5|hello": null,
+  "5|zzz": null,
+  "5|Where is the Fax, he said.": {
+   "text": "Where is the Voicemail, he said.",
+   "index": 3,
+   "from": "Fax,",
+   "to": "Voicemail,"
+  },
+  "5|it is late, the house is dark": {
+   "text": "it is late, the stairs is dark",
+   "index": 4,
+   "from": "house",
+   "to": "stairs"
+  },
+  "5|set0": {
+   "text": "what about the number?",
+   "index": 3,
+   "from": "site?",
+   "to": "number?"
+  },
+  "5|set1": {
+   "text": "Call the number again",
+   "index": 2,
+   "from": "line",
+   "to": "number"
+  },
+  "5|set2": null,
+  "5|set3": {
+   "text": "the ledger",
+   "index": 1,
+   "from": "fax",
+   "to": "ledger"
+  },
+  "5|set4": null,
+  "6|check the fax": {
+   "text": "check the ledger",
+   "index": 2,
+   "from": "fax",
+   "to": "ledger"
+  },
+  "6|i left the window open last night": {
+   "text": "i left the stairs open last night",
+   "index": 3,
+   "from": "window",
+   "to": "stairs"
+  },
+  "6|what about the site?": {
+   "text": "what about the code?",
+   "index": 3,
+   "from": "site?",
+   "to": "code?"
+  },
+  "6|did you hear the voicemail tonight": {
+   "text": "did you hear the number tonight",
+   "index": 4,
+   "from": "voicemail",
+   "to": "number"
+  },
+  "6|Call the line again": {
+   "text": "Call the code again",
+   "index": 2,
+   "from": "line",
+   "to": "code"
+  },
+  "6|torch042 is the ledger real": {
+   "text": "torch042 is the line real",
+   "index": 3,
+   "from": "ledger",
+   "to": "line"
+  },
+  "6|she is always alone": {
+   "text": "she is never alone",
+   "index": 2,
+   "from": "always",
+   "to": "never"
+  },
+  "6|is my code the door?": {
+   "text": "is my phone the door?",
+   "index": 2,
+   "from": "code",
+   "to": "phone"
+  },
+  "6|hello": null,
+  "6|zzz": null,
+  "6|Where is the Fax, he said.": {
+   "text": "Where is the Number, he said.",
+   "index": 3,
+   "from": "Fax,",
+   "to": "Number,"
+  },
+  "6|it is late, the house is dark": {
+   "text": "it is late, the stairs is dark",
+   "index": 4,
+   "from": "house",
+   "to": "stairs"
+  },
+  "6|set0": {
+   "text": "what about the code?",
+   "index": 3,
+   "from": "site?",
+   "to": "code?"
+  },
+  "6|set1": {
+   "text": "Call the code again",
+   "index": 2,
+   "from": "line",
+   "to": "code"
+  },
+  "6|set2": null,
+  "6|set3": {
+   "text": "the line",
+   "index": 1,
+   "from": "fax",
+   "to": "line"
+  },
+  "6|set4": null,
+  "7|check the fax": {
+   "text": "check the ledger",
+   "index": 2,
+   "from": "fax",
+   "to": "ledger"
+  },
+  "7|i left the window open last night": {
+   "text": "i left the street open last night",
+   "index": 3,
+   "from": "window",
+   "to": "street"
+  },
+  "7|what about the site?": {
+   "text": "what about the number?",
+   "index": 3,
+   "from": "site?",
+   "to": "number?"
+  },
+  "7|did you hear the voicemail tonight": {
+   "text": "did you hear the message tonight",
+   "index": 4,
+   "from": "voicemail",
+   "to": "message"
+  },
+  "7|Call the line again": {
+   "text": "Call the number again",
+   "index": 2,
+   "from": "line",
+   "to": "number"
+  },
+  "7|torch042 is the ledger real": {
+   "text": "torch042 is the fax real",
+   "index": 3,
+   "from": "ledger",
+   "to": "fax"
+  },
+  "7|she is always alone": {
+   "text": "he is always alone",
+   "index": 0,
+   "from": "she",
+   "to": "he"
+  },
+  "7|is my code the door?": {
+   "text": "is my code the fax?",
+   "index": 4,
+   "from": "door?",
+   "to": "fax?"
+  },
+  "7|hello": null,
+  "7|zzz": null,
+  "7|Where is the Fax, he said.": {
+   "text": "Where is the Message, he said.",
+   "index": 3,
+   "from": "Fax,",
+   "to": "Message,"
+  },
+  "7|it is late, the house is dark": {
+   "text": "it is late, the street is dark",
+   "index": 4,
+   "from": "house",
+   "to": "street"
+  },
+  "7|set0": {
+   "text": "what about the number?",
+   "index": 3,
+   "from": "site?",
+   "to": "number?"
+  },
+  "7|set1": {
+   "text": "Call the number again",
+   "index": 2,
+   "from": "line",
+   "to": "number"
+  },
+  "7|set2": null,
+  "7|set3": {
+   "text": "the phone",
+   "index": 1,
+   "from": "fax",
+   "to": "phone"
+  },
+  "7|set4": null,
+  "8|check the fax": {
+   "text": "check the code",
+   "index": 2,
+   "from": "fax",
+   "to": "code"
+  },
+  "8|i left the window open last night": {
+   "text": "i left the hallway open last night",
+   "index": 3,
+   "from": "window",
+   "to": "hallway"
+  },
+  "8|what about the site?": {
+   "text": "what about the number?",
+   "index": 3,
+   "from": "site?",
+   "to": "number?"
+  },
+  "8|did you hear the voicemail tonight": {
+   "text": "did you hear the door tonight",
+   "index": 4,
+   "from": "voicemail",
+   "to": "door"
+  },
+  "8|Call the line again": {
+   "text": "Call the number again",
+   "index": 2,
+   "from": "line",
+   "to": "number"
+  },
+  "8|torch042 is the ledger real": {
+   "text": "torch042 is the fax real",
+   "index": 3,
+   "from": "ledger",
+   "to": "fax"
+  },
+  "8|she is always alone": {
+   "text": "she is never alone",
+   "index": 2,
+   "from": "always",
+   "to": "never"
+  },
+  "8|is my code the door?": {
+   "text": "is my fax the door?",
+   "index": 2,
+   "from": "code",
+   "to": "fax"
+  },
+  "8|hello": null,
+  "8|zzz": null,
+  "8|Where is the Fax, he said.": {
+   "text": "Where is the Door, he said.",
+   "index": 3,
+   "from": "Fax,",
+   "to": "Door,"
+  },
+  "8|it is late, the house is dark": {
+   "text": "it is late, the hallway is dark",
+   "index": 4,
+   "from": "house",
+   "to": "hallway"
+  },
+  "8|set0": {
+   "text": "what about the number?",
+   "index": 3,
+   "from": "site?",
+   "to": "number?"
+  },
+  "8|set1": {
+   "text": "Call the number again",
+   "index": 2,
+   "from": "line",
+   "to": "number"
+  },
+  "8|set2": null,
+  "8|set3": {
+   "text": "the site",
+   "index": 1,
+   "from": "fax",
+   "to": "site"
+  },
+  "8|set4": null,
+  "9|check the fax": {
+   "text": "check the site",
+   "index": 2,
+   "from": "fax",
+   "to": "site"
+  },
+  "9|i left the window open last night": {
+   "text": "i left the hallway open last night",
+   "index": 3,
+   "from": "window",
+   "to": "hallway"
+  },
+  "9|what about the site?": {
+   "text": "what about the ledger?",
+   "index": 3,
+   "from": "site?",
+   "to": "ledger?"
+  },
+  "9|did you hear the voicemail tonight": {
+   "text": "did you hear the phone tonight",
+   "index": 4,
+   "from": "voicemail",
+   "to": "phone"
+  },
+  "9|Call the line again": {
+   "text": "Call the ledger again",
+   "index": 2,
+   "from": "line",
+   "to": "ledger"
+  },
+  "9|torch042 is the ledger real": {
+   "text": "torch042 is the site real",
+   "index": 3,
+   "from": "ledger",
+   "to": "site"
+  },
+  "9|she is always alone": {
+   "text": "she is never alone",
+   "index": 2,
+   "from": "always",
+   "to": "never"
+  },
+  "9|is my code the door?": {
+   "text": "is my ledger the door?",
+   "index": 2,
+   "from": "code",
+   "to": "ledger"
+  },
+  "9|hello": null,
+  "9|zzz": null,
+  "9|Where is the Fax, he said.": {
+   "text": "Where is the Phone, he said.",
+   "index": 3,
+   "from": "Fax,",
+   "to": "Phone,"
+  },
+  "9|it is late, the house is dark": {
+   "text": "it is late, the hallway is dark",
+   "index": 4,
+   "from": "house",
+   "to": "hallway"
+  },
+  "9|set0": {
+   "text": "what about the ledger?",
+   "index": 3,
+   "from": "site?",
+   "to": "ledger?"
+  },
+  "9|set1": {
+   "text": "Call the ledger again",
+   "index": 2,
+   "from": "line",
+   "to": "ledger"
+  },
+  "9|set2": null,
+  "9|set3": {
+   "text": "the ledger",
+   "index": 1,
+   "from": "fax",
+   "to": "ledger"
+  },
+  "9|set4": null,
+  "10|check the fax": {
+   "text": "check the line",
+   "index": 2,
+   "from": "fax",
+   "to": "line"
+  },
+  "10|i left the window open last night": {
+   "text": "i left the stairs open last night",
+   "index": 3,
+   "from": "window",
+   "to": "stairs"
+  },
+  "10|what about the site?": {
+   "text": "what about the phone?",
+   "index": 3,
+   "from": "site?",
+   "to": "phone?"
+  },
+  "10|did you hear the voicemail tonight": {
+   "text": "did you hear the site tonight",
+   "index": 4,
+   "from": "voicemail",
+   "to": "site"
+  },
+  "10|Call the line again": {
+   "text": "Call the voicemail again",
+   "index": 2,
+   "from": "line",
+   "to": "voicemail"
+  },
+  "10|torch042 is the ledger real": {
+   "text": "torch042 is the site real",
+   "index": 3,
+   "from": "ledger",
+   "to": "site"
+  },
+  "10|she is always alone": {
+   "text": "he is always alone",
+   "index": 0,
+   "from": "she",
+   "to": "he"
+  },
+  "10|is my code the door?": {
+   "text": "is my fax the door?",
+   "index": 2,
+   "from": "code",
+   "to": "fax"
+  },
+  "10|hello": null,
+  "10|zzz": null,
+  "10|Where is the Fax, he said.": {
+   "text": "Where is the Voicemail, he said.",
+   "index": 3,
+   "from": "Fax,",
+   "to": "Voicemail,"
+  },
+  "10|it is late, the house is dark": {
+   "text": "it is late, the stairs is dark",
+   "index": 4,
+   "from": "house",
+   "to": "stairs"
+  },
+  "10|set0": {
+   "text": "what about the phone?",
+   "index": 3,
+   "from": "site?",
+   "to": "phone?"
+  },
+  "10|set1": {
+   "text": "Call the voicemail again",
+   "index": 2,
+   "from": "line",
+   "to": "voicemail"
+  },
+  "10|set2": null,
+  "10|set3": {
+   "text": "the code",
+   "index": 1,
+   "from": "fax",
+   "to": "code"
+  },
+  "10|set4": null,
+  "11|check the fax": {
+   "text": "check the phone",
+   "index": 2,
+   "from": "fax",
+   "to": "phone"
+  },
+  "11|i left the window open last night": {
+   "text": "i left the stairs open last night",
+   "index": 3,
+   "from": "window",
+   "to": "stairs"
+  },
+  "11|what about the site?": {
+   "text": "what about the fax?",
+   "index": 3,
+   "from": "site?",
+   "to": "fax?"
+  },
+  "11|did you hear the voicemail tonight": {
+   "text": "did you hear the line tonight",
+   "index": 4,
+   "from": "voicemail",
+   "to": "line"
+  },
+  "11|Call the line again": {
+   "text": "Call the fax again",
+   "index": 2,
+   "from": "line",
+   "to": "fax"
+  },
+  "11|torch042 is the ledger real": {
+   "text": "torch042 is the voicemail real",
+   "index": 3,
+   "from": "ledger",
+   "to": "voicemail"
+  },
+  "11|she is always alone": {
+   "text": "she is always open",
+   "index": 3,
+   "from": "alone",
+   "to": "open"
+  },
+  "11|is my code the door?": {
+   "text": "is my code the site?",
+   "index": 4,
+   "from": "door?",
+   "to": "site?"
+  },
+  "11|hello": null,
+  "11|zzz": null,
+  "11|Where is the Fax, he said.": {
+   "text": "Where is the Line, he said.",
+   "index": 3,
+   "from": "Fax,",
+   "to": "Line,"
+  },
+  "11|it is late, the house is dark": {
+   "text": "it is late, the stairs is dark",
+   "index": 4,
+   "from": "house",
+   "to": "stairs"
+  },
+  "11|set0": {
+   "text": "what about the fax?",
+   "index": 3,
+   "from": "site?",
+   "to": "fax?"
+  },
+  "11|set1": {
+   "text": "Call the fax again",
+   "index": 2,
+   "from": "line",
+   "to": "fax"
+  },
+  "11|set2": null,
+  "11|set3": {
+   "text": "the door",
+   "index": 1,
+   "from": "fax",
+   "to": "door"
+  },
+  "11|set4": null,
+  "12|check the fax": {
+   "text": "check the ledger",
+   "index": 2,
+   "from": "fax",
+   "to": "ledger"
+  },
+  "12|i left the window open last night": {
+   "text": "i left the house open last night",
+   "index": 3,
+   "from": "window",
+   "to": "house"
+  },
+  "12|what about the site?": {
+   "text": "what about the phone?",
+   "index": 3,
+   "from": "site?",
+   "to": "phone?"
+  },
+  "12|did you hear the voicemail tonight": {
+   "text": "did you hear the code tonight",
+   "index": 4,
+   "from": "voicemail",
+   "to": "code"
+  },
+  "12|Call the line again": {
+   "text": "Call the voicemail again",
+   "index": 2,
+   "from": "line",
+   "to": "voicemail"
+  },
+  "12|torch042 is the ledger real": {
+   "text": "torch042 is the door real",
+   "index": 3,
+   "from": "ledger",
+   "to": "door"
+  },
+  "12|she is always alone": {
+   "text": "she is always quiet",
+   "index": 3,
+   "from": "alone",
+   "to": "quiet"
+  },
+  "12|is my code the door?": {
+   "text": "is my code the number?",
+   "index": 4,
+   "from": "door?",
+   "to": "number?"
+  },
+  "12|hello": null,
+  "12|zzz": null,
+  "12|Where is the Fax, he said.": {
+   "text": "Where is the Code, he said.",
+   "index": 3,
+   "from": "Fax,",
+   "to": "Code,"
+  },
+  "12|it is late, the house is dark": {
+   "text": "it is late, the room is dark",
+   "index": 4,
+   "from": "house",
+   "to": "room"
+  },
+  "12|set0": {
+   "text": "what about the phone?",
+   "index": 3,
+   "from": "site?",
+   "to": "phone?"
+  },
+  "12|set1": {
+   "text": "Call the voicemail again",
+   "index": 2,
+   "from": "line",
+   "to": "voicemail"
+  },
+  "12|set2": null,
+  "12|set3": {
+   "text": "the site",
+   "index": 1,
+   "from": "fax",
+   "to": "site"
+  },
+  "12|set4": null,
+  "13|check the fax": {
+   "text": "check the ledger",
+   "index": 2,
+   "from": "fax",
+   "to": "ledger"
+  },
+  "13|i left the window open last night": {
+   "text": "i left the kitchen open last night",
+   "index": 3,
+   "from": "window",
+   "to": "kitchen"
+  },
+  "13|what about the site?": {
+   "text": "what about the phone?",
+   "index": 3,
+   "from": "site?",
+   "to": "phone?"
+  },
+  "13|did you hear the voicemail tonight": {
+   "text": "did you hear the line tonight",
+   "index": 4,
+   "from": "voicemail",
+   "to": "line"
+  },
+  "13|Call the line again": {
+   "text": "Call the voicemail again",
+   "index": 2,
+   "from": "line",
+   "to": "voicemail"
+  },
+  "13|torch042 is the ledger real": {
+   "text": "torch042 is the voicemail real",
+   "index": 3,
+   "from": "ledger",
+   "to": "voicemail"
+  },
+  "13|she is always alone": {
+   "text": "he is always alone",
+   "index": 0,
+   "from": "she",
+   "to": "he"
+  },
+  "13|is my code the door?": {
+   "text": "is my site the door?",
+   "index": 2,
+   "from": "code",
+   "to": "site"
+  },
+  "13|hello": null,
+  "13|zzz": null,
+  "13|Where is the Fax, he said.": {
+   "text": "Where is the Line, he said.",
+   "index": 3,
+   "from": "Fax,",
+   "to": "Line,"
+  },
+  "13|it is late, the house is dark": {
+   "text": "it is late, the kitchen is dark",
+   "index": 4,
+   "from": "house",
+   "to": "kitchen"
+  },
+  "13|set0": {
+   "text": "what about the phone?",
+   "index": 3,
+   "from": "site?",
+   "to": "phone?"
+  },
+  "13|set1": {
+   "text": "Call the voicemail again",
+   "index": 2,
+   "from": "line",
+   "to": "voicemail"
+  },
+  "13|set2": null,
+  "13|set3": {
+   "text": "the ledger",
+   "index": 1,
+   "from": "fax",
+   "to": "ledger"
+  },
+  "13|set4": null,
+  "14|check the fax": {
+   "text": "check the code",
+   "index": 2,
+   "from": "fax",
+   "to": "code"
+  },
+  "14|i left the window open last night": {
+   "text": "i left the room open last night",
+   "index": 3,
+   "from": "window",
+   "to": "room"
+  },
+  "14|what about the site?": {
+   "text": "what about the voicemail?",
+   "index": 3,
+   "from": "site?",
+   "to": "voicemail?"
+  },
+  "14|did you hear the voicemail tonight": {
+   "text": "did you hear the number tonight",
+   "index": 4,
+   "from": "voicemail",
+   "to": "number"
+  },
+  "14|Call the line again": {
+   "text": "Call the site again",
+   "index": 2,
+   "from": "line",
+   "to": "site"
+  },
+  "14|torch042 is the ledger real": {
+   "text": "torch042 is the message real",
+   "index": 3,
+   "from": "ledger",
+   "to": "message"
+  },
+  "14|she is always alone": {
+   "text": "he is always alone",
+   "index": 0,
+   "from": "she",
+   "to": "he"
+  },
+  "14|is my code the door?": {
+   "text": "is my line the door?",
+   "index": 2,
+   "from": "code",
+   "to": "line"
+  },
+  "14|hello": null,
+  "14|zzz": null,
+  "14|Where is the Fax, he said.": {
+   "text": "Where is the Number, he said.",
+   "index": 3,
+   "from": "Fax,",
+   "to": "Number,"
+  },
+  "14|it is late, the house is dark": {
+   "text": "it is late, the window is dark",
+   "index": 4,
+   "from": "house",
+   "to": "window"
+  },
+  "14|set0": {
+   "text": "what about the voicemail?",
+   "index": 3,
+   "from": "site?",
+   "to": "voicemail?"
+  },
+  "14|set1": {
+   "text": "Call the site again",
+   "index": 2,
+   "from": "line",
+   "to": "site"
+  },
+  "14|set2": null,
+  "14|set3": {
+   "text": "the number",
+   "index": 1,
+   "from": "fax",
+   "to": "number"
+  },
+  "14|set4": null,
+  "15|check the fax": {
+   "text": "check the number",
+   "index": 2,
+   "from": "fax",
+   "to": "number"
+  },
+  "15|i left the window open last night": {
+   "text": "i left the stairs open last night",
+   "index": 3,
+   "from": "window",
+   "to": "stairs"
+  },
+  "15|what about the site?": {
+   "text": "what about the code?",
+   "index": 3,
+   "from": "site?",
+   "to": "code?"
+  },
+  "15|did you hear the voicemail tonight": {
+   "text": "did you hear the ledger tonight",
+   "index": 4,
+   "from": "voicemail",
+   "to": "ledger"
+  },
+  "15|Call the line again": {
+   "text": "Call the code again",
+   "index": 2,
+   "from": "line",
+   "to": "code"
+  },
+  "15|torch042 is the ledger real": {
+   "text": "torch042 is the site real",
+   "index": 3,
+   "from": "ledger",
+   "to": "site"
+  },
+  "15|she is always alone": {
+   "text": "she is never alone",
+   "index": 2,
+   "from": "always",
+   "to": "never"
+  },
+  "15|is my code the door?": {
+   "text": "is my code the ledger?",
+   "index": 4,
+   "from": "door?",
+   "to": "ledger?"
+  },
+  "15|hello": null,
+  "15|zzz": null,
+  "15|Where is the Fax, he said.": {
+   "text": "Where is the Site, he said.",
+   "index": 3,
+   "from": "Fax,",
+   "to": "Site,"
+  },
+  "15|it is late, the house is dark": {
+   "text": "it is late, the stairs is dark",
+   "index": 4,
+   "from": "house",
+   "to": "stairs"
+  },
+  "15|set0": {
+   "text": "what about the code?",
+   "index": 3,
+   "from": "site?",
+   "to": "code?"
+  },
+  "15|set1": {
+   "text": "Call the code again",
+   "index": 2,
+   "from": "line",
+   "to": "code"
+  },
+  "15|set2": null,
+  "15|set3": {
+   "text": "the door",
+   "index": 1,
+   "from": "fax",
+   "to": "door"
+  },
+  "15|set4": null,
+  "16|check the fax": {
+   "text": "check the page",
+   "index": 2,
+   "from": "fax",
+   "to": "page"
+  },
+  "16|i left the window open last night": {
+   "text": "i left the basement open last night",
+   "index": 3,
+   "from": "window",
+   "to": "basement"
+  },
+  "16|what about the site?": {
+   "text": "what about the code?",
+   "index": 3,
+   "from": "site?",
+   "to": "code?"
+  },
+  "16|did you hear the voicemail tonight": {
+   "text": "did you hear the phone tonight",
+   "index": 4,
+   "from": "voicemail",
+   "to": "phone"
+  },
+  "16|Call the line again": {
+   "text": "Call the code again",
+   "index": 2,
+   "from": "line",
+   "to": "code"
+  },
+  "16|torch042 is the ledger real": {
+   "text": "torch042 is the voicemail real",
+   "index": 3,
+   "from": "ledger",
+   "to": "voicemail"
+  },
+  "16|she is always alone": {
+   "text": "he is always alone",
+   "index": 0,
+   "from": "she",
+   "to": "he"
+  },
+  "16|is my code the door?": {
+   "text": "is my site the door?",
+   "index": 2,
+   "from": "code",
+   "to": "site"
+  },
+  "16|hello": null,
+  "16|zzz": null,
+  "16|Where is the Fax, he said.": {
+   "text": "Where is the Phone, he said.",
+   "index": 3,
+   "from": "Fax,",
+   "to": "Phone,"
+  },
+  "16|it is late, the house is dark": {
+   "text": "it is late, the basement is dark",
+   "index": 4,
+   "from": "house",
+   "to": "basement"
+  },
+  "16|set0": {
+   "text": "what about the code?",
+   "index": 3,
+   "from": "site?",
+   "to": "code?"
+  },
+  "16|set1": {
+   "text": "Call the code again",
+   "index": 2,
+   "from": "line",
+   "to": "code"
+  },
+  "16|set2": null,
+  "16|set3": {
+   "text": "the page",
+   "index": 1,
+   "from": "fax",
+   "to": "page"
+  },
+  "16|set4": null,
+  "17|check the fax": {
+   "text": "check the ledger",
+   "index": 2,
+   "from": "fax",
+   "to": "ledger"
+  },
+  "17|i left the window open last night": {
+   "text": "i left the street open last night",
+   "index": 3,
+   "from": "window",
+   "to": "street"
+  },
+  "17|what about the site?": {
+   "text": "what about the number?",
+   "index": 3,
+   "from": "site?",
+   "to": "number?"
+  },
+  "17|did you hear the voicemail tonight": {
+   "text": "did you hear the message tonight",
+   "index": 4,
+   "from": "voicemail",
+   "to": "message"
+  },
+  "17|Call the line again": {
+   "text": "Call the number again",
+   "index": 2,
+   "from": "line",
+   "to": "number"
+  },
+  "17|torch042 is the ledger real": {
+   "text": "torch042 is the site real",
+   "index": 3,
+   "from": "ledger",
+   "to": "site"
+  },
+  "17|she is always alone": {
+   "text": "she is never alone",
+   "index": 2,
+   "from": "always",
+   "to": "never"
+  },
+  "17|is my code the door?": {
+   "text": "is my code the ledger?",
+   "index": 4,
+   "from": "door?",
+   "to": "ledger?"
+  },
+  "17|hello": null,
+  "17|zzz": null,
+  "17|Where is the Fax, he said.": {
+   "text": "Where is the Message, he said.",
+   "index": 3,
+   "from": "Fax,",
+   "to": "Message,"
+  },
+  "17|it is late, the house is dark": {
+   "text": "it is late, the street is dark",
+   "index": 4,
+   "from": "house",
+   "to": "street"
+  },
+  "17|set0": {
+   "text": "what about the number?",
+   "index": 3,
+   "from": "site?",
+   "to": "number?"
+  },
+  "17|set1": {
+   "text": "Call the number again",
+   "index": 2,
+   "from": "line",
+   "to": "number"
+  },
+  "17|set2": null,
+  "17|set3": {
+   "text": "the voicemail",
+   "index": 1,
+   "from": "fax",
+   "to": "voicemail"
+  },
+  "17|set4": null,
+  "18|check the fax": {
+   "text": "check the phone",
+   "index": 2,
+   "from": "fax",
+   "to": "phone"
+  },
+  "18|i left the window open last night": {
+   "text": "i left the house open last night",
+   "index": 3,
+   "from": "window",
+   "to": "house"
+  },
+  "18|what about the site?": {
+   "text": "what about the door?",
+   "index": 3,
+   "from": "site?",
+   "to": "door?"
+  },
+  "18|did you hear the voicemail tonight": {
+   "text": "did you hear the site tonight",
+   "index": 4,
+   "from": "voicemail",
+   "to": "site"
+  },
+  "18|Call the line again": {
+   "text": "Call the door again",
+   "index": 2,
+   "from": "line",
+   "to": "door"
+  },
+  "18|torch042 is the ledger real": {
+   "text": "torch042 is the site real",
+   "index": 3,
+   "from": "ledger",
+   "to": "site"
+  },
+  "18|she is always alone": {
+   "text": "he is always alone",
+   "index": 0,
+   "from": "she",
+   "to": "he"
+  },
+  "18|is my code the door?": {
+   "text": "is my ledger the door?",
+   "index": 2,
+   "from": "code",
+   "to": "ledger"
+  },
+  "18|hello": null,
+  "18|zzz": null,
+  "18|Where is the Fax, he said.": {
+   "text": "Where is the Voicemail, he said.",
+   "index": 3,
+   "from": "Fax,",
+   "to": "Voicemail,"
+  },
+  "18|it is late, the house is dark": {
+   "text": "it is late, the room is dark",
+   "index": 4,
+   "from": "house",
+   "to": "room"
+  },
+  "18|set0": {
+   "text": "what about the door?",
+   "index": 3,
+   "from": "site?",
+   "to": "door?"
+  },
+  "18|set1": {
+   "text": "Call the door again",
+   "index": 2,
+   "from": "line",
+   "to": "door"
+  },
+  "18|set2": null,
+  "18|set3": {
+   "text": "the phone",
+   "index": 1,
+   "from": "fax",
+   "to": "phone"
+  },
+  "18|set4": null,
+  "19|check the fax": {
+   "text": "check the line",
+   "index": 2,
+   "from": "fax",
+   "to": "line"
+  },
+  "19|i left the window open last night": {
+   "text": "i left the basement open last night",
+   "index": 3,
+   "from": "window",
+   "to": "basement"
+  },
+  "19|what about the site?": {
+   "text": "what about the message?",
+   "index": 3,
+   "from": "site?",
+   "to": "message?"
+  },
+  "19|did you hear the voicemail tonight": {
+   "text": "did you hear the fax tonight",
+   "index": 4,
+   "from": "voicemail",
+   "to": "fax"
+  },
+  "19|Call the line again": {
+   "text": "Call the message again",
+   "index": 2,
+   "from": "line",
+   "to": "message"
+  },
+  "19|torch042 is the ledger real": {
+   "text": "torch042 is the door real",
+   "index": 3,
+   "from": "ledger",
+   "to": "door"
+  },
+  "19|she is always alone": {
+   "text": "she is never alone",
+   "index": 2,
+   "from": "always",
+   "to": "never"
+  },
+  "19|is my code the door?": {
+   "text": "is my code the number?",
+   "index": 4,
+   "from": "door?",
+   "to": "number?"
+  },
+  "19|hello": null,
+  "19|zzz": null,
+  "19|Where is the Fax, he said.": {
+   "text": "Where is the Ledger, he said.",
+   "index": 3,
+   "from": "Fax,",
+   "to": "Ledger,"
+  },
+  "19|it is late, the house is dark": {
+   "text": "it is late, the basement is dark",
+   "index": 4,
+   "from": "house",
+   "to": "basement"
+  },
+  "19|set0": {
+   "text": "what about the message?",
+   "index": 3,
+   "from": "site?",
+   "to": "message?"
+  },
+  "19|set1": {
+   "text": "Call the message again",
+   "index": 2,
+   "from": "line",
+   "to": "message"
+  },
+  "19|set2": null,
+  "19|set3": {
+   "text": "the code",
+   "index": 1,
+   "from": "fax",
+   "to": "code"
+  },
+  "19|set4": null,
+  "20|check the fax": {
+   "text": "check the code",
+   "index": 2,
+   "from": "fax",
+   "to": "code"
+  },
+  "20|i left the window open last night": {
+   "text": "i left the street open last night",
+   "index": 3,
+   "from": "window",
+   "to": "street"
+  },
+  "20|what about the site?": {
+   "text": "what about the door?",
+   "index": 3,
+   "from": "site?",
+   "to": "door?"
+  },
+  "20|did you hear the voicemail tonight": {
+   "text": "did you hear the site tonight",
+   "index": 4,
+   "from": "voicemail",
+   "to": "site"
+  },
+  "20|Call the line again": {
+   "text": "Call the door again",
+   "index": 2,
+   "from": "line",
+   "to": "door"
+  },
+  "20|torch042 is the ledger real": {
+   "text": "torch042 is the message real",
+   "index": 3,
+   "from": "ledger",
+   "to": "message"
+  },
+  "20|she is always alone": {
+   "text": "she is always dark",
+   "index": 3,
+   "from": "alone",
+   "to": "dark"
+  },
+  "20|is my code the door?": {
+   "text": "is my line the door?",
+   "index": 2,
+   "from": "code",
+   "to": "line"
+  },
+  "20|hello": null,
+  "20|zzz": null,
+  "20|Where is the Fax, he said.": {
+   "text": "Where is the Voicemail, he said.",
+   "index": 3,
+   "from": "Fax,",
+   "to": "Voicemail,"
+  },
+  "20|it is late, the house is dark": {
+   "text": "it is late, the street is dark",
+   "index": 4,
+   "from": "house",
+   "to": "street"
+  },
+  "20|set0": {
+   "text": "what about the door?",
+   "index": 3,
+   "from": "site?",
+   "to": "door?"
+  },
+  "20|set1": {
+   "text": "Call the door again",
+   "index": 2,
+   "from": "line",
+   "to": "door"
+  },
+  "20|set2": null,
+  "20|set3": {
+   "text": "the line",
+   "index": 1,
+   "from": "fax",
+   "to": "line"
+  },
+  "20|set4": null,
+  "21|check the fax": {
+   "text": "check the code",
+   "index": 2,
+   "from": "fax",
+   "to": "code"
+  },
+  "21|i left the window open last night": {
+   "text": "i left the street open last night",
+   "index": 3,
+   "from": "window",
+   "to": "street"
+  },
+  "21|what about the site?": {
+   "text": "what about the phone?",
+   "index": 3,
+   "from": "site?",
+   "to": "phone?"
+  },
+  "21|did you hear the voicemail tonight": {
+   "text": "did you hear the phone tonight",
+   "index": 4,
+   "from": "voicemail",
+   "to": "phone"
+  },
+  "21|Call the line again": {
+   "text": "Call the voicemail again",
+   "index": 2,
+   "from": "line",
+   "to": "voicemail"
+  },
+  "21|torch042 is the ledger real": {
+   "text": "torch042 is the message real",
+   "index": 3,
+   "from": "ledger",
+   "to": "message"
+  },
+  "21|she is always alone": {
+   "text": "she is always quiet",
+   "index": 3,
+   "from": "alone",
+   "to": "quiet"
+  },
+  "21|is my code the door?": {
+   "text": "is my line the door?",
+   "index": 2,
+   "from": "code",
+   "to": "line"
+  },
+  "21|hello": null,
+  "21|zzz": null,
+  "21|Where is the Fax, he said.": {
+   "text": "Where is the Phone, he said.",
+   "index": 3,
+   "from": "Fax,",
+   "to": "Phone,"
+  },
+  "21|it is late, the house is dark": {
+   "text": "it is late, the street is dark",
+   "index": 4,
+   "from": "house",
+   "to": "street"
+  },
+  "21|set0": {
+   "text": "what about the phone?",
+   "index": 3,
+   "from": "site?",
+   "to": "phone?"
+  },
+  "21|set1": {
+   "text": "Call the voicemail again",
+   "index": 2,
+   "from": "line",
+   "to": "voicemail"
+  },
+  "21|set2": null,
+  "21|set3": {
+   "text": "the page",
+   "index": 1,
+   "from": "fax",
+   "to": "page"
+  },
+  "21|set4": null,
+  "22|check the fax": {
+   "text": "check the message",
+   "index": 2,
+   "from": "fax",
+   "to": "message"
+  },
+  "22|i left the window open last night": {
+   "text": "i left the street open last night",
+   "index": 3,
+   "from": "window",
+   "to": "street"
+  },
+  "22|what about the site?": {
+   "text": "what about the phone?",
+   "index": 3,
+   "from": "site?",
+   "to": "phone?"
+  },
+  "22|did you hear the voicemail tonight": {
+   "text": "did you hear the fax tonight",
+   "index": 4,
+   "from": "voicemail",
+   "to": "fax"
+  },
+  "22|Call the line again": {
+   "text": "Call the voicemail again",
+   "index": 2,
+   "from": "line",
+   "to": "voicemail"
+  },
+  "22|torch042 is the ledger real": {
+   "text": "torch042 is the code real",
+   "index": 3,
+   "from": "ledger",
+   "to": "code"
+  },
+  "22|she is always alone": {
+   "text": "he is always alone",
+   "index": 0,
+   "from": "she",
+   "to": "he"
+  },
+  "22|is my code the door?": {
+   "text": "is my message the door?",
+   "index": 2,
+   "from": "code",
+   "to": "message"
+  },
+  "22|hello": null,
+  "22|zzz": null,
+  "22|Where is the Fax, he said.": {
+   "text": "Where is the Ledger, he said.",
+   "index": 3,
+   "from": "Fax,",
+   "to": "Ledger,"
+  },
+  "22|it is late, the house is dark": {
+   "text": "it is late, the street is dark",
+   "index": 4,
+   "from": "house",
+   "to": "street"
+  },
+  "22|set0": {
+   "text": "what about the phone?",
+   "index": 3,
+   "from": "site?",
+   "to": "phone?"
+  },
+  "22|set1": {
+   "text": "Call the voicemail again",
+   "index": 2,
+   "from": "line",
+   "to": "voicemail"
+  },
+  "22|set2": null,
+  "22|set3": {
+   "text": "the site",
+   "index": 1,
+   "from": "fax",
+   "to": "site"
+  },
+  "22|set4": null,
+  "23|check the fax": {
+   "text": "check the door",
+   "index": 2,
+   "from": "fax",
+   "to": "door"
+  },
+  "23|i left the window open last night": {
+   "text": "i left the kitchen open last night",
+   "index": 3,
+   "from": "window",
+   "to": "kitchen"
+  },
+  "23|what about the site?": {
+   "text": "what about the page?",
+   "index": 3,
+   "from": "site?",
+   "to": "page?"
+  },
+  "23|did you hear the voicemail tonight": {
+   "text": "did you hear the line tonight",
+   "index": 4,
+   "from": "voicemail",
+   "to": "line"
+  },
+  "23|Call the line again": {
+   "text": "Call the page again",
+   "index": 2,
+   "from": "line",
+   "to": "page"
+  },
+  "23|torch042 is the ledger real": {
+   "text": "torch042 is the message real",
+   "index": 3,
+   "from": "ledger",
+   "to": "message"
+  },
+  "23|she is always alone": {
+   "text": "he is always alone",
+   "index": 0,
+   "from": "she",
+   "to": "he"
+  },
+  "23|is my code the door?": {
+   "text": "is my code the line?",
+   "index": 4,
+   "from": "door?",
+   "to": "line?"
+  },
+  "23|hello": null,
+  "23|zzz": null,
+  "23|Where is the Fax, he said.": {
+   "text": "Where is the Line, he said.",
+   "index": 3,
+   "from": "Fax,",
+   "to": "Line,"
+  },
+  "23|it is late, the house is dark": {
+   "text": "it is late, the kitchen is dark",
+   "index": 4,
+   "from": "house",
+   "to": "kitchen"
+  },
+  "23|set0": {
+   "text": "what about the page?",
+   "index": 3,
+   "from": "site?",
+   "to": "page?"
+  },
+  "23|set1": {
+   "text": "Call the page again",
+   "index": 2,
+   "from": "line",
+   "to": "page"
+  },
+  "23|set2": null,
+  "23|set3": {
+   "text": "the phone",
+   "index": 1,
+   "from": "fax",
+   "to": "phone"
+  },
+  "23|set4": null,
+  "24|check the fax": {
+   "text": "check the site",
+   "index": 2,
+   "from": "fax",
+   "to": "site"
+  },
+  "24|i left the window open last night": {
+   "text": "i left the room open last night",
+   "index": 3,
+   "from": "window",
+   "to": "room"
+  },
+  "24|what about the site?": {
+   "text": "what about the voicemail?",
+   "index": 3,
+   "from": "site?",
+   "to": "voicemail?"
+  },
+  "24|did you hear the voicemail tonight": {
+   "text": "did you hear the fax tonight",
+   "index": 4,
+   "from": "voicemail",
+   "to": "fax"
+  },
+  "24|Call the line again": {
+   "text": "Call the site again",
+   "index": 2,
+   "from": "line",
+   "to": "site"
+  },
+  "24|torch042 is the ledger real": {
+   "text": "torch042 is the phone real",
+   "index": 3,
+   "from": "ledger",
+   "to": "phone"
+  },
+  "24|she is always alone": {
+   "text": "she is always quiet",
+   "index": 3,
+   "from": "alone",
+   "to": "quiet"
+  },
+  "24|is my code the door?": {
+   "text": "is my site the door?",
+   "index": 2,
+   "from": "code",
+   "to": "site"
+  },
+  "24|hello": null,
+  "24|zzz": null,
+  "24|Where is the Fax, he said.": {
+   "text": "Where is the Ledger, he said.",
+   "index": 3,
+   "from": "Fax,",
+   "to": "Ledger,"
+  },
+  "24|it is late, the house is dark": {
+   "text": "it is late, the window is dark",
+   "index": 4,
+   "from": "house",
+   "to": "window"
+  },
+  "24|set0": {
+   "text": "what about the voicemail?",
+   "index": 3,
+   "from": "site?",
+   "to": "voicemail?"
+  },
+  "24|set1": {
+   "text": "Call the site again",
+   "index": 2,
+   "from": "line",
+   "to": "site"
+  },
+  "24|set2": null,
+  "24|set3": {
+   "text": "the door",
+   "index": 1,
+   "from": "fax",
+   "to": "door"
+  },
+  "24|set4": null,
+  "pick|check the fax": "check the fax",
+  "pick|i left the window open last night": "i left the window open last night",
+  "pick|what about the site?": "what about the site?",
+  "pick|did you hear the voicemail tonight": "did you hear the voicemail tonight",
+  "pick|Call the line again": "Call the line again",
+  "pick|torch042 is the ledger real": "torch042 is the ledger real",
+  "pick|she is always alone": "she is always alone",
+  "pick|is my code the door?": "is my code the door?",
+  "pick|hello": null,
+  "pick|zzz": null,
+  "pick|Where is the Fax, he said.": "Where is the Fax, he said.",
+  "pick|it is late, the house is dark": "it is late, the house is dark"
+ }
+}

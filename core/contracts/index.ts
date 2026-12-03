@@ -2,6 +2,9 @@ import type { CaseGraph, Contact, FactKey, Fragment, SaveState } from '../case/t
 import { extractFacts, extractFactsSoft, type Contract, type D1Classifier } from '../parser/index.js';
 import { filterToken } from '../filter/index.js';
 import { wakefieldEcho } from '../case/seeds/wakefield/echo-rules.js';
+import { nightDeskEcho } from '../case/seeds/night-desk/echo-rules.js';
+import { NIGHT_DESK, nightDeskHint } from '../case/seeds/night-desk/case.js';
+import finalAct from '../case/seeds/night-desk/final-act.json' with { type: 'json' };
 import { reportsGroup, digitsOf, stripDigits } from '../parser/digits.js';
 import { dialDigits, groupOf } from '../guided/dial.js';
 import { hintText, WAKEFIELD_SEED } from '../guided/hints.js';
@@ -67,6 +70,13 @@ const DEFAULT_CONTRACTS: Contract[] = [
   { factKey: WHERE_KEPT, keywords: ['kept', 'archive', 'site', 'website'], phrases: ['case file', 'case files', 'casefile', 'casefiles'], phoneticCodes: [] },
 ];
 
+/** Night desk adds one fact: the player asks about the mail. Seven keywords, each tested; the ladder delivers F4 anyway. */
+export const MAIL_ASK = 'mail-ask';
+const MAIL_CONTRACT: Contract = { factKey: MAIL_ASK, keywords: ['mail', 'email', 'e-mail', 'message', 'inbox', 'header', 'headers'], phrases: [], phoneticCodes: [] };
+const NIGHT_DESK_PARTIAL = ['fax', 'extension', 'voicemail', 'machine', 'source', 'comment', 'header', 'headers', 'rota'];
+/** The contracts a case listens for. Wakefield and the random seeds keep the default list exactly. */
+export const contractsFor = (graph: CaseGraph): Contract[] => (graph.caseId === NIGHT_DESK ? [...DEFAULT_CONTRACTS, MAIL_CONTRACT] : DEFAULT_CONTRACTS);
+
 /** Words that make a wrong answer a plausible, incomplete guess at the open lead. */
 const PARTIAL_BY_MEDIUM: Record<Fragment['medium'], string[]> = {
   fax: ['fax', 'ledger'],
@@ -95,7 +105,7 @@ export class GameCore {
   constructor(
     private readonly graph: CaseGraph,
     state: SaveState,
-    private readonly contracts: Contract[] = DEFAULT_CONTRACTS,
+    private readonly contracts: Contract[] = contractsFor(graph),
     private readonly denylist: string[] = [],
     private readonly d1?: D1Classifier, // optional soft-parser rung; used only by submitAsync
   ) {
@@ -150,7 +160,7 @@ export class GameCore {
     const rung = Math.min(2, this.hintRung(lead.id) + 1) as 1 | 2;
     const key = `hint:${lead.id}:${rung}`;
     if (!this.state.shownFacts.includes(key)) this.state.shownFacts.push(key);
-    return { lead: lead.id, rung, text: hintText(this.graph, lead, rung) };
+    return { lead: lead.id, rung, text: this.graph.caseId === NIGHT_DESK ? nightDeskHint(lead.id, rung) : hintText(this.graph, lead, rung) };
   }
 
   /** The flat line for an accepted-by-floor finding, once per role. Null the second time. */
@@ -221,12 +231,13 @@ export class GameCore {
 
   /** The echo that scheduleEcho would queue now, or null. Changes nothing. */
   private echoFor(): ReturnType<typeof wakefieldEcho> {
+    const echo = this.graph.caseId === NIGHT_DESK ? nightDeskEcho : wakefieldEcho;
     const st = this.state;
     if (st.shownFacts.includes(ECHO_DONE)) return null;
     if (this.foundTurn === this.turn) return null; // the acknowledgement plays alone
     if (st.shownFacts.filter((k) => !k.includes(':')).length < 2 && this.foundIds().length < 2) return null;
     // Digits (and number words) are cut out of a line, the line is not dropped: the new play asks the player to type them.
-    return wakefieldEcho(this.inputs.map(stripDigits).filter(Boolean), this.graph.seed);
+    return echo(this.inputs.map(stripDigits).filter(Boolean), this.graph.seed);
   }
 
   /**
@@ -313,7 +324,12 @@ export class GameCore {
   /** A wrong line that still reads as a try at the open lead: a medium word, or a group-sized number that is not the group. */
   private plausible(lead: Fragment, input: string): boolean {
     if (/\bwhere\b/i.test(input)) return false; // a location ask delivers or reveals, it is not a guess
-    const words = this.graph.seed === WAKEFIELD_SEED ? [...WAKEFIELD_PARTIAL, ...PARTIAL_BY_MEDIUM[lead.medium]] : PARTIAL_BY_MEDIUM[lead.medium];
+    const words =
+      this.graph.caseId === NIGHT_DESK
+        ? NIGHT_DESK_PARTIAL
+        : this.graph.seed === WAKEFIELD_SEED
+          ? [...WAKEFIELD_PARTIAL, ...PARTIAL_BY_MEDIUM[lead.medium]]
+          : PARTIAL_BY_MEDIUM[lead.medium];
     const contract: Contract = { factKey: 'partial', keywords: words, phrases: [], phoneticCodes: [] };
     return extractFacts(input, [contract]).length > 0 || digitsOf(input).some((d) => d.length === 3);
   }
@@ -346,6 +362,8 @@ export class GameCore {
     const key = `bluff:${permission}`;
     if (this.state.shownFacts.includes(key)) return null;
     this.state.shownFacts.push(key);
-    return filterToken(BLUFFS[permission], this.denylist);
+    // Night desk's camera bluff is authored in its final-act.json (fa5.deny), so the line has one source.
+    const text = permission === 'camera' && this.graph.caseId === NIGHT_DESK ? finalAct['fa5.deny'].text : BLUFFS[permission];
+    return filterToken(text, this.denylist);
   }
 }
