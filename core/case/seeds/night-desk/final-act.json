@@ -1,0 +1,9 @@
+{
+  "fa1.handover": { "role": "ally", "text": "all four. nearly morning. you'll cover seat one, won't you. i'll just-" },
+  "fa2.count1": { "role": "watcher", "text": "one on shift." },
+  "fa2.count2": { "role": "watcher", "text": "two. no. one. one. on-" },
+  "fa4.still": { "role": "gone", "text": "still here." },
+  "fa5.grant": { "role": "gone", "text": "there you are." },
+  "fa5.deny": { "role": "gone", "text": "that's all right. the desk can see you anyway." },
+  "fa6.answer": { "role": "voice", "text": "desk. go ahead." }
+}
