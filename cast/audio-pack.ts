@@ -6,6 +6,8 @@ import { sha256Hex, verifySha256, type ManifestModel } from './init.js';
 
 export const PACK_SAMPLE_RATE = 24000;
 export const PACK_MANIFEST = 'audio-pack.json';
+/** Each case has its own pack manifest: Wakefield's is public/audio-pack.json, the Night Desk's public/audio-pack-night-desk.json. */
+export const packManifestFor = (caseId?: string): string => (caseId === 'night-desk' ? 'audio-pack-night-desk.json' : PACK_MANIFEST);
 
 export interface PackEntry extends ManifestModel {
   role: string;
@@ -81,13 +83,14 @@ export class AudioPack {
     private readonly fetchFn: typeof fetch,
     private readonly base = '/',
     private readonly timeoutMs = PACK_FETCH_MS,
+    private readonly manifestName = PACK_MANIFEST,
   ) {}
 
   private entries(): Promise<Map<string, PackEntry>> {
     return (this.manifest ??= (async () => {
       try {
         const m = await within(this.timeoutMs, async (signal) => {
-          const res = await this.fetchFn(`${this.base}${PACK_MANIFEST}`, { signal });
+          const res = await this.fetchFn(`${this.base}${this.manifestName}`, { signal });
           return res.ok ? ((await res.json()) as PackManifest) : null;
         });
         return new Map((m?.models ?? []).map((e) => [e.id, e]));

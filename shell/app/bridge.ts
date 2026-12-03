@@ -14,8 +14,11 @@ import type { Message } from '../panels/comms/types.js';
 import { VOICE_MAX_MS, type Release, type TurnLock } from './turn-lock.js';
 import { askLine, closeLine, dialerHint, identityLine, isIdentityQuestion, mediumLine, nudge, partialIn, type Gate, type Role as NudgeRole } from './nudges.js';
 import { pick, type Role as InterruptRole } from './interrupts.js';
-import { cueOf, mediumOf, openActionOf } from './script.js';
-import type { DeliverOptions, GuidedUiPort } from './guided-types.js';
+import { cueOf, mediumOf, openActionOf, readback, revealLinesFor } from './script.js';
+import type { DeliverOptions, DeskEvent, GuidedUiPort, RingBackUi } from './guided-types.js';
+import finalAct from '../../core/case/seeds/night-desk/final-act.json' with { type: 'json' };
+import deskNudges from '../../core/case/seeds/night-desk/nudges.json' with { type: 'json' };
+import { ringSpanS } from '../audio/desk-ring.js';
 
 /** What the bridge needs from the screen. App.svelte implements it over the panes. */
 export interface UiPort extends GuidedUiPort {
@@ -30,6 +33,19 @@ export interface UiPort extends GuidedUiPort {
   deliver(f: Fragment, opts?: DeliverOptions): void;
   /** The cold-open email of Beat 1. */
   deliverColdOpen(): void;
+  // ---- Night Desk final act (spec section 7). All optional: Wakefield never calls them. ----
+  /** A protocol event: silence started, or the ring-back was answered. */
+  desk?(e: DeskEvent): void;
+  /** The status bar text: `DESK: 1 ON SHIFT` lands once at FA2. */
+  deskStatus?(text: string): void;
+  /** FA5: the client asks to see the desk. The shell answers with `bridge.cameraResult(granted)`. */
+  requestDesk?(): void;
+  /** FA6 and FA8: INCOMING text, and the [ ANSWER ] button for the first one. */
+  ringBack?: RingBackUi;
+  /** FA7: open the reveal thread in the archive pane. */
+  openRevealThread?(): void;
+  /** After FA8: offer [ CLOSE THE DESK ]. */
+  offerClose?(): void;
 }
 
 export interface Voice {
@@ -58,10 +74,27 @@ export interface BridgeDeps {
   lock?: TurnLock;
   /** How long a reveal line waits for its voice to start before the text shows anyway (default 1.5 s). */
   revealMs?: number;
+  /** The soft ring (shell/audio/desk-ring.ts). Optional: without it the INCOMING text and the ANSWER button still work. */
+  ring?: { play(rings: number): void; stop(): void };
 }
 
 export const FALLBACK_LINE = "hold on. the line's breaking up.";
 export const MAX_TOKENS = 60;
+// Night Desk timings, in case time: they run on `sleep`, never on the wall clock (rule 4).
+/** FA4: no contact speaks for forty seconds. */
+export const DESK_SILENCE_MS = 40_000;
+/** After FA2 the bridge waits this long for the player's next line (the echo needs one), then moves on without it. */
+const ECHO_WAIT_MS = 25_000;
+/** FA1 to FA2 to FA3: a pause between the beats. */
+const DESK_GAP_MS = 2500;
+/** After the third ring the voice answers anyway, this much later (spec FA6). */
+export const AUTO_ANSWER_MS = 5000;
+/** The presence blip: lowtide shows in the list for about one second. */
+const BLIP_MS = 1000;
+const RING_CALL = 3;
+const DIAL_WORDS = /\b(dial|call|ring|connect)\b/i;
+/** A question ("who called?") is a line to the contact, not the DIAL press. */
+const NOT_A_COMMAND = /\?|\bwho\b|\bwhat\b|\bwhy\b/i;
 /** The most the bridge waits for a voice to finish before it moves on. */
 const SPEAK_CAP_MS = 75_000;
 /** The most a line's text waits for its voice to start. After this it shows anyway, so no text stays hidden. */
@@ -84,6 +117,10 @@ export const BEAT1_WAITING = "we've been waiting.";
 export const VOICE_FIRST = 'you called.';
 /** Roles whose first reply is authored, not generated. eval-gate --first skips exactly these. */
 export const AUTHORED_FIRST: Readonly<Record<string, string>> = { voice: VOICE_FIRST };
+/** The Night Desk's voice has no authored first reply: it speaks only at FA6 and later, from final-act.json. */
+const authoredFirstFor = (caseId: string): Readonly<Record<string, string>> => (caseId === 'night-desk' ? {} : AUTHORED_FIRST);
+/** The Night Desk's own opening line (nudges.json opening.first.ally) in place of BEAT1_WHO. */
+export const DESK_OPENING = deskNudges.opening.first.ally;
 
 /** A queue one side pushes to and the other reads as an async iterable. */
 export function channel<T>(): { push(v: T): void; close(): void; iterable: AsyncIterable<T> } {
@@ -129,6 +166,21 @@ export class Bridge {
   private speaking: string | null = null; // handle of the contact who spoke last
   // shortcut: memory only, so after a reload the voice's next reply is authored once more; move to SaveState if that reads wrong.
   private readonly firstDone = new Set<string>(); // roles whose authored first reply has been said
+  // Night Desk final act (memory only). shortcut: a reload mid-act restarts it from the READY dialer; move to SaveState if that reads wrong.
+  private act: 'idle' | 'handover' | 'roll' | 'await-echo' | 'echo' | 'silence' | 'camera' | 'dial-wait' | 'ring' | 'reveal' | 'last-ring' | 'closing' = 'idle';
+  private echoDone: (() => void) | null = null;
+  private skipSilence: (() => void) | null = null;
+  private answerNow: (() => void) | null = null;
+  private blipped = false;
+
+  /** The case this bridge plays. The Night Desk is also seed 0, so the seed alone never says. */
+  private get cid(): string {
+    return this.d.graph.caseId ?? 'wakefield';
+  }
+
+  private get desk(): boolean {
+    return this.cid === 'night-desk';
+  }
 
   constructor(private readonly d: BridgeDeps) {
     this.sleep = d.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
@@ -159,6 +211,7 @@ export class Bridge {
       w(t);
       return Promise.resolve();
     }
+    if (this.desk && DIAL_WORDS.test(t) && !NOT_A_COMMAND.test(t) && this.dialRequested()) return Promise.resolve(); // "dial" in the silence or before the ring is the DIAL press
     if (this.d.lock?.busy) return Promise.resolve(); // the pane is locked too; this covers a spoken line or a race
     return this.takeTurn(t, to);
   }
@@ -199,6 +252,7 @@ export class Bridge {
     };
     this.remember({ role: 'player', content: text });
     const r = await core.submitAsync(text); // deterministic; reads the PLAYER's words only
+    if (this.desk && this.act === 'await-echo') return this.deskEcho(typing);
     const speaker = this.speakerFor(to);
     // A finding: the contact says so first, once, then the dialer fills. The next item (if any) comes after it.
     if (r.found && speaker) await this.acknowledge(r.found, r.viaFloor === true, speaker, typing);
@@ -209,6 +263,9 @@ export class Bridge {
       core.authorise(r.unlockedFragment);
       ui.deliver(r.unlockedFragment, { cue: cueOf(graph, r.unlockedFragment) });
       this.d.onSave(); // every gate unlock (11.9)
+      if (this.desk && r.unlockedFragment.id === 'F1') void this.presenceBlip();
+    } else if (this.desk) {
+      // The Night Desk has no mid-game echo or disappearance: they are FA1 and FA3, run by the final act.
     } else {
       gone = core.scheduleDisappearance(this.d.now?.());
       if (gone) {
@@ -257,7 +314,11 @@ export class Bridge {
     ui.acknowledge?.(found.id, viaFloor ? 'floor' : 'report');
     this.d.onSave();
     if (core.foundIds().length >= graph.fragments.length) {
-      const hint = dialerHint(role);
+      if (this.desk) {
+        void this.finalActRun(); // FA1 to FA4: the dialer is READY at FA4, not here
+        return;
+      }
+      const hint = dialerHint(role, this.cid);
       if (hint) this.authored(speaker, hint, hint);
       ui.dialReady?.();
     }
@@ -266,7 +327,7 @@ export class Bridge {
   /** A plausible but incomplete try: the lead stays open, and the reply says where to look again, never what is there. */
   private async partialReply(speaker: Contact, leadId: string, typing?: string): Promise<void> {
     const lead = this.d.graph.fragments.find((f) => f.id === leadId);
-    const line = (lead ? partialIn(speaker.id as NudgeRole, mediumOf(this.d.graph, lead)) : null) ?? partialLine(speaker.id);
+    const line = (lead ? partialIn(speaker.id as NudgeRole, mediumOf(this.d.graph, lead), this.cid) : null) ?? partialLine(speaker.id);
     if (typing) this.d.ui.hideTyping(typing);
     await this.authoredLine(speaker, line, line, ACK_CAP_MS).shown;
   }
@@ -281,7 +342,7 @@ export class Bridge {
 
   /** Rung 1 is absence: the cue, then nothing. Rung 2 is one in-voice line. */
   private async climb(speaker: Contact, gate: string, rung: number, typing?: string): Promise<void> {
-    const step = nudge(speaker.id as NudgeRole, gate as Gate, rung);
+    const step = nudge(speaker.id as NudgeRole, gate as Gate, rung, this.cid);
     if (typing && typing !== speaker.handle) this.d.ui.hideTyping(typing);
     if (step?.kind === 'line') {
       this.d.ui.hideTyping(speaker.handle);
@@ -294,9 +355,9 @@ export class Bridge {
   /** After a fragment lands: where to look, what to do with it, and the chip that opens it. All scripted. */
   private afterFragment(speaker: Contact, f: Fragment): void {
     const role = speaker.id as NudgeRole;
-    const where = mediumLine(role, mediumOf(this.d.graph, f));
+    const where = mediumLine(role, mediumOf(this.d.graph, f), this.cid);
     if (where) this.authored(speaker, where, where);
-    const ask = askLine(role);
+    const ask = askLine(role, this.cid);
     if (ask) void this.authoredLine(speaker, ask, ask).shown.then(() => this.d.ui.offerOpen?.(speaker.handle, openActionOf(this.d.graph, f)));
     else this.d.ui.offerOpen?.(speaker.handle, openActionOf(this.d.graph, f));
   }
@@ -304,7 +365,7 @@ export class Bridge {
   /** Before the close-the-case button: the voice says it is optional and final. */
   sayCloseLine(): void {
     const voice = this.d.graph.contacts.find((c) => c.id === 'voice');
-    if (voice) this.authored(voice, closeLine(), closeLine());
+    if (voice) this.authored(voice, closeLine(this.cid), closeLine(this.cid));
   }
 
   /** The reveal sets this around its lines, so a player talking over them gets tier 1 only. */
@@ -335,7 +396,7 @@ export class Bridge {
     this.interruptedThisWindow = true;
     const k = n ?? (this.interrupts.get(role) ?? 0) + 1;
     this.interrupts.set(role, k);
-    const line = pick(role, k, this.scareBeat);
+    const line = pick(role, k, this.scareBeat, this.cid);
     if (!line) return false; // silence is the cap
     this.authored(contact, line, line);
     return true;
@@ -352,7 +413,7 @@ export class Bridge {
     const handle = contact.handle;
     // An authored first reply, through the same path as Beat 1 and the nudges: the lock, its own voice, no model.
     // Not when this turn must carry text the model would say: the echo or a cut-off line.
-    const firstLine = AUTHORED_FIRST[contact.id];
+    const firstLine = authoredFirstFor(this.cid)[contact.id];
     const f = contact.authorisedFragment;
     if (firstLine && !this.firstDone.has(contact.id)) {
       this.firstDone.add(contact.id); // a generated first turn still counts: later turns are never the authored line
@@ -523,11 +584,12 @@ export class Bridge {
     ui.hideTyping(handle);
     // Voiced like every other line (from the audio pack, so no model load is waited on); the text shows with the voice.
     // The player may answer as soon as the text is up: the voice finishing is not waited for.
-    await this.authoredLine(this.ally, BEAT1_WHO, BEAT1_WHO).shown;
+    const opening = this.desk ? DESK_OPENING : BEAT1_WHO;
+    await this.authoredLine(this.ally, opening, opening).shown;
     const first = await new Promise<string>((r) => (this.waiter = r));
     this.inBeat1 = false;
     core.enterBeat(2);
-    await this.takeTurn(first, undefined, isIdentityQuestion(first) ? identityLine() : undefined);
+    await this.takeTurn(first, undefined, isIdentityQuestion(first) ? identityLine(this.cid) : undefined);
     this.d.onSave();
   }
 
@@ -537,6 +599,186 @@ export class Bridge {
     if (!line) return;
     this.authored(speaker, line, line);
     this.d.onSave();
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Night Desk final act (spec section 7). Protocol events and fixed lines only: presence changes are
+  // not model text, and the only live TTS is the FA3 echo. Timing runs on `sleep` (case time).
+  // ---------------------------------------------------------------------------------------------
+  private contactOf(role: string): Contact {
+    return this.d.graph.contacts.find((c) => c.id === role)!;
+  }
+
+  /** A presence change as a protocol event: one frame in the pane, and the save remembers it. */
+  private presence(c: Contact, online: boolean): void {
+    this.d.core.state.contactStates[c.id] = online ? { online: true, lastSeen: null, disappeared: false } : { online: false, lastSeen: this.now().toISOString(), disappeared: true };
+    this.d.ui.setPresence(c.handle, online, online ? undefined : timeLabel(this.now()));
+    this.d.onSave();
+  }
+
+  /** Beat 1 scare: lowtide shows in the users-online list for about a second, then leaves. Once. No message. */
+  async presenceBlip(): Promise<void> {
+    if (!this.desk || this.blipped) return;
+    this.blipped = true;
+    const l = this.contactOf('gone');
+    this.d.ui.setPresence(l.handle, true);
+    await this.sleep(BLIP_MS);
+    if (!this.d.core.state.contactStates[l.id]?.online) this.d.ui.setPresence(l.handle, false, timeLabel(this.now()));
+  }
+
+  /** FA1 to FA5. Called once, when the fourth group has been accepted. Never throws; a failure drops to the dial. */
+  private async finalActRun(): Promise<void> {
+    if (this.act !== 'idle') return;
+    const { ui, core } = this.d;
+    const wren = this.ally;
+    const tally = this.contactOf('watcher');
+    const lowtide = this.contactOf('gone');
+    const say = (c: Contact, key: keyof typeof finalAct): Promise<void> => this.authored(c, finalAct[key].text, finalAct[key].text);
+    try {
+      this.act = 'handover'; // FA1: wren19 is cut off mid-sentence and goes offline
+      await say(wren, 'fa1.handover');
+      this.presence(wren, false);
+      await this.sleep(DESK_GAP_MS);
+      this.act = 'roll'; // FA2: the count lands once, then goes wrong
+      ui.deskStatus?.('DESK: 1 ON SHIFT');
+      await say(tally, 'fa2.count1');
+      await say(tally, 'fa2.count2');
+      this.presence(tally, false);
+      await this.sleep(DESK_GAP_MS);
+      this.act = 'await-echo'; // FA3: the echo needs one more line from the player; without it the act moves on
+      const echoed = new Promise<void>((r) => (this.echoDone = r));
+      await Promise.race([echoed, this.sleep(ECHO_WAIT_MS)]);
+      if ((this.act as string) === 'echo') await echoed;
+      this.echoDone = null;
+      this.act = 'silence'; // FA4: forty seconds of case time. lowtide's cue starts, stutters, stops. Then one line.
+      if (!core.state.contactStates[lowtide.id]?.online) this.presence(lowtide, true);
+      ui.dialReady?.();
+      ui.desk?.({ type: 'silence', ms: DESK_SILENCE_MS });
+      const skipped = new Promise<'skip'>((r) => (this.skipSilence = () => r('skip')));
+      const wait = async (ms: number): Promise<boolean> => (await Promise.race([skipped, this.sleep(ms).then(() => 'time' as const)])) === 'skip';
+      let skip = await wait(31_000);
+      if (!skip) {
+        ui.showTyping(lowtide.handle);
+        skip = await wait(1500);
+        ui.hideTyping(lowtide.handle);
+        if (!skip && !(skip = await wait(900))) {
+          ui.showTyping(lowtide.handle);
+          skip = await wait(2500);
+          ui.hideTyping(lowtide.handle);
+          if (!skip) skip = await wait(DESK_SILENCE_MS - 31_000 - 1500 - 900 - 2500);
+        }
+      }
+      this.skipSilence = null;
+      if (!skip) await say(lowtide, 'fa4.still');
+      this.act = 'camera'; // FA5: the client asks to see the desk. Grant and deny lead to the same next beat.
+      if (ui.requestDesk) ui.requestDesk();
+      else this.cameraResult(false);
+    } catch {
+      this.act = 'dial-wait'; // the act must never strand the player: the dial works
+      ui.dialReady?.();
+    }
+  }
+
+  /** FA3: the player's next line. lowtide quotes it with one content word swapped (core.scheduleEcho). Live TTS, through the filter. */
+  private async deskEcho(typing?: string): Promise<void> {
+    const { core, ui } = this.d;
+    this.act = 'echo';
+    try {
+      const queued = core.scheduleEcho() ? core.scheduleContact() : null;
+      if (!queued?.authorisedFragment) return; // nothing swappable was typed: no echo, the act goes on
+      const lowtide = this.contactOf('gone');
+      this.presence(lowtide, true);
+      if (typing && typing !== lowtide.handle) ui.hideTyping(typing);
+      this.scareBeat = true;
+      try {
+        await this.scheduleNextContact({ ...lowtide, authorisedFragment: queued.authorisedFragment });
+      } finally {
+        this.scareBeat = false;
+      }
+      this.d.onSave();
+    } finally {
+      if (typing) ui.hideTyping(typing);
+      this.echoDone?.();
+    }
+  }
+
+  /** The shell's answer to `ui.requestDesk()`: the camera was granted or refused. Either way the next beat is the dial. */
+  cameraResult(granted: boolean): void {
+    if (!this.desk || this.act !== 'camera') return;
+    const lowtide = this.contactOf('gone');
+    if (granted) {
+      const t = finalAct['fa5.grant'].text;
+      void this.authored(lowtide, t, t);
+    } else this.bluff('camera', lowtide); // the bluff line is fa5.deny, from core
+    this.act = 'dial-wait';
+  }
+
+  /**
+   * The DIAL press, typed or spoken "dial", or the dial button. In the FA4 silence it goes straight to FA5. At the
+   * dial it starts the ring-back. Returns false when the final act is not waiting for it (the caller dials as before).
+   */
+  dialRequested(): boolean {
+    if (!this.desk) return false;
+    if (this.act === 'silence') {
+      this.skipSilence?.();
+      return true;
+    }
+    if (this.act === 'camera') this.cameraResult(false); // the shell never answered: dial counts as a refusal, so the ring is never stranded
+    if (this.act === 'dial-wait') {
+      void this.ringBack();
+      return true;
+    }
+    return false;
+  }
+
+  /** The [ ANSWER ] button. */
+  answer(): void {
+    this.answerNow?.();
+  }
+
+  /** Stops the ring: on answer, on page hide, on close. */
+  stopRing(): void {
+    this.d.ring?.stop();
+    this.d.ui.ringBack?.stopIncoming();
+  }
+
+  /** FA6: INCOMING first, then up to three soft rings, then the voice answers (the button, or 5 s after the third ring). */
+  private async ringBack(): Promise<void> {
+    const { ui } = this.d;
+    this.act = 'ring';
+    ui.desk?.({ type: 'ring-back', phase: 'incoming' });
+    ui.ringBack?.incoming();
+    this.d.ring?.play(RING_CALL); // only here, after the DIAL press
+    const answered = new Promise<void>((r) => (this.answerNow = r));
+    await Promise.race([answered, this.sleep(ringSpanS(RING_CALL) * 1000 + AUTO_ANSWER_MS)]);
+    this.answerNow = null;
+    this.stopRing();
+    ui.desk?.({ type: 'ring-back', phase: 'answered' }); // answered or auto-answered: the same event
+    await this.revealAct();
+  }
+
+  /** FA6 pick-up, FA7 the reveal, FA8 the last ring and the close offer. */
+  private async revealAct(): Promise<void> {
+    const { ui, graph } = this.d;
+    const voice = this.contactOf('voice');
+    this.act = 'reveal';
+    this.presence(voice, true);
+    const hello = finalAct['fa6.answer'].text;
+    await this.authored(voice, hello, hello);
+    const code = readback(graph.relayCode, this.cid);
+    await this.authored(voice, code, code);
+    await this.reveal(voice, revealLinesFor(this.cid));
+    ui.openRevealThread?.();
+    this.act = 'last-ring'; // FA8: one soft ring that rings out unanswered. No answer button, no mirror line.
+    await this.sleep(DESK_GAP_MS);
+    ui.desk?.({ type: 'ring-back', phase: 'missed' });
+    this.d.ring?.play(1);
+    await this.sleep(ringSpanS(1) * 1000 + AUTO_ANSWER_MS);
+    this.stopRing();
+    this.act = 'closing';
+    const close = closeLine(this.cid);
+    await this.authoredLine(voice, close, close).shown; // the voice says it, then the button
+    ui.offerClose?.();
   }
 
   /** Authored lines (Beat 1, payoff, reveal) are not model output, so they skip the stream filter. */

@@ -2,7 +2,7 @@
 // telephone-filtered recording (task 14.6), so it plays straight to the shared audio context, the same
 // context the modem and the contact voices use. One same-origin GET, no cookies, nothing else leaves the tab.
 import type { Fragment } from '../../core/case/types.js';
-import { isAssetPath, VOICEMAIL_F2, WAKEFIELD_SEED } from './artefacts.js';
+import { isAssetPath, isNightDesk, VOICEMAIL_F2, VOICEMAIL_F2_ND, WAKEFIELD_SEED } from './artefacts.js';
 import type { EmailItem } from '../panels/inbox/types.js';
 
 /** The recording's words, as the transcript every voice line must have (shell-ux, captions). Digits are spelled out. */
@@ -20,9 +20,27 @@ export const VOICEMAIL_EMAIL: EmailItem = {
   unread: true,
 };
 
-/** The recording to play when this fragment unlocks, or null. Only WAKEFIELD's F2 has one. */
-export function voicemailFor(seed: number, f: Fragment): string | null {
-  return seed === WAKEFIELD_SEED && f.id === 'F2' ? VOICEMAIL_F2 : null;
+/** The Night Desk's message (public/artefacts/night-desk/emails/desk-machine-transcript.txt). Digits are spelled out; the nine seconds are marked. */
+export const VOICEMAIL_TRANSCRIPT_ND = "desk... desk? ... it's me again. six... one... no. six... two... zero. ... is somebody in seat two?\n\n[nine seconds of open line]";
+export const VOICEMAIL_WHO_ND = 'wren19 cannot hear this one. tell wren19 what she says.';
+
+export const VOICEMAIL_EMAIL_ND: EmailItem = {
+  id: 'frag-F2-voicemail',
+  from: 'answering-machine@thehum.invalid',
+  date: '12:07 AM',
+  subject: 'Voicemail (1 new message), 00:07',
+  body: `[voicemail, transcript]\n\n${VOICEMAIL_TRANSCRIPT_ND}\n\n${VOICEMAIL_WHO_ND}`,
+  unread: true,
+};
+
+/** The inbox row of the voicemail for a case. */
+export const voicemailEmailFor = (caseId?: string): EmailItem => (isNightDesk(caseId) ? VOICEMAIL_EMAIL_ND : VOICEMAIL_EMAIL);
+
+/** The recording to play when this fragment unlocks, or null. WAKEFIELD's F2 and the Night Desk's F2 have one. */
+export function voicemailFor(seed: number, f: Fragment, caseId?: string): string | null {
+  if (f.id !== 'F2') return null;
+  if (isNightDesk(caseId)) return VOICEMAIL_F2_ND;
+  return seed === WAKEFIELD_SEED ? VOICEMAIL_F2 : null;
 }
 
 export interface VoicemailDeps {

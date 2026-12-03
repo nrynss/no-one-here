@@ -12,14 +12,17 @@ import { resolve } from 'node:path';
 import { KokoroTTS, TextSplitterStream, env } from 'kokoro-js';
 import { createTtsHandler, type Splitter, type TtsResponse } from '../cast/tts-protocol.js';
 import { mapKokoroUrl } from '../cast/tts-assets.js';
-import { lineKey, PACK_SAMPLE_RATE, ulawEncode, type PackManifest } from '../cast/audio-pack.js';
+import { lineKey, PACK_SAMPLE_RATE, packManifestFor, ulawEncode, type PackManifest } from '../cast/audio-pack.js';
 import { fixedLines } from '../shell/app/audio-lines.js';
 import { generate } from '../core/case/generator.js';
 
 const args = process.argv.slice(2);
 const weights = resolve(args.includes('--weights') ? args[args.indexOf('--weights') + 1]! : '.cache/weights');
 const dir = resolve(weights, 'models/audio-pack');
-const longNight = readFileSync('core/case/seeds/wakefield/endings/long-night.txt', 'utf8').trim().replace(/\s*\n+\s*/g, ' ');
+const caseId = args.includes('--case') ? args[args.indexOf('--case') + 1]! : 'wakefield';
+if (caseId !== 'wakefield' && caseId !== 'night-desk') throw new Error(`unknown --case ${caseId}`);
+const manifestFile = `public/${packManifestFor(caseId)}`;
+const longNight = readFileSync(`core/case/seeds/${caseId}/endings/long-night.txt`, 'utf8').trim().replace(/\s*\n+\s*/g, ' ');
 
 // kokoro-js asks Hugging Face for its files; answer from the local weights dir (same mapping as the worker).
 const realFetch = globalThis.fetch;
@@ -48,19 +51,19 @@ const handle = createTtsHandler(
   },
   post,
 );
-await handle({ type: 'contacts', contacts: generate(0).contacts });
+await handle({ type: 'contacts', contacts: generate(0, caseId).contacts });
 
 const add = args.includes('--add');
 if (!add) rmSync(dir, { recursive: true, force: true });
 mkdirSync(dir, { recursive: true });
 const manifest: PackManifest = add
-  ? (JSON.parse(readFileSync('public/audio-pack.json', 'utf8')) as PackManifest)
+  ? (JSON.parse(readFileSync(manifestFile, 'utf8')) as PackManifest)
   : { format: 'ulaw8', sampleRate: PACK_SAMPLE_RATE, models: [] };
 // A line counts as present only when its manifest entry and its file both exist; a missing file is rendered again.
 const have = new Set(manifest.models.filter((m) => existsSync(resolve(weights, m.path))).map((m) => m.id));
 manifest.models = manifest.models.filter((m) => have.has(m.id) || !add);
 let id = 0;
-for (const l of fixedLines(longNight)) {
+for (const l of fixedLines(longNight, caseId)) {
   if (have.has(await lineKey(l.voiceId, l.text))) continue;
   const rid = String(id++);
   chunks.set(rid, []);
@@ -87,6 +90,6 @@ for (const l of fixedLines(longNight)) {
   console.log(`${key} ${l.voiceId} ${(bytes.length / PACK_SAMPLE_RATE).toFixed(1)}s ${l.text}`);
 }
 manifest.models.sort((a, b) => (a.id < b.id ? -1 : 1));
-writeFileSync('public/audio-pack.json', JSON.stringify(manifest, null, 2) + '\n');
+writeFileSync(manifestFile, JSON.stringify(manifest, null, 2) + '\n');
 const total = manifest.models.reduce((n, m) => n + m.sizeBytes, 0);
 console.log(`\n${manifest.models.length} lines, ${total} bytes (${(total / 1024 / 1024).toFixed(2)} MiB) in ${dir}`);
