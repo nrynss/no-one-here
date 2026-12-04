@@ -610,11 +610,12 @@ export class Bridge {
   }
 
   /** A permission was refused: the contact claims to know anyway. Fiction only; nothing is read or sent. */
-  bluff(permission: Permission, speaker: Contact): void {
+  bluff(permission: Permission, speaker: Contact): Promise<void> {
     const line = this.d.core.denyPermission(permission);
-    if (!line) return;
-    this.authored(speaker, line, line);
+    if (!line) return Promise.resolve();
+    const done = this.authored(speaker, line, line);
     this.d.onSave();
+    return done;
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -723,12 +724,16 @@ export class Bridge {
   cameraResult(granted: boolean): void {
     if (!this.desk || this.act !== 'camera') return;
     const lowtide = this.contactOf('gone');
+    let line: Promise<void>;
     if (granted) {
       const t = finalAct['fa5.grant'].text;
-      void this.authored(lowtide, t, t);
-    } else this.bluff('camera', lowtide); // the bluff line is fa5.deny, from core
+      line = this.authored(lowtide, t, t);
+    } else line = this.bluff('camera', lowtide); // the bluff line is fa5.deny, from core
     this.act = 'dial-wait';
-    if (this.dialWanted) void this.ringBack();
+    // A press saved from earlier rings only after the camera line has finished: one scare per beat. A press made now still rings at once.
+    if (this.dialWanted) void line.catch(() => {}).then(() => {
+      if (this.dialWanted && this.act === 'dial-wait') void this.ringBack();
+    });
   }
 
   /**
