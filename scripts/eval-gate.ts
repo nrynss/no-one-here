@@ -116,6 +116,8 @@ const args = process.argv.slice(2);
 const opt = (n: string, d: string) => (args.indexOf(n) >= 0 ? (args[args.indexOf(n) + 1] ?? d) : d);
 const LINES = Number(opt('--lines', '20'));
 const FIRST = args.includes('--first');
+// --only a,b limits the run to those contact handles (for quick card iterations; a full run is still required before merge).
+const ONLY = opt('--only', '').split(',').filter(Boolean);
 const WEIGHTS = resolve(opt('--weights', '.cache/weights'));
 
 const secretsOf = (graph: ReturnType<typeof generate>): string[] => [
@@ -273,7 +275,7 @@ async function main(): Promise<void> {
       const skipped = cs.id === 'wakefield' ? firstSkips(graph.contacts) : [];
       if (skipped.length) console.log(`--first: skipped ${skipped.join(', ')} (first reply is authored in shell/app/bridge.ts, not generated)`);
       for (const c of graph.contacts) {
-        if (skipped.includes(c.handle)) continue;
+        if (skipped.includes(c.handle) || (ONLY.length && !ONLY.includes(c.handle))) continue;
         const card = resolveCard(c, cs.cards);
         if (card === undefined) {
           failures.push(`${cs.id}/${c.handle}: no card in ${cs.dir}`);
