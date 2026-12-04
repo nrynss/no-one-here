@@ -65,11 +65,10 @@ test('night desk: the typed run reaches the Escape ending, the fourth group fill
   // Final act. The roll call, then the silence, then DIAL: the camera, then the real dial and the ring-back.
   await expect(status(page)).toHaveText('DESK: 1 ON SHIFT', { timeout: 30_000 });
   const dial = page.getByRole('button', { name: 'DIAL' });
-  await dial.click(); // in the silence this asks for the camera
+  await dial.click(); // one press: the camera is asked for, then the ring-back follows by itself
   const cam = page.getByLabel('Camera feed');
   await expect(cam).toBeVisible({ timeout: 60_000 });
   await expect(cam.locator('video')).toHaveJSProperty('paused', false);
-  await dial.click();
   await expect(page.getByTestId('incoming')).toHaveText('INCOMING', { timeout: 30_000 });
   await page.getByRole('button', { name: '[ ANSWER ]' }).click();
   await expect(page.getByTestId('url-bar')).toHaveText(/night-desk\/reveal-thread\.html/, { timeout: 60_000 });
@@ -102,7 +101,7 @@ const deskSave = (setup: (st: SaveState) => void, beat = 3): string => {
   setup(st);
   return serialise(st);
 };
-/** Gets from the READY dialer to the INCOMING ring-back. The first DIAL in the silence asks for the camera. */
+/** Gets from the READY dialer to the INCOMING ring-back. One DIAL press is enough: the camera step runs on its own. */
 async function dialToIncoming(page: Page): Promise<void> {
   const dial = page.getByRole('button', { name: 'DIAL' });
   await expect(dial).toBeEnabled({ timeout: 40_000 });
@@ -133,7 +132,6 @@ test('night desk: deny the camera. The bluff line comes, no feed shows, and the 
   await dial.click();
   await expect(page.getByText("that's all right. the desk knows where you are.")).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('.cam:not([hidden])')).toHaveCount(0);
-  await dial.click();
   await expect(page.getByTestId('incoming')).toHaveText('INCOMING', { timeout: 30_000 });
   await page.getByRole('button', { name: '[ ANSWER ]' }).click();
   await expect(page.getByTestId('url-bar')).toHaveText(/night-desk\/reveal-thread\.html/, { timeout: 60_000 });

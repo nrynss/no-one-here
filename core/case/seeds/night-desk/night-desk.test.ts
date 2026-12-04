@@ -137,4 +137,29 @@ describe('night-desk case graph', () => {
     core.submit('hello');
     expect(core.hint()!.text).toMatch(/fax/);
   });
+
+  it('after two groups, ordinary location questions about the rota or log count as asked, and the hint names the rota', () => {
+    for (const q of ['where is the rota?', 'where is the log kept?', 'where is the schedule', 'where are the desk logs', 'what about the roster']) {
+      const core = newGame(g);
+      core.submit('hello'); // F1 delivered
+      core.submit('four zero three'); // F1 found
+      core.submit('anything'); // F2 delivered by the ladder or the gate
+      while (core.currentLead()?.id !== 'F2' && core.state.unlockedFragments.length < 2) core.submit('and so');
+      core.submit('six two zero'); // F2 found
+      expect(core.currentLead()).toBeNull();
+      const hint = core.hint()!;
+      expect(hint.text).toMatch(/rota/);
+      expect(hint.text).not.toMatch(/say hi|\bhello\b/);
+      expect(extractFacts(q, contractsFor(g))).toContain('where-kept');
+      const r = core.submit(q);
+      expect(r.unlockedFragment?.id, q).toBe('F3');
+    }
+  });
+
+  it('before anything is delivered the hint says hello, and a second ask goes one rung further', () => {
+    const core = newGame(g);
+    expect(core.hint()!.text).toMatch(/say hi/);
+    expect(core.hint()!.rung).toBe(2);
+    expect(core.hint()!.rung).toBe(2);
+  });
 });

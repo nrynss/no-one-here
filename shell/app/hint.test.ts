@@ -66,7 +66,8 @@ describe('hintFor: state to one plain line', () => {
     expect(quietLine(closeLabel(false))).toBe('the line is quiet. close the case, or stay.');
     expect(quietLine(closeLabel(true))).toBe('the line is quiet. CLOSE THE DESK, or stay.');
     expect(closeHint(closeLabel(true))).toBe(h({ closeReady: true, closeLabel: closeLabel(true) }));
-    for (const l of [quietLine('close the case'), quietLine('CLOSE THE DESK')]) expect(l).not.toMatch(/\d/);
+    expect(quietLine(null)).toBe('the line is quiet. the case is closed.');
+    for (const l of [quietLine(null), quietLine('close the case'), quietLine('CLOSE THE DESK')]) expect(l).not.toMatch(/\d/);
   });
 
   it('every line is lowercase client text, short, with no contact voice', () => {

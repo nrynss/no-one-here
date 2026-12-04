@@ -158,6 +158,7 @@ export class Bridge {
   private chain: Promise<unknown> = Promise.resolve();
   private waiter: ((text: string) => void) | null = null;
   private inBeat1 = false;
+  private early: string | null = null; // the first line typed while the opener was still playing
   private streaming = false; // a contact message is open in the pane
   private queued: Array<() => void> = []; // authored lines waiting for ui.endMessage
   private readonly queuedHolds = new Set<Release>(); // authored lines still waiting for their voice turn
@@ -175,6 +176,7 @@ export class Bridge {
   private skipSilence: (() => void) | null = null;
   private answerNow: (() => void) | null = null;
   private blipped = false;
+  private dialWanted = false; // DIAL was pressed before the final act reached the dial
 
   /** The case this bridge plays. The Night Desk is also seed 0, so the seed alone never says. */
   private get cid(): string {
@@ -206,7 +208,11 @@ export class Bridge {
   onPlayerInput(text: string, to?: string): Promise<void> {
     const t = text.trim();
     if (!t) return Promise.resolve();
-    if (this.inBeat1 && !this.waiter) return Promise.resolve(); // Beat 1 is scripted until its question has been asked
+    // Beat 1 is scripted until its question has been asked. A line typed meanwhile is kept (the first one only), so the greeting is never lost.
+    if (this.inBeat1 && !this.waiter) {
+      this.early ??= t;
+      return Promise.resolve();
+    }
     if (this.waiter) {
       // Beat 1: the first line is a real turn (runBeat1 takes it from here). It is not eaten as a handle.
       const w = this.waiter;
@@ -214,11 +220,12 @@ export class Bridge {
       w(t);
       return Promise.resolve();
     }
-    if (this.desk && DIAL_WORDS.test(t) && !NOT_A_COMMAND.test(t) && this.dialRequested()) return Promise.resolve(); // "dial" in the silence or before the ring is the DIAL press
+    if (this.desk && DIAL_WORDS.test(t) && !NOT_A_COMMAND.test(t) && this.dialRequested(true)) return Promise.resolve(); // "dial" in the silence or before the ring is the DIAL press
     if (this.d.lock?.busy) return Promise.resolve(); // the pane is locked too; this covers a spoken line or a race
     // The voice never answers a typed line. Say so in plain client words, so the player is not left in silence. No model, no progress.
     if (to && this.d.graph.contacts.some((x) => x.handle === to && x.id === 'voice')) {
-      this.d.ui.notify?.(quietLine(closeLabel(this.desk)));
+      const e = this.d.core.state.endingReached;
+      this.d.ui.notify?.(quietLine(e === 'escape' || e === 'long-night' ? null : closeLabel(this.desk))); // a closed case has nothing left to close
       return Promise.resolve();
     }
     return this.takeTurn(t, to);
@@ -594,7 +601,8 @@ export class Bridge {
     // The player may answer as soon as the text is up: the voice finishing is not waited for.
     const opening = this.desk ? DESK_OPENING : BEAT1_WHO;
     await this.authoredLine(this.ally, opening, opening).shown;
-    const first = await new Promise<string>((r) => (this.waiter = r));
+    const first = this.early ?? (await new Promise<string>((r) => (this.waiter = r)));
+    this.early = null;
     this.inBeat1 = false;
     core.enterBeat(2);
     await this.takeTurn(first, undefined, isIdentityQuestion(first) ? identityLine(this.cid) : undefined);
@@ -684,6 +692,7 @@ export class Bridge {
     } catch {
       this.act = 'dial-wait'; // the act must never strand the player: the dial works
       ui.dialReady?.();
+      if (this.dialWanted) void this.ringBack();
     }
   }
 
@@ -719,15 +728,23 @@ export class Bridge {
       void this.authored(lowtide, t, t);
     } else this.bluff('camera', lowtide); // the bluff line is fa5.deny, from core
     this.act = 'dial-wait';
+    if (this.dialWanted) void this.ringBack();
   }
 
   /**
    * The DIAL press, typed or spoken "dial", or the dial button. In the FA4 silence it goes straight to FA5. At the
    * dial it starts the ring-back. Returns false when the final act is not waiting for it (the caller dials as before).
    */
-  dialRequested(): boolean {
+  dialRequested(typed = false): boolean {
     if (!this.desk) return false;
+    // A press before the act reaches the dial is kept, never swallowed: the ring starts as soon as the dial is reachable.
+    // A typed "dial" in FA1 to FA3 stays a normal line (FA3 needs one for the echo).
+    if (!typed && ['handover', 'roll', 'await-echo', 'echo'].includes(this.act)) {
+      this.dialWanted = true;
+      return true;
+    }
     if (this.act === 'silence') {
+      this.dialWanted = true;
       this.skipSilence?.();
       return true;
     }
@@ -760,6 +777,7 @@ export class Bridge {
   /** FA6: INCOMING first, then up to three soft rings, then the voice answers (the button, or 5 s after the third ring). */
   private async ringBack(): Promise<void> {
     const { ui } = this.d;
+    this.dialWanted = false;
     this.act = 'ring';
     ui.desk?.({ type: 'ring-back', phase: 'incoming' });
     ui.ringBack?.incoming();

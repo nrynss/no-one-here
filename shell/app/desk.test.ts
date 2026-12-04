@@ -418,6 +418,32 @@ describe('Night Desk final act: review fixes', () => {
     expect(r.ring.play).toHaveBeenCalledWith(3);
   });
 
+  it('a DIAL press before the dial is reachable is kept: the first click ends at INCOMING, with no second or third press', async () => {
+    for (const early of ['roll', 'silence']) {
+      const r = deskRig({ hold: early === 'silence' ? [31_000] : [] });
+      const running = r.run();
+      if (early === 'roll') {
+        // the sleeps are instant, so the act is held open by the echo wait: it sits in await-echo until a line or the timeout
+        (r.bridge as unknown as { act: string }).act = 'roll';
+        expect(r.bridge.dialRequested()).toBe(true); // swallowed before: false in the roll, so the click did nothing
+      } else {
+        for (let i = 0; i < 3; i++) await tick();
+        expect(r.bridge.dialRequested()).toBe(true);
+      }
+      await running;
+      r.bridge.cameraResult(true);
+      for (let i = 0; i < 4; i++) await tick();
+      expect(r.ring.play, early).toHaveBeenCalledWith(3);
+      expect(r.log, early).toContain('incoming');
+    }
+  });
+
+  it('a typed "dial" in FA3 stays an ordinary line for the echo', async () => {
+    const r = deskRig();
+    (r.bridge as unknown as { act: string }).act = 'await-echo';
+    expect(r.bridge.dialRequested(true)).toBe(false);
+  });
+
   it('a question with a dial word in it ("who did i call?") in the silence is a line, not the DIAL press', async () => {
     const r = deskRig({ hold: [31_000] });
     const running = r.run();
