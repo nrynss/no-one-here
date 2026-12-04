@@ -3,6 +3,7 @@
 // decoys (217, 311, 305, the voicemail slip) live only in the artefact files.
 import type { CaseGraph, Contact, Fragment } from '../../types.js';
 import voices from './voices.json' with { type: 'json' };
+import { fillAlly } from '../../../guided/hints.js';
 import hints from './hints.json' with { type: 'json' };
 
 export const NIGHT_DESK = 'night-desk';
@@ -13,7 +14,7 @@ const VOICES = voices as Record<string, Entry>;
 const HINTS = hints as unknown as Record<string, { cue: string; hints: [string, string] }>;
 
 /** Authored hint text for a night-desk fragment: rung 1 names the place, rung 2 narrows inside it. */
-export const nightDeskHint = (fragmentId: string, rung: 1 | 2): string => HINTS[fragmentId]!.hints[rung - 1]!;
+export const nightDeskHint = (graph: CaseGraph, fragmentId: string, rung: 1 | 2): string => fillAlly(HINTS[fragmentId]!.hints[rung - 1]!, graph);
 
 function contact(role: string, handle: string): Contact {
   return { id: role, handle, voiceId: VOICES[handle]!.voiceId, cardPath: `${NIGHT_DESK_CARDS_DIR}/${handle}.md` };
@@ -27,8 +28,7 @@ export function nightDesk(): CaseGraph {
     { id: 'F3', medium: 'archive', value: 'Desk rota page, view-source comment, logged 03:58: EXT 977.', verified: true },
     { id: 'F4', medium: 'email', value: 'Mail headers, X-Desk-Ext, logged 01:19: EXT 158.', verified: false },
   ];
-  for (const f of fragments) f.cue = HINTS[f.id]!.cue;
-  return {
+  const graph: CaseGraph = {
     seed: 0,
     caseId: NIGHT_DESK,
     fragments,
@@ -43,4 +43,6 @@ export function nightDesk(): CaseGraph {
     relayCode: '620-158-403-977',
     endings: [{ id: 'escape' }, { id: 'long-night' }, { id: 'unfinished' }],
   };
+  for (const f of fragments) f.cue = fillAlly(HINTS[f.id]!.cue, graph);
+  return graph;
 }

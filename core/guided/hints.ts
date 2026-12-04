@@ -38,10 +38,8 @@ const GENERIC: Record<Fragment['medium'], Texts> = {
 const SOURCE_PAGE: [string, string] = ['the case files page is in the ARCHIVE. open it.', 'view the page source. tell {ally} the group you find.'];
 
 /** The contact the player tells: the ally, the first contact. Authored texts hold the {ally} mark. */
-const withAlly = (t: Texts, graph: CaseGraph): Texts => {
-  const fill = (x: string): string => x.replaceAll('{ally}', graph.contacts[0]?.handle ?? 'them');
-  return { cue: fill(t.cue), hints: t.hints.map(fill) };
-};
+export const fillAlly = (x: string, graph: CaseGraph): string => x.replaceAll('{ally}', graph.contacts[0]?.handle ?? 'them');
+const withAlly = (t: Texts, graph: CaseGraph): Texts => ({ cue: fillAlly(t.cue, graph), hints: t.hints.map((h) => fillAlly(h, graph)) });
 
 function textsFor(graph: CaseGraph, f: Fragment): Texts {
   return withAlly(rawTextsFor(graph, f), graph);
