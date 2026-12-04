@@ -85,11 +85,12 @@
   const longNight = start.kind === 'long-night';
   // Once the case is closed, or a session is only a replay of the closed one, nothing may write the save back.
   let saveEnabled = start.kind !== 'long-night';
-  const save = (): boolean => (saveEnabled ? persist(core.state) : true);
+  // No save is written until the player has pressed START: a tab closed on the landing page leaves nothing behind.
+  const save = (): boolean => (saveEnabled && entered ? persist(core.state) : true);
 
-  // A save, or a closed case, goes straight on: those players have seen it.
-  // A new case opens on the landing page. So does episode 2 asked for over an open Wakefield save: it shows the one-line notice, then START resumes Wakefield.
-  let entered = $state(start.kind !== 'new' && !(start.kind === 'resume' && start.notice));
+  // Only a closed case (Long Night) goes straight on. A new case and a resumed save both open on the landing page,
+  // and nothing (no save, no model worker, no download) starts until START. Episode 2 over an open Wakefield save also shows the one-line notice.
+  let entered = $state(start.kind === 'long-night');
   let installed = $state(resumed);
   let progress = $state(0);
   let model = $state('');
@@ -853,13 +854,14 @@
       <div class="reading-layer"><ReadingBackground {ready} {fadeMs} {onfaded} dossier={desk ? NIGHT_DESK_DOSSIER : undefined} /></div>
     {/if}
     {#if !entered}
-      <LandingPane {caseId} {nextCase} {onnextcase} openCaseNotice={start.kind === 'resume' && start.notice === 'wakefield-open'} onstart={() => ((entered = true), startEngines())} />
+      <LandingPane {caseId} {nextCase} {onnextcase} openCaseNotice={start.kind === 'resume' && start.notice === 'wakefield-open'} resuming={start.kind === 'resume'} onstart={() => ((entered = true), startEngines())} />
     {:else if !installed}
       <InstallerPane {caseId} onevent={onInstaller} />
     {/if}
   </div>
   {#if helpOpen}<HelpPanel {caseId} onclose={closeHelp} />{/if}
-  <StatusBar {progress} {model} {ready} {sessionStart} {hint} closed={longNight} />
+  <!-- Before START nothing is loading, so the strip ("restoring case files...") must not claim it is. -->
+  {#if entered}<StatusBar {progress} {model} {ready} {sessionStart} {hint} closed={longNight} />{/if}
   {#if ending !== 'none'}
     <div class="ending" data-ending={ending} aria-live="polite">
       {#if ending === 'dimming'}<pre class="body">{endings.escape.body}</pre>{/if}

@@ -63,6 +63,8 @@ async function bootDesk(props: Record<string, unknown> = {}) {
   const { default: App } = await import('../App.svelte');
   app = mount(App, { target: document.body, props: { fadeMs: 0, yourTurnMs: 100000, engineFactory: factory(), ...props } });
   await settle();
+  document.querySelector<HTMLButtonElement>('.landing button')?.click(); // a saved case waits on the landing page until START
+  await settle();
 }
 async function send(line: string) {
   const box = document.querySelector('textarea') as HTMLTextAreaElement;
@@ -327,6 +329,8 @@ async function bootFound(props: Record<string, unknown> = {}) {
   const { default: App } = await import('../App.svelte');
   app = mount(App, { target: document.body, props: { fadeMs: 0, yourTurnMs: 100000, sleep: heldSleep().sleep, engineFactory: make, ...props } });
   await settle();
+  document.querySelector<HTMLButtonElement>('.landing button')?.click(); // a saved case waits on the landing page until START
+  await settle();
   return { hear: (t: string) => hear(t) };
 }
 const incoming = () => document.querySelector('[data-testid="incoming"]')?.textContent ?? '';
@@ -363,6 +367,8 @@ describe('a reload after the fourth group never strands DIAL', () => {
     localStorage.setItem(SAVE_KEY, serialise(st));
     const { default: App } = await import('../App.svelte');
     app = mount(App, { target: document.body, props: { fadeMs: 0, sleep: heldSleep().sleep, engineFactory: factory() } });
+    await settle();
+    document.querySelector<HTMLButtonElement>('.landing button')?.click(); // a saved case waits on the landing page until START
     await settle();
     expect(button('[ CLOSE THE DESK ]')).toBeTruthy();
     await send('dial');

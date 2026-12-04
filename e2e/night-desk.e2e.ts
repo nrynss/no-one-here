@@ -2,7 +2,7 @@
 // Four beats, the dial, the ring-back, the reveal, the close. Then the paths around it: let it ring, deny the camera,
 // Long Night, a reload after the fourth group, and ?case=2 asked over an open Wakefield save.
 import { expect, test, type Page } from '@playwright/test';
-import { begin, boot, box, found, recordArtefacts, recordRequests, say, slots } from './helpers.js';
+import { begin, boot, box, found, recordArtefacts, recordRequests, say, slots, startGame } from './helpers.js';
 import type { SaveState } from '../core/case/types.js';
 import { generate } from '../core/case/generator.js';
 import { serialise } from '../core/save/index.js';
@@ -155,6 +155,7 @@ test('night desk: Long Night. A closed desk resumes with the voice, no installer
 test('night desk: reload after the fourth group. The dialer still has all twelve digits and DIAL still works', async ({ page }) => {
   await seedOnce(page, { 'thehum:save': deskSave(found('F1', 'F2', 'F3')) }); // the fourth is delivered below, as a player reports it
   await page.goto('/e2e/harness.html?case=2');
+  await startGame(page);
   await expect(box(page)).toHaveAttribute('aria-busy', 'false', { timeout: 40_000 });
   await expect(slots(page)).toHaveCount(9);
   await say(page, 'is there any mail?');
@@ -163,6 +164,7 @@ test('night desk: reload after the fourth group. The dialer still has all twelve
   await expect(status(page)).toHaveText('DESK: 1 ON SHIFT', { timeout: 30_000 });
 
   await page.reload();
+  await startGame(page);
   await expect(slots(page)).toHaveCount(12, { timeout: 40_000 });
   expect(await digits(page)).toBe('620158403977');
   await dialToIncoming(page); // a reload lands at the READY dialer, not stuck behind a missing fifth group

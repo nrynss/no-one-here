@@ -96,12 +96,13 @@ export const found = (...ids: string[]) => (st: SaveState) => {
   st.shownFacts.push('beat:guided', 'greeting', ...ids.map((i) => `found:${i}`));
 };
 
-/** Starts the game from a seed 0 save of the case (no landing page, no installer) and waits for the comms box. */
+/** Starts the game from a seed 0 save of the case (landing page, START, no installer) and waits for the comms box. */
 export async function boot(page: Page, setup: (st: SaveState) => void = () => {}, beat = 3, caseId: CaseKey = 'wakefield'): Promise<void> {
   const st = newSave(caseId === 'wakefield' ? generate(0) : generate(0, caseId));
   st.currentBeat = beat;
   setup(st);
   await page.addInitScript((save) => localStorage.setItem('thehum:save', save), serialise(st));
   await page.goto(CASES[caseId].url);
+  await startGame(page); // a saved case waits on the landing page until START
   await expect(box(page)).toHaveAttribute('aria-busy', 'false', { timeout: 40_000 });
 }

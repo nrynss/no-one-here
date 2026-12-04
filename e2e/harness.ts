@@ -36,7 +36,7 @@ interface BridgeControl { hold(handle: string): Hold }
 interface TtsControl { hold: boolean; gate: boolean; fail: boolean; stall: boolean; pending: number; end(): void; start(): void }
 interface SttControl { paused: boolean; pauseCalls: number; resumeCalls: number; emit(text: string): void }
 declare global {
-  interface Window { __tts: TtsControl; __stt: SttControl; __bridge: BridgeControl }
+  interface Window { __enginesMade: number; __tts: TtsControl; __stt: SttControl; __bridge: BridgeControl }
 }
 const waiting: Array<() => void> = [];
 const starting: Array<() => void> = [];
@@ -59,7 +59,9 @@ const sttControl: SttControl = { paused: false, pauseCalls: 0, resumeCalls: 0, e
 window.__tts = ttsControl;
 window.__stt = sttControl;
 
+window.__enginesMade = 0; // how many times the app asked for the model workers (the real factory starts the download)
 const engineFactory: EngineFactory = (_denylist, onTranscript) => {
+  window.__enginesMade += 1;
   sttControl.emit = (text) => {
     if (!sttControl.paused) onTranscript(text);
   };

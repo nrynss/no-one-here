@@ -44,6 +44,8 @@ async function boot(setup: (st: ReturnType<typeof newSave>) => void = () => {}) 
   const { default: App } = await import('../App.svelte');
   app = mount(App, { target: document.body, props: { fadeMs: 0, sleep: async () => {}, yourTurnMs: 100000, engineFactory: factory() } });
   await settle();
+  document.querySelector<HTMLButtonElement>('.landing button')?.click(); // a saved case waits on the landing page until START
+  await settle();
 }
 async function send(line: string) {
   const box = document.querySelector('textarea') as HTMLTextAreaElement;

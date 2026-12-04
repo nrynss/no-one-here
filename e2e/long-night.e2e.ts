@@ -1,6 +1,6 @@
 // Close the case, reload: the save is gone, the closed flag resumes as Long Night.
 import { expect, test } from '@playwright/test';
-import { recordRequests } from './helpers.js';
+import { recordRequests, startGame } from './helpers.js';
 import { generate } from '../core/case/generator.js';
 import { serialise } from '../core/save/index.js';
 import { newSave } from '../shell/app/session.js';
@@ -21,6 +21,7 @@ test('close the case, reload: Long Night, no save, no installer', async ({ page 
   }, serialise(st));
 
   await page.goto('/e2e/harness.html');
+  await startGame(page); // a saved case waits on the landing page until START
   await expect(page.getByRole('button', { name: '[ close the case ]' })).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: '[ close the case ]' }).click();
   await expect(page.locator('.ending[data-ending="silence"]')).toBeAttached({ timeout: 15_000 });

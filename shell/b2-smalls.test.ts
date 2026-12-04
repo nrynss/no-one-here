@@ -178,6 +178,8 @@ describe('B2: review fixes', () => {
     const { default: App } = await import('./App.svelte');
     app = mount(App, { target: document.body, props });
     await wait();
+    (document.querySelector('.landing button') as HTMLButtonElement).click(); // a saved case waits on the landing page until START
+    await wait();
     const menu = document.querySelector('.menu') as HTMLElement;
     const panels = document.querySelector('.panels') as HTMLElement;
     expect(menu.inert).toBe(true);

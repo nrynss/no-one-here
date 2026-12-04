@@ -62,3 +62,4 @@ export const LANDING: LandingText = WAKEFIELD_LANDING;
 
 export const NEXT_CASE_LABEL = '[ NEXT CASE ]';
 export const OPEN_CASE_NOTICE = 'a wakefield case is already open. close it first.';
+export const RESUME_LINE = 'case in progress. START resumes it. nothing loads until you press START.';
