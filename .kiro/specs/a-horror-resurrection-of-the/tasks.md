@@ -179,9 +179,9 @@ Tasks are ordered: each group unlocks after the previous group's foundation is t
 
 ## Group 13 — Steering documents and Kiro hooks
 
-- [ ] 13.1 `[W]` `.kiro/steering/character-cards.md` — house style: max 120 tokens per card; format (handle, year active, disposition, two speech examples, two things they'd never say); register rules (terse 2001 AIM, typos permitted, lowercase encouraged); no-AI-assistant-voice rule; source of truth: `kiroween-fiction-bible.md` Part 2
-- [ ] 13.2 `[W]` `.kiro/steering/horror-tone.md` — the nine tone rules from `kiroween-fiction-bible.md` Part 2 verbatim, plus the cast-engine protocol implications of each: dread not gore; contact not chase; absence is horror; the 2 a.m. rule; fictional victims only; game always knows / README tells truth; the inversion; wrong leads mislead never deadlock; the consent trap
-- [ ] 13.3 `[W]` `.kiro/steering/shell-style.md` — visual register: references (*Majestic*, *Uplink*, WinAMP 2.x, AIM 4.x); motion budget (case-file stamps only; surveillance panel cut, not fade); approved colour palette; approved font list
+- [x] 13.1 `[W]` `.kiro/steering/character-cards.md` — house style: max 120 tokens per card; format (handle, year active, disposition, two speech examples, two things they'd never say); register rules (terse 2001 AIM, typos permitted, lowercase encouraged); no-AI-assistant-voice rule; source of truth: `kiroween-fiction-bible.md` Part 2
+- [x] 13.2 `[W]` `.kiro/steering/horror-tone.md` — the nine tone rules from `kiroween-fiction-bible.md` Part 2 verbatim, plus the cast-engine protocol implications of each: dread not gore; contact not chase; absence is horror; the 2 a.m. rule; fictional victims only; game always knows / README tells truth; the inversion; wrong leads mislead never deadlock; the consent trap
+- [x] 13.3 `[W]` `.kiro/steering/shell-style.md` — visual register: references (*Majestic*, *Uplink*, WinAMP 2.x, AIM 4.x); motion budget (case-file stamps only; surveillance panel cut, not fade); approved colour palette; approved font list
 - [ ] 13.4 `[S]` `.kiro/hooks/solve-on-core-edit.md` — hook: on save of any file under `core/` or `scripts/solve.ts`, run `pnpm solve`; fail loudly if non-zero
 - [ ] 13.5 `[S]` `.kiro/hooks/protocol-on-card-edit.md` — hook: on save of any character card or prompt template, run `pnpm test -- --grep protocol`
 - [ ] 13.6 `[S]` `.kiro/hooks/no-network-on-shell-edit.md` — hook: on save of any file under `shell/`, run `pnpm test -- --grep no-network`
