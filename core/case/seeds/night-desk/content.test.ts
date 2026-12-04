@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { SHIPPED_VOICES, buildVoiceRegistry } from '../../../../cast/voices.js';
 import { filterToken } from '../../../filter/index.js';
+import { CARD_CHAR_CAP, CARD_TOKEN_LIMIT, cardTokens, copiesCardWords } from '../../../../scripts/card-check.js';
 import { DENYLIST } from '../../../../shell/app/denylist.js';
 import { REGISTER_BANNED } from '../../../../scripts/eval-gate.js';
 
@@ -14,7 +15,6 @@ const json = <T>(p: string) => JSON.parse(read(p)) as T;
 const HANDLES = ['wren19', 'tally', 'lowtide', 'the-voice'];
 const ROLES = ['ally', 'watcher', 'gone', 'voice'];
 const cards = Object.fromEntries(HANDLES.map((h) => [h, read(`cards/${h}.md`).trim()]));
-const LFM = join(here, '../../../../.cache/weights/models/lfm');
 
 const CARD_BANNED = /\b(ai|assistant|chatbot|bot|model|program|help|helping|assist|support|actor|simulation|simulated|playing)\b/i;
 const SERVICE = /how can i|sure!|great question|anything else/i;
@@ -70,12 +70,12 @@ describe('cards', () => {
       expect(lines[0]).toMatch(/^You are .+, a real person (in a chat room|on a phone line)\.$/);
       expect(lines[1]).toMatch(/^handle: .+ year active: .+/);
       const speech = lines.find((l) => l.startsWith('speech: '))!;
-      expect(speech.match(/"[^"]+"/g)).toHaveLength(2);
-      expect(speech.split(' / ')).toHaveLength(2);
-      const never = lines.find((l) => l.startsWith('never says: '))!;
-      expect(never.match(/"[^"]+"/g)).toHaveLength(2);
+      expect(speech.match(/"[^"]+"/g)).toHaveLength(3);
+      expect(speech.split(' / ')).toHaveLength(3);
+      // The 350M model copies a never-says line (measured), so the card carries none.
+      expect(c).not.toMatch(/never says/i);
       expect(lines[lines.length - 1]).toMatch(/^style: lowercase/);
-      const order = ['handle:', 'speech:', 'never says:', 'style:'].map((k) => lines.findIndex((l) => l.startsWith(k)));
+      const order = ['handle:', 'speech:', 'style:'].map((k) => lines.findIndex((l) => l.startsWith(k)));
       expect([...order].sort((a, b) => a - b)).toEqual(order);
     });
     it(`${h}: no assistant words, no service phrases, no markdown, no emoji`, () => {
@@ -92,24 +92,15 @@ describe('cards', () => {
     it(`${h}: survives the contact-string filter unchanged`, () => {
       expect(filterToken(c, DENYLIST)).toBe(c);
     });
-    it(`${h}: at most 480 characters (proxy when the tokenizer is not cached)`, () => {
-      expect(c.length).toBeLessThanOrEqual(480);
+    it(`${h}: at most 120 LFM tokens (a character cap when the tokenizer is not cached)`, async () => {
+      const n = await cardTokens(c);
+      if (n === null) expect(c.length).toBeLessThanOrEqual(CARD_CHAR_CAP);
+      else expect(n).toBeLessThanOrEqual(CARD_TOKEN_LIMIT);
+    });
+    it(`${h}: the gate's copied-word check passes its own speech lines`, () => {
+      for (const m of c.matchAll(/"([^"]+)"/g)) expect(copiesCardWords(m[1]!, c), m[1]).toBe(false);
     });
   }
-  it.skipIf(!existsSync(join(LFM, 'tokenizer.json')))('every card is at most 120 LFM tokens', async () => {
-    const { PreTrainedTokenizer } = await import('@huggingface/transformers');
-    const j = (f: string) => JSON.parse(readFileSync(join(LFM, f), 'utf8'));
-    const tok = new PreTrainedTokenizer(j('tokenizer.json'), j('tokenizer_config.json'));
-    for (const h of HANDLES) expect(tok.encode(cards[h]!).length, h).toBeLessThanOrEqual(120);
-  });
-  it('the never-says lines are not also spoken', () => {
-    for (const h of HANDLES) {
-      const c = cards[h]!;
-      const never = c.match(/never says: (.*)/)![1]!.match(/"[^"]+"/g) ?? [];
-      const rest = c.replace(/never says: .*/, '');
-      for (const n of never) expect(rest).not.toContain(n);
-    }
-  });
   it('no card trips the register guard the eval gate applies to model output', () => {
     // Scaffolding words are banned in output, so they must not be quoted in speech examples.
     for (const h of HANDLES) {

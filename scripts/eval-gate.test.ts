@@ -3,7 +3,8 @@ import { mkdtempSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CARDS, REGISTER_BANNED, downloadFile, firstSkips } from './eval-gate.js';
+import { CARDS, NIGHT_DESK_CARDS, REGISTER_BANNED, downloadFile, firstSkips } from './eval-gate.js';
+import { CARD_CHAR_CAP, CARD_TOKEN_LIMIT, cardTokens, copiesCardWords, scaffoldWords, tooShort } from './card-check.js';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -42,9 +43,19 @@ describe('character cards', () => {
       expect(card, handle).not.toMatch(/\b(ai|assistant|chatbot|bot|model|program|help\w*|assist\w*|support)\b/i);
     }
   });
-  it('stay within the 120-token budget (chars as a proxy; measured with the LFM tokenizer)', () => {
-    // shortcut: the real count needs the tokenizer weights, which CI lacks; recount when a card nears this size.
-    for (const [handle, card] of Object.entries(CARDS)) expect(card.length, handle).toBeLessThanOrEqual(480);
+  it('stay within 120 LFM tokens, or the character cap when the tokenizer is not cached', async () => {
+    for (const [handle, card] of Object.entries({ ...CARDS, ...NIGHT_DESK_CARDS })) {
+      const n = await cardTokens(card);
+      if (n === null) expect(card.length, handle).toBeLessThanOrEqual(CARD_CHAR_CAP);
+      else expect(n, handle).toBeLessThanOrEqual(CARD_TOKEN_LIMIT);
+    }
+  });
+  it('carry no never-says line, which the model copies', () => {
+    for (const [handle, card] of Object.entries({ ...CARDS, ...NIGHT_DESK_CARDS })) expect(card, handle).not.toMatch(/never says/i);
+  });
+  it('the Night Desk cards are the ones the game ships', async () => {
+    const { NIGHT_DESK_CARDS: shipped } = await import('../shell/app/cards.js');
+    expect(NIGHT_DESK_CARDS).toEqual(shipped);
   });
 });
 
@@ -79,5 +90,40 @@ describe('eval-gate --first skip list', () => {
       expect(firstSkips(contacts, false)).toEqual([]);
     }
     expect(firstSkips(generate(0).contacts, true)).toEqual(['the-voice']);
+  });
+});
+
+describe('card-check: copied card words', () => {
+  const card = ['You are x, a real person in a chat room.', 'handle: x. year active: 2002. the watcher. distant, flat.', 'speech: "i was here." / "no, wrong."', 'style: lowercase, one short line, aim chat.'].join('\n');
+  it('builds the word list from the card, minus words spoken in quotes', () => {
+    const w = scaffoldWords(card);
+    for (const x of ['distant', 'flat', 'watcher', 'lowercase', 'aim', 'chat']) expect(w.has(x), x).toBe(true);
+    for (const x of ['here', 'wrong', 'was']) expect(w.has(x), x).toBe(false);
+  });
+  it('fails a reply made only of those words', () => {
+    for (const t of ['distant', 'Distant, flat.', 'lowercase chat', 'the watcher']) expect(copiesCardWords(t, card), t).toBe(true);
+  });
+  it('lets a reply with any other word through, and an empty one is not a copy', () => {
+    for (const t of ['i was here', 'distant night', 'no. wrong.']) expect(copiesCardWords(t, card), t).toBe(false);
+    expect(copiesCardWords('', card)).toBe(false);
+  });
+  it('catches the measured copies on the old cards', () => {
+    const old = 'You are m0xie, a real person in a chat room.\nhandle: m0xie. year active: 2002. gone since 2002. distant, flat, brief.\nspeech: "i was here."\nnever says: "hello!" / "see you soon."\nstyle: lowercase, one short line, aim chat.';
+    for (const t of ['distant, flat', 'hello', 'see you soon']) expect(copiesCardWords(t, old), t).toBe(true);
+  });
+});
+
+describe('card-check: minimum length', () => {
+  it('fails a one-word reply', () => {
+    for (const t of ['spectre', 'you.', 'hi']) expect(tooShort(t), t).toBe(true);
+  });
+  it('lets two words through', () => expect(tooShort('not here.')).toBe(false));
+  it('lets an authored fixed line through, and only that line', () => {
+    expect(tooShort('Hello.', ['hello.'])).toBe(false);
+    expect(tooShort('hi', ['hello.'])).toBe(true);
+  });
+  it('the authored first line of the voice is allowed', async () => {
+    const { AUTHORED_FIRST } = await import('../shell/app/bridge.js');
+    expect(Object.values(AUTHORED_FIRST).some((l) => tooShort(l, Object.values(AUTHORED_FIRST)))).toBe(false);
   });
 });
