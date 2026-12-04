@@ -623,6 +623,7 @@
     const f = fileInput?.files?.[0];
     if (!f) return;
     try {
+      pendingImport = null; // a file that fails to load must not leave an earlier one waiting
       pendingImport = await importJson(f); // nothing is replaced until the player says yes
       importError = '';
     } catch {
@@ -682,7 +683,13 @@
     })();
   }
 
+  // Under the width the panels need, the message covers them: keyboard must not reach what is hidden.
+  let narrow = $state(false);
   onMount(() => {
+    const mq = window.matchMedia?.('(max-width: 62rem)');
+    const onmq = () => (narrow = !!mq?.matches);
+    onmq();
+    mq?.addEventListener?.('change', onmq);
     void readSignals({ navigator: navigator as never, screen, document, matchMedia: window.matchMedia?.bind(window) }).then(
       (s) => (signals = s),
     );
@@ -696,6 +703,7 @@
     window.addEventListener('beforeunload', closing);
 
     const off = () => {
+      mq?.removeEventListener?.('change', onmq);
       document.removeEventListener('visibilitychange', hide);
       window.removeEventListener('beforeunload', closing);
       engines?.stt.resume?.(); // never leave the microphone paused behind us
@@ -747,7 +755,7 @@
     <p>Use a desktop browser, and make the window wider.</p>
   </div>
   <header class="title">THE HUM — CLIENT v2.4.1</header>
-  <nav class="menu" inert={!entered}>
+  <nav class="menu" inert={!entered || narrow}>
     <span class="file">FILE
       <button type="button" onclick={() => exportJson(core.state)}>[EXPORT SAVE]</button>
       <button type="button" onclick={() => fileInput?.click()}>[IMPORT SAVE]</button>
@@ -765,7 +773,7 @@
     <button type="button" class="link" bind:this={helpButton} onclick={() => ((helpOpen = !helpOpen), onhelp?.())}>HELP</button>
   </nav>
   <input class="hidden" type="file" accept="application/json,.json" bind:this={fileInput} onchange={onImport} aria-label="Import save file" />
-  <div class="panels">
+  <div class="panels" inert={narrow}>
     {#each slots as s}
       <section class="slot slot-{s.id}" data-slot={s.id} tabindex={s.id === 'archive' ? -1 : undefined} inert={!entered}>
         <h2>{s.title}</h2>

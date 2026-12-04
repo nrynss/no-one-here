@@ -126,3 +126,66 @@ describe('B2: the new colours keep 4.5:1', () => {
     expect(ratio(tok(r.fg), tok(r.bg))).toBeGreaterThanOrEqual(4.5);
   });
 });
+
+describe('B2: review fixes', () => {
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => {
+    if (app) unmount(app);
+    app = undefined;
+    document.body.innerHTML = '';
+    localStorage.clear();
+    vi.unstubAllGlobals();
+  });
+  const wait = () => new Promise((r) => setTimeout(r, 40));
+  const resumed = async () => {
+    const { generate } = await import('../core/case/generator.js');
+    const { newSave, SAVE_KEY } = await import('./app/session.js');
+    const { serialise } = await import('../core/save/index.js');
+    const st = newSave(generate(0));
+    st.currentBeat = 2;
+    localStorage.setItem(SAVE_KEY, serialise(st));
+    return { serialise, st };
+  };
+  const props = { fadeMs: 0, sleep: async () => {}, engineFactory: () => null };
+
+  it('a bad file after a good one clears the replace prompt', async () => {
+    const { serialise, st } = await resumed();
+    const { default: App } = await import('./App.svelte');
+    app = mount(App, { target: document.body, props });
+    await wait();
+    const input = document.querySelector('input[type=file]') as HTMLInputElement;
+    const pick = async (text: string) => {
+      Object.defineProperty(input, 'files', { value: [{ text: async () => text }], configurable: true });
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      await wait();
+    };
+    await pick(serialise(st));
+    expect(document.body.textContent).toContain('Replace the game you are playing');
+    await pick('not a save');
+    expect(document.body.textContent).toContain('not a save file');
+    expect(document.body.textContent).not.toContain('Replace the game you are playing');
+  });
+
+  it('the covered interface is inert while the narrow message shows, and comes back when wide', async () => {
+    await resumed();
+    let narrowNow = true;
+    let fire: () => void = () => {};
+    vi.stubGlobal('matchMedia', () => ({
+      get matches() { return narrowNow; },
+      addEventListener: (_: string, f: () => void) => (fire = f),
+      removeEventListener() {},
+    }));
+    const { default: App } = await import('./App.svelte');
+    app = mount(App, { target: document.body, props });
+    await wait();
+    const menu = document.querySelector('.menu') as HTMLElement;
+    const panels = document.querySelector('.panels') as HTMLElement;
+    expect(menu.inert).toBe(true);
+    expect(panels.inert).toBe(true);
+    narrowNow = false;
+    fire();
+    await wait();
+    expect(menu.inert).toBe(false);
+    expect(panels.inert).toBe(false);
+  });
+});
