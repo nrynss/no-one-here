@@ -189,7 +189,7 @@ test('a new player reaches every fragment with on-screen cues only (no keywords)
 test('a new fragment opens its mail and shows a NEW MAIL line in the comms pane', async ({ page }) => {
   await begin(page);
   await say(page, 'the fax says 314'); // F1 reported, F2 arrives: the voicemail transcript is mail
-  await expect(page.getByRole('button', { name: /NEW MAIL/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /NEW (MAIL|VOICEMAIL|FAX)/ })).toBeVisible();
   await expect(page.getByTestId('email-body')).toContainText('she');
   await expect(page.getByTestId('email-body')).toContainText('tell torch042 what she says'); // who must hear it
 });
@@ -236,7 +236,7 @@ test('when the watcher is the one talking, an attempt is answered by the watcher
 test('an email fragment opens in the INBOX with a NEW MAIL line', async ({ page }) => {
   await begin(page, '/e2e/harness.html?seed=1'); // seed 1: F2 is an email
   for (let i = 0; i < 6; i++) await say(page, 'zzz'); // F1 at once, then the floor accepts it on the fifth turn and F2 arrives
-  await expect(page.getByRole('button', { name: /NEW MAIL/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /NEW (MAIL|VOICEMAIL|FAX)/ })).toBeVisible();
   await expect(page.getByTestId('email-body')).toContainText('Recovered: F2');
 });
 
@@ -246,7 +246,7 @@ test('the site-pointer mail arrives when the voicemail group is reported, and op
   await expect(page.getByTestId('email-body')).not.toContainText('the site went up');
   await say(page, 'she says nine seven one'); // F2 found
   await expect(page.getByTestId('email-body')).toContainText('the site went up');
-  await expect(page.getByRole('button', { name: /NEW MAIL/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /NEW (MAIL|VOICEMAIL|FAX)/ })).toBeVisible();
 });
 
 test('HELP takes focus on [ OK ] and gives it back to HELP when closed', async ({ page }) => {

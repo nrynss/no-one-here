@@ -69,7 +69,7 @@ test('F6: after Beat 1 line the strip says to reply; a delivered fax shows its c
 
 test('F9: NEW MAIL stays on screen until the INBOX is opened', async ({ page }) => {
   await begin(page);
-  await expect(page.locator('.notice.mail')).toHaveText('✉ NEW MAIL — see INBOX'); // torch042's cold-open mail
+  await expect(page.locator('.notice.mail')).toHaveText('✉ NEW MAIL — click to open it'); // torch042's cold-open mail
   await page.evaluate(() => window.__bridge.hold('torch042')); // other lines come and go
   await page.waitForTimeout(1500);
   await expect(page.locator('.notice.mail')).toBeVisible();
