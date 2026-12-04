@@ -2,6 +2,8 @@
 
 **Play [No One Here](https://noonehere.nryn.dev/) in your browser.**
 
+[Watch the 2:42 demo on YouTube](https://www.youtube.com/watch?v=lT4K_3kJhJs) · [Kiroween 2026 submission](https://devpost.com/software/no-one-here)
+
 A horror game that runs in your browser. You find an old chat archive from a community that vanished in 2001. Then someone starts writing back.
 
 It is fiction. The game acts as if it knows where you are, what you do and who you are. Often it does not. This page says what the code really does. If the game and this page disagree, believe this page.
