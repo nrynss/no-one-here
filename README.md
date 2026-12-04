@@ -124,7 +124,7 @@ Without WebGPU the installer says so, and the game runs in "archive mode". The l
 
 Moonshine Tiny and Silero VAD are used through the `onnx-community` mirrors on Hugging Face, which list the MIT licence. Place names come from Natural Earth (public domain).
 
-The licence for this game's own code has not been set in this repository.
+This game's original code is licensed under [Apache License 2.0](LICENSE).
 
 ## Development
 
