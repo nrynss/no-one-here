@@ -1,6 +1,6 @@
 # Shell style: the visual register
 
-Source of truth: `design.md` ("Early-2000s visual design rules") and `shell-ux.md`. The `eslint-plugin-thehum` rules enforce the font list, radius cap and no-SVG rule.
+Source of truth: `design.md` ("Early-2000s visual design rules") and `shell-ux.md`. `eslint-plugin-thehum` lints two things: `no-css-frameworks` and `approved-fonts-only`. The 3px radius cap and the no-SVG rule are enforced by `shell/panels/house-rules.test.ts`, not by lint.
 
 ## References
 
@@ -10,10 +10,15 @@ Beveled edges, inset panels, monospace body text, pixel-art iconography (text ch
 
 ## Motion budget
 
-- The **case-file stamp** (reading background to case start) and the **installer character stream** are the only animations. Both respect `prefers-reduced-motion`.
+Allowed motion (design.md, shell-ux.md). Everything else stays still.
+
+- The **case-file stamp** (reading background to case start) and the **installer character stream**.
+- The **reading-background fade-out** when the workers are ready: `ReadingBackground.svelte`, 1 500 ms linear (design.md, Reading background).
+- The **status-strip fade** back to the normal strip after the 1 200 ms fragment attachment bar (shell-ux.md, section 3.4).
+- Micro-motions: the 100 ms digit-slot flash and the 1 200 ms fragment attachment bar.
+- Blinks, all `steps(1)`: the connected dot in `StatusBar` (2 s), the press-key prompt in `InstallerPane` (800 ms), its cursor (1 s), the caret in `CommsPane` (1 s), and the camera dot in `SurveillancePanel` (1 s).
 - The **surveillance panel is cut, not faded**: it appears and disappears in one frame.
-- Micro-motions allowed by `shell-ux.md`: the 100 ms digit-slot flash, the 1 200 ms fragment attachment bar, the 1 s blinking connected dot.
-- Everything else stays still. No fades, slides, parallax or hover animation.
+- No slides, parallax or hover animation. `shell/theme.css` turns all animation off under `prefers-reduced-motion`; the reading-background fade is set to none there as well.
 
 ## Colour (only these, from `shell/theme.css`)
 
@@ -31,7 +36,7 @@ Beveled edges, inset panels, monospace body text, pixel-art iconography (text ch
 | `--alert` | `#e86868` |
 | `--signal` | `#e86868` (same value as `--alert`; camera and microphone recording dots only) |
 
-Signal red (`--signal`, recording state only) is for a live microphone or camera. It is never used for errors or for the game's threats. Body text keeps a 4.5:1 contrast on `--panel-bg`. `--alert` and `--verified` never carry text on `--panel-edge` title bars. `shell/theme-contrast.test.ts` checks the pairs.
+Signal red (`--signal`, recording state only, design.md) is for a live microphone or camera. It is never used for the game's threats. Today `--alert` has the same value as `--signal` and is used for two in-shell failure notes: `.missing` in `InboxPane` (no image) and `.bluff` in `DialerPane` (the hang-up bluff). Use `--alert` for those and `--signal` only for a live mic or camera. No colour outside the table is used (no amber). Body text keeps a 4.5:1 contrast on `--panel-bg`. `--alert` and `--verified` never carry text on `--panel-edge` title bars. `shell/theme-contrast.test.ts` checks the pairs.
 
 The frame is fluid (inset gutter, 96rem max) and sized in rem; the root steps 16/20/24/32 px by viewport. Panel bevels use two borders plus an outline for the inner line, never `box-shadow`. The ending is a cut to black, not a fade.
 
