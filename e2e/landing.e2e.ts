@@ -8,10 +8,10 @@ test('landing shows first, says what the game is, and START reaches the installe
 
   const landing = page.getByRole('region', { name: 'About this game' });
   await expect(landing).toBeVisible();
-  for (const h of ['WHAT IT IS', 'HOW TO PLAY', 'WHAT YOU NEED', 'HONEST LIMITS']) await expect(landing).toContainText(h);
+  for (const h of ['HOW TO PLAY', 'HONEST LIMITS', 'WAKEFIELD']) await expect(landing).toContainText(h);
   await expect(landing).toContainText('0.9 GB');
   await expect(landing).toContainText('WebGPU');
-  await expect(landing.getByRole('link', { name: /README/ })).toHaveAttribute('href', /github\.com\/nrynss\/no-one-here/);
+  await expect(landing.getByRole('link', { name: /actually reads/ })).toHaveAttribute('href', /github\.com\/nrynss\/no-one-here/);
   await expect(page.getByLabel('Client installer')).toHaveCount(0); // not yet
 
   await startGame(page);

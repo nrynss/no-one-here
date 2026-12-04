@@ -164,7 +164,8 @@ describe('case selection and NEXT CASE', () => {
     const { default: App } = await import('../App.svelte');
     app = mount(App, { target: document.body, props: { caseId: 'night-desk', sleep: async () => {} } });
     await settle();
-    expect(body()).toContain('twelve digits');
+    expect(body()).toContain('NIGHT DESK');
+    expect(body()).toContain('When wren19 writes in COMMS');
     expect(document.querySelectorAll('[data-testid="slot"]')).toHaveLength(12);
   });
 

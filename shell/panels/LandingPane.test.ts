@@ -22,11 +22,11 @@ describe('LandingPane', () => {
   it('has the four sections, the numbered steps and the README link', () => {
     c = mount(LandingPane, { target: document.body });
     const text = document.body.textContent ?? '';
-    for (const h of ['WHAT IT IS', 'HOW TO PLAY', 'WHAT YOU NEED', 'HONEST LIMITS']) expect(text).toContain(h);
+    for (const h of ['HOW TO PLAY', 'HONEST LIMITS', 'WAKEFIELD']) expect(text).toContain(h);
     expect(document.querySelectorAll('ol li')).toHaveLength(LANDING.steps.length);
     expect(LANDING.steps.length).toBeGreaterThanOrEqual(4);
     expect(LANDING.steps.length).toBeLessThanOrEqual(5);
-    for (const w of ['INBOX', 'FAX', 'ARCHIVE', 'DIAL', '[ MIC ]', 'WebGPU', '0.9 GB', '30 to 60']) expect(text).toContain(w);
+    for (const w of ['INBOX', 'FAX', 'ARCHIVE', 'DIAL', '[ MIC ]', 'WebGPU', '0.9 GB', '30–60']) expect(text).toContain(w);
     const a = document.querySelector('a')!;
     expect(a.getAttribute('href')).toMatch(/^https:\/\/github\.com\/nrynss\/no-one-here/);
     expect(a.getAttribute('rel')).toContain('noopener');
@@ -71,14 +71,15 @@ describe('LandingPane Enter on a link', () => {
 
 describe('landing text: premise, camera, size, hints', () => {
   it('opens on the premise, names the camera and the download, and points at the hint button', () => {
-    expect(LANDING.what.startsWith('You open an old chat archive. Someone answers.')).toBe(true);
-    expect(LANDING.needs.join(' ')).toMatch(/camera/i);
-    expect(LANDING.needs.join(' ')).toContain('0.9 GB');
+    expect(LANDING.intro.startsWith('The Hum is a fictional game from 2001.')).toBe(true);
+    expect(LANDING.opening).toContain('Someone starts typing.');
+    expect(LANDING.download).toMatch(/camera/i);
+    expect(LANDING.download).toContain('0.9 GB');
     expect(LANDING.steps.join(' ')).toContain('[ NEED A HINT? ]');
     expect(LANDING.steps.join(' ')).not.toMatch(/each thing you find fills/i);
     c = mount(LandingPane, { target: document.body });
     const text = document.body.textContent ?? '';
-    expect(text.indexOf('Someone answers')).toBeGreaterThan(-1);
+    expect(text.indexOf('Someone starts typing')).toBeGreaterThan(-1);
     expect(text).toMatch(/camera/i);
     expect(readme).toMatch(/\| Camera \|[^\n]*third group/);
     expect(readme).toContain('NEED A HINT?');
@@ -89,8 +90,9 @@ describe('landing text', () => {
   it('gives no clue: no relay digit group, no handle, no reveal words', () => {
     const g = generate(0);
     for (const part of g.relayCode.split('-')) expect(all).not.toContain(part);
-    expect(all.replace(/2001/g, "")).not.toMatch(/\d{3}/); // no digit group at all, bar the year
-    for (const ct of g.contacts) expect(all.toLowerCase()).not.toContain(ct.handle.toLowerCase());
+    expect(all.replace(/2001|2000s|torch042|wren19/g, '')).not.toMatch(/\d{3}/); // no digit group at all, bar the years
+    // Only the first contact is named (the owner's copy: "When torch042 writes in COMMS, reply").
+    for (const ct of g.contacts.filter((x) => x.handle !== 'torch042')) expect(all.toLowerCase()).not.toContain(ct.handle.toLowerCase());
     expect(all).not.toMatch(/simulation|learning|inversion|the dead|ghost/i);
   });
 
@@ -100,13 +102,13 @@ describe('landing text', () => {
     expect(readme).toMatch(/Chrome or Edge/);
     expect(LANDING.honest).toContain('The code is written so that nothing you type, say or show leaves it');
     expect(readme).toContain('No automated check runs the whole game'); // so the landing must not promise more
-    expect(LANDING.needs[0]).toContain('Chrome or Edge');
+    expect(LANDING.meta).toContain('Chrome or Edge');
     expect(readme).toContain('## Honest limits');
     expect(LANDING.readmeUrl.endsWith('#honest-limits')).toBe(true);
   });
 
   it('is plain: every sentence is short enough to read at a glance', () => {
-    for (const s of [LANDING.what, LANDING.honest, ...LANDING.steps, ...LANDING.needs])
+    for (const s of [LANDING.intro, LANDING.opening, LANDING.download, LANDING.honest, ...LANDING.steps])
       for (const sentence of s.split(/(?<=[.!?])\s+/)) expect(sentence.split(/\s+/).length).toBeLessThanOrEqual(32);
   });
 });
@@ -181,20 +183,24 @@ describe('landing: Night Desk, next case and notice', () => {
   it('defaults to Wakefield words and has no next-case button or notice', () => {
     expect(landingFor()).toBe(LANDING);
     c = mount(LandingPane, { target: document.body });
-    expect(document.body.textContent).toContain('nine digits');
+    expect(document.body.textContent).toContain('WAKEFIELD');
+    expect(document.body.textContent).toContain('When torch042 writes in COMMS');
+    expect(document.body.textContent).not.toContain('NIGHT DESK');
     expect(document.body.textContent).not.toContain(NEXT_CASE_LABEL);
     expect(document.querySelector('[data-testid="open-case-notice"]')).toBeNull();
   });
-  it('Night Desk words name twelve digits and four groups, and keep the house rules', () => {
+  it('Night Desk words name four groups and its own opening, and keep the house rules', () => {
     const t = JSON.stringify(nd);
-    expect(t).toContain('twelve');
+    expect(nd.opening).toContain('volunteer hotline');
     expect(t).toContain('four groups of three');
-    expect(t).not.toMatch(/nine|three groups|Open fax/);
-    expect(t.replace(/2001/g, '')).not.toMatch(/\d{3}/);
+    expect(t).not.toMatch(/nine|three groups|Open fax|Wakefield|WAKEFIELD|torch042/);
+    expect(t.replace(/2001|2000s|torch042|wren19/g, '')).not.toMatch(/\d{3}/);
     for (const part of generate(0, 'night-desk').relayCode.split('-')) expect(t).not.toContain(part);
-    for (const s of [nd.what, ...nd.steps]) for (const x of s.split(/(?<=[.!?])\s+/)) expect(x.split(/\s+/).length).toBeLessThanOrEqual(32);
+    for (const s of [nd.opening, ...nd.steps]) for (const x of s.split(/(?<=[.!?])\s+/)) expect(x.split(/\s+/).length).toBeLessThanOrEqual(32);
     c = mount(LandingPane, { target: document.body, props: { caseId: 'night-desk' } });
-    expect(document.body.textContent).toContain('twelve digits');
+    expect(document.body.textContent).toContain('NIGHT DESK');
+    expect(document.body.textContent).toContain('When wren19 writes in COMMS');
+    expect(document.body.textContent).not.toContain('WAKEFIELD');
   });
   it('NEXT CASE shows when asked, fires once, and the notice text is exact', () => {
     let n = 0;
@@ -228,5 +234,42 @@ describe('landing: unknown case ids', () => {
       expect(caseWords(id).groups).toBe('three');
     }
     expect(caseWords('night-desk').contact).toBe('wren19');
+  });
+});
+
+describe('landing v2: owner assets and layout', () => {
+  const src = readFileSync('shell/panels/LandingPane.svelte', 'utf8');
+  const copy = readFileSync('docs/landing-intro.txt', 'utf8');
+  it('shows the splash behind the text and the wordmark as the title, with the title as its alt text', () => {
+    c = mount(LandingPane, { target: document.body });
+    const bg = document.querySelector('.landing > img.bg') as HTMLImageElement;
+    expect(bg.getAttribute('src')).toBe('/landing/splash.webp');
+    expect(bg.getAttribute('alt')).toBe(''); // decoration
+    const mark = document.querySelector('h1 img') as HTMLImageElement;
+    expect(mark.getAttribute('src')).toBe('/landing/wordmark.png');
+    expect(mark.getAttribute('alt')).toBe('NO ONE HERE');
+    for (const f of ['splash.webp', 'wordmark.png']) expect(readFileSync(`public/landing/${f}`).length).toBeGreaterThan(1000);
+  });
+  it('sits all text on a --panel-bg scrim, with no SVG, no raw colour, radius under 4px and only allowed fonts', () => {
+    expect(src).toMatch(/\.window \{[^}]*background: color-mix\(in srgb, var\(--panel-bg\)/);
+    expect(src).not.toMatch(/<svg|\.svg/i);
+    expect(src).not.toMatch(/border-radius:\s*[4-9]|border-radius:\s*\d{2}/);
+    for (const m of src.matchAll(/font(?:-family)?:[^;]*;/g)) expect(m[0]).toMatch(/VT323|Courier|Arial|Tahoma|Verdana|Fixedsys|monospace|inherit/);
+  });
+  it('uses the owner copy as written, with the opening picked by the case', () => {
+    const squash = (x: string) => x.replace(/\s+/g, ' ');
+    const file = squash(copy);
+    for (const id of [undefined, 'night-desk']) {
+      const t = landingFor(id);
+      for (const line of [t.tagline, t.intro, t.opening, t.comms, t.meta, t.download]) expect(file).toContain(squash(line));
+    }
+    expect(landingFor().opening).not.toBe(landingFor('night-desk').opening);
+  });
+  it('puts START above the comms line, and the download and permission lines are on the page', () => {
+    c = mount(LandingPane, { target: document.body });
+    const text = document.body.textContent ?? '';
+    expect(text.indexOf('[ START ]')).toBeLessThan(text.indexOf('When torch042 writes'));
+    expect(text.indexOf('When torch042 writes')).toBeLessThan(text.indexOf('about 0.9 GB'));
+    expect(text).toContain('decline microphone, camera, and location access');
   });
 });

@@ -43,31 +43,14 @@
 
 <!-- Shown once, before the installer. No motion: it is cut in and cut out. Text lives in landing-text.ts. -->
 <section class="landing" aria-label="About this game">
+  <img class="bg" src="/landing/splash.webp" alt="" />
   <div class="window">
-    <h1>{LANDING.title}</h1>
+    <h1><img src="/landing/wordmark.png" alt={LANDING.title} width="748" height="114" /></h1>
     <p class="dim">{LANDING.tagline}</p>
+    <p>{LANDING.intro}</p>
 
-    <div class="cols">
-    <div>
-    <h2>WHAT IT IS</h2>
-    <p>{LANDING.what}</p>
-
-    <h2>HOW TO PLAY</h2>
-    <ol>
-      {#each LANDING.steps as s}<li>{s}</li>{/each}
-    </ol>
-    </div>
-    <div>
-    <h2>WHAT YOU NEED</h2>
-    <ul>
-      {#each LANDING.needs as n}<li>{n}</li>{/each}
-    </ul>
-
-    <h2>HONEST LIMITS</h2>
-    <p>{LANDING.honest}</p>
-    <p><a href={LANDING.readmeUrl} target="_blank" rel="noopener noreferrer">{LANDING.readmeLabel}</a></p>
-    </div>
-    </div>
+    <h2>{LANDING.caseName}</h2>
+    <p>{LANDING.opening}</p>
 
     <div class="actions">
       <button type="button" bind:this={go} onclick={start}>[ START ]</button>
@@ -75,6 +58,21 @@
       {#if nextCase}<button type="button" class="next" onclick={next}>{NEXT_CASE_LABEL}</button>{/if}
       {#if openCaseNotice}<span class="dim" role="status" data-testid="open-case-notice">{OPEN_CASE_NOTICE}</span>{/if}
     </div>
+
+    <p>{LANDING.comms}</p>
+    <p class="dim">{LANDING.meta}</p>
+    <p>{LANDING.download}</p>
+
+    <h2>HONEST LIMITS</h2>
+    <p>{LANDING.honest}</p>
+    <p><a href={LANDING.readmeUrl} target="_blank" rel="noopener noreferrer">{LANDING.readmeLabel}</a></p>
+
+    <details>
+      <summary>HOW TO PLAY</summary>
+      <ol>
+        {#each LANDING.steps as s}<li>{s}</li>{/each}
+      </ol>
+    </details>
   </div>
 </section>
 
@@ -86,55 +84,66 @@
     box-sizing: border-box;
     overflow-y: auto;
     display: flex;
-    justify-content: center;
-    padding: var(--s4);
+    align-items: center;
+    padding: var(--s4) var(--s6);
     background: var(--bg);
     color: var(--text);
     font: 1rem/1.45 'Courier New', Courier, monospace;
   }
+  /* The splash fills the screen. Its left side is empty, so the text block sits there. */
+  .bg {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: right center;
+    pointer-events: none;
+  }
+  /* Scrim: a --panel-bg panel under all text, so text keeps 4.5:1 whatever the image does. */
   .window {
+    position: relative;
     box-sizing: border-box;
-    width: 76rem;
+    width: 38rem;
     max-width: 100%;
     height: fit-content;
     margin: auto 0;
-    overflow: visible;
     padding: var(--s4) var(--s6);
-    background: var(--panel-bg);
+    background: color-mix(in srgb, var(--panel-bg) 94%, transparent);
     border: var(--bevel-w) solid var(--bevel-hi);
     border-right-color: var(--bevel-lo);
     border-bottom-color: var(--bevel-lo);
     outline: var(--bevel-w) solid var(--panel-edge);
     outline-offset: calc(-2 * var(--bevel-w));
   }
-  .cols {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    column-gap: var(--s6);
-  }
-  @media (max-width: 1100px) {
-    .cols {
-      grid-template-columns: 1fr;
-    }
-  }
   h1 {
-    margin: 0;
-    font: 2rem/1.2 'VT323', 'Courier New', monospace;
-    letter-spacing: 0.05em;
-    color: var(--accent);
+    margin: 0 0 var(--s2);
+    line-height: 0;
   }
-  h2 {
-    margin: var(--s4) 0 var(--s1);
+  h1 img {
+    display: block;
+    width: 100%;
+    max-width: 22rem;
+    height: auto;
+    image-rendering: pixelated;
+  }
+  h2,
+  summary {
+    margin: var(--s3) 0 var(--s1);
     font: 1.25rem/1.5rem 'VT323', 'Courier New', monospace;
     color: var(--accent);
   }
+  summary {
+    cursor: pointer;
+  }
+  details {
+    margin-top: var(--s2);
+  }
   p,
-  ol,
-  ul {
+  ol {
     margin: 0 0 var(--s2);
   }
-  ol,
-  ul {
+  ol {
     padding-left: 1.5rem;
   }
   li {
@@ -148,13 +157,10 @@
   }
   .actions {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--s3);
-    margin-top: var(--s4);
-    position: sticky;
-    bottom: calc(-1 * var(--s4));
-    padding: var(--s2) 0;
-    background: var(--panel-bg);
+    margin: var(--s3) 0;
   }
   button {
     font: 1.5rem 'VT323', 'Courier New', monospace;
