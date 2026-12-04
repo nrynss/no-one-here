@@ -22,8 +22,12 @@ export interface HintState {
   /** The contact the player is writing to. */
   to: string;
   groupsFilled: number;
+  /** How many groups the case has (three in Wakefield, four in the Night Desk). The dial hint waits for all of them. */
+  groupsTotal: number;
   /** The reveal is over and the close button shows. */
   closeReady: boolean;
+  /** The close button's own words for this case (see closeLabel). */
+  closeLabel: string;
   /** The player has been quiet for the idle time with the box open. */
   yourTurn: boolean;
 }
@@ -45,12 +49,15 @@ const LEAD_LINE: Record<Cue['kind'], (to: string) => string> = {
 export const NO_LEAD_HINT = 'say hi and ask what happened. they will point you to the next thing.';
 export const DIAL_HINT = 'press DIAL, or say dial, call, ring or connect.';
 export const CLOSE_HINT = 'close the case, or stay. nothing else is left.';
+/** The close button's own words (it shows them in brackets). One place, so the strip and the button agree. */
+export const closeLabel = (desk: boolean): string => (desk ? 'CLOSE THE DESK' : 'close the case');
+const closeHint = (label: string): string => `${label}, or stay. nothing else is left.`;
 
 export function hintFor(s: HintState): string {
   if (!s.ready) return '';
-  if (s.closeReady) return CLOSE_HINT;
+  if (s.closeReady) return closeHint(s.closeLabel);
   if (s.locked) return `${s.speaker || s.opener} is talking. wait.`;
-  if (s.groupsFilled >= 3) return DIAL_HINT;
+  if (s.groupsTotal > 0 && s.groupsFilled >= s.groupsTotal) return DIAL_HINT;
   if (s.cue) return s.cue;
   if (!s.beat1Done && s.mic === 'denied') return `reply to ${s.opener}: say hi, or ask who it is`;
   if (!s.beat1Done && s.mic === 'starting') return `reply to ${s.opener}: say hi, or ask who it is. mic is loading.`;

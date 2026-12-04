@@ -1,30 +1,30 @@
 {
   "F1": {
-    "cue": "a handover fax came through. tell them to open it and say what extension is circled.",
+    "cue": "a handover fax came through. open it, then tell {ally} what extension is circled.",
     "hints": [
       "the fax is in the INBOX, on the FAX tab. open it.",
-      "read the sheet. one extension is circled. tell your contact which."
+      "read the sheet. one extension is circled. tell {ally} which."
     ]
   },
   "F2": {
-    "cue": "she left a message on the machine. tell them to listen and say what extension she gives.",
+    "cue": "she left a message on the machine. play it, then tell {ally} what extension she gives.",
     "hints": [
       "the voicemail is in the INBOX. open the message and listen.",
-      "the message has a transcript if you cannot hear it. tell your contact the group she gives."
+      "the message has a transcript if you cannot hear it. tell {ally} the group she gives."
     ]
   },
   "F3": {
-    "cue": "the rota is on the site. tell them to open the page and look at its source.",
+    "cue": "the rota is on the site. open the page, view its source, then tell {ally} the extension.",
     "hints": [
       "the desk page is in the ARCHIVE. open it.",
-      "view the page source. tell your contact the group you find."
+      "view the page source. tell {ally} the group you find."
     ]
   },
   "F4": {
-    "cue": "there is mail from the desk. tell them to open the headers and say what extension is in them.",
+    "cue": "there is mail from the desk. open it, view its headers, then tell {ally} the extension in them.",
     "hints": [
-      "the message is in the INBOX, on the MAIL tab. open it.",
-      "look at the headers, not the message. there is a button. tell your contact the group you find."
+      "the message is in the INBOX, in the message list. open it.",
+      "look at the headers, not the message. there is a button. tell {ally} the group you find."
     ]
   }
 }

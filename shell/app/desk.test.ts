@@ -177,7 +177,7 @@ describe('case-aware content', () => {
   it('the voicemail transcript in the inbox row is the words of the transcript file', () => {
     const file = readFileSync('public/artefacts/night-desk/emails/desk-machine-transcript.txt', 'utf8');
     const words = (t: string): string => t.replace(/\s+/g, ' ').trim();
-    const body = voicemailEmailFor('night-desk').body;
+    const body = voicemailEmailFor('night-desk').transcript ?? '';
     for (const part of file.split('\n\n').slice(2)) expect(words(body)).toContain(words(part));
   });
   it('the Night Desk readback is plain, the reveal has four lines', () => {

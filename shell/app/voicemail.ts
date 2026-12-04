@@ -16,7 +16,8 @@ export const VOICEMAIL_EMAIL: EmailItem = {
   from: 'unknown caller',
   date: '2:14 AM',
   subject: 'Voicemail (1 new message)',
-  body: `[voicemail, transcript]\n\n${VOICEMAIL_TRANSCRIPT}\n\n${VOICEMAIL_WHO}`,
+  body: '[voicemail, 1 new message. the transcript is above.]',
+  transcript: VOICEMAIL_TRANSCRIPT,
   unread: true,
 };
 
@@ -29,9 +30,13 @@ export const VOICEMAIL_EMAIL_ND: EmailItem = {
   from: 'answering-machine@thehum.invalid',
   date: '12:07 AM',
   subject: 'Voicemail (1 new message), 00:07',
-  body: `[voicemail, transcript]\n\n${VOICEMAIL_TRANSCRIPT_ND}\n\n${VOICEMAIL_WHO_ND}`,
+  body: '[voicemail, 1 new message. the transcript is above.]',
+  transcript: VOICEMAIL_TRANSCRIPT_ND,
   unread: true,
 };
+
+/** The line under the transcript: who to tell. Authored per case, no digit but the handle's own. */
+export const voicemailWhoFor = (caseId?: string): string => (isNightDesk(caseId) ? VOICEMAIL_WHO_ND : VOICEMAIL_WHO);
 
 /** The inbox row of the voicemail for a case. */
 export const voicemailEmailFor = (caseId?: string): EmailItem => (isNightDesk(caseId) ? VOICEMAIL_EMAIL_ND : VOICEMAIL_EMAIL);

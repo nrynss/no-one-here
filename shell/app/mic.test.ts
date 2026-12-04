@@ -71,8 +71,9 @@ describe('F1 F3: the mic button and its label', () => {
   it('the box says how to talk, and a real [ MIC ] button sits in the input row', async () => {
     await boot(fakeMic());
     expect(micButton().textContent).toBe('[ MIC ]');
-    expect(micButton().closest('.input-row')).toBeTruthy();
-    expect(document.querySelector('textarea')!.placeholder).toBe('type, or press [ MIC ] to talk');
+    expect(micButton().closest('.btn-row')).toBeTruthy();
+    expect(micButton().closest('.pair')!.textContent).toContain('[ SEND ]'); // [ MIC ] never sits alone on a row
+    expect(document.querySelector('textarea')!.placeholder).toBe('type, or press [ MIC ]');
     expect(micLine()).toContain('mic off');
   });
 
@@ -243,10 +244,14 @@ describe('F9: the NEW MAIL line stays until the player opens the INBOX', () => {
       await settle();
     };
     await send('hi torch042, i am here'); // F1 lands: a fax (a chip and the strip say so, no notice line), and no mail yet
-    expect(text('.notice.mail')).toBeUndefined();
+    expect(text('.notice.mail')).toBe('✉ NEW FAX — click to open it'); // it says what it is
     expect(text('.notice:not(.mail)')).toBeUndefined();
+    (document.querySelector('.notice.mail') as HTMLButtonElement).click(); // and a click opens the fax, on the FAX tab
+    await settle();
+    expect(document.getElementById('inbox-tab-fax')!.getAttribute('aria-selected')).toBe('true');
+    expect(document.querySelector('.notice.mail')).toBeNull();
     await send('the fax says three one four'); // F1 found: F2 (the voicemail) lands as mail
-    expect(text('.notice.mail')).toBe('✉ NEW MAIL — see INBOX');
+    expect(text('.notice.mail')).toBe('✉ NEW VOICEMAIL — click to open it');
     (document.getElementById('inbox-tab-inbox') as HTMLButtonElement).click();
     await settle();
     expect(document.querySelector('.notice.mail')).toBeNull();

@@ -22,7 +22,7 @@ async function begin(page: Page): Promise<void> {
 
 test('F1 F3: the box says how to talk; [ MIC ] turns the mic on and a spoken line reaches the chat', async ({ page }) => {
   await begin(page);
-  await expect(box(page)).toHaveAttribute('placeholder', 'type, or press [ MIC ] to talk');
+  await expect(box(page)).toHaveAttribute('placeholder', 'type, or press [ MIC ]');
   await expect(page.locator('.mic-line')).toContainText('mic off');
   await page.getByRole('button', { name: '[ MIC ]' }).click();
   await expect(page.locator('.mic-line')).toContainText('mic on — listening');

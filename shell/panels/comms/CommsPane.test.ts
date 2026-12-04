@@ -341,16 +341,17 @@ describe('mic row', () => {
 
   it('[ MIC ] calls onmic when off or after an error, and is disabled otherwise', () => {
     const onmic = vi.fn();
-    const off = setup({ onmic }).target.querySelector('.micbtn') as HTMLButtonElement;
+    const mic = (t: ParentNode) => [...t.querySelectorAll('.micbtn')].find((b) => b.textContent === '[ MIC ]') as HTMLButtonElement;
+    const off = mic(setup({ onmic }).target);
     off.click();
     expect(onmic).toHaveBeenCalledTimes(1);
     for (const m of ['starting', 'idle', 'listening', 'paused', 'denied'])
-      expect((setup({ onmic, micState: m }).target.querySelector('.micbtn') as HTMLButtonElement).disabled).toBe(true);
-    expect((setup({ onmic, micState: 'error' }).target.querySelector('.micbtn') as HTMLButtonElement).disabled).toBe(false);
+      expect(mic(setup({ onmic, micState: m }).target).disabled).toBe(true);
+    expect(mic(setup({ onmic, micState: 'error' }).target).disabled).toBe(false);
   });
 
   it('the placeholder tells how to talk', () => {
-    expect(setup().target.querySelector('textarea')!.placeholder).toBe('type, or press [ MIC ] to talk');
+    expect(setup().target.querySelector('textarea')!.placeholder).toBe('type, or press [ MIC ]');
     expect(setup({ micState: 'listening' }).target.querySelector('textarea')!.placeholder).toBe('type or speak…');
   });
 
@@ -492,5 +493,101 @@ describe('review fixes', () => {
     const ta = type(target, 'x');
     ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true }));
     expect(onattempt).not.toHaveBeenCalled();
+  });
+});
+
+describe('B1: the log follows the newest line', () => {
+  // jsdom has no layout: give the log a height and a scrollTop that sticks.
+  function tall(target: HTMLElement, scrollHeight = 1000, clientHeight = 200) {
+    const log = target.querySelector('.thread') as HTMLElement;
+    let top = 0;
+    Object.defineProperty(log, 'scrollHeight', { get: () => scrollHeight, configurable: true });
+    Object.defineProperty(log, 'clientHeight', { get: () => clientHeight, configurable: true });
+    Object.defineProperty(log, 'scrollTop', { get: () => top, set: (v: number) => (top = v), configurable: true });
+    return { log, top: () => top, set: (v: number) => ((top = v), log.dispatchEvent(new Event('scroll'))) };
+  }
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+
+  it('scrolls to the newest line when a line is added', async () => {
+    const { pane, target } = setup();
+    await flush(); // the mount's own scroll to the bottom settles first
+    const t = tall(target);
+    (pane as unknown as { addMessage(m: unknown): void }).addMessage({ handle: 'torch042', time: '1:00 AM', text: 'hi', fromPlayer: false });
+    await flush();
+    expect(t.top()).toBe(1000);
+  });
+
+  it('does not move the view when the player scrolled up, and shows a jump that goes to the bottom', async () => {
+    const { pane, target } = setup();
+    await flush(); // the mount's own scroll to the bottom settles first
+    const t = tall(target);
+    t.set(100); // reading older lines
+    (pane as unknown as { addMessage(m: unknown): void }).addMessage({ handle: 'torch042', time: '1:00 AM', text: 'new', fromPlayer: false });
+    await flush();
+    expect(t.top()).toBe(100);
+    const jump = target.querySelector('.jump') as HTMLButtonElement;
+    expect(jump.textContent).toContain('new line');
+    jump.click();
+    flushSync();
+    expect(t.top()).toBe(1000);
+    expect(target.querySelector('.jump')).toBeNull();
+  });
+
+  it('scrolls to the bottom when the player sends, even from further up', async () => {
+    const { target } = setup();
+    const t = tall(target);
+    t.set(100);
+    const box = target.querySelector('textarea') as HTMLTextAreaElement;
+    box.value = 'hello';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    (target.querySelector('.sendbtn') as HTMLButtonElement).click();
+    await flush();
+    expect(t.top()).toBe(1000);
+  });
+});
+
+describe('B1: reply box', () => {
+  const type = (box: HTMLTextAreaElement, v: string) => {
+    box.value = v;
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+  };
+  it('[ SEND ] sends and is off for an empty box; [ MIC ] shares its row', () => {
+    const onsubmit = vi.fn();
+    const { target } = setup({ onsubmit });
+    const send = target.querySelector('.sendbtn') as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    expect(send.parentElement!.textContent).toContain('[ MIC ]');
+    type(target.querySelector('textarea')!, 'hi');
+    expect(send.disabled).toBe(false);
+    send.click();
+    expect(onsubmit).toHaveBeenCalledWith('hi', 'torch042');
+  });
+  it('Enter sends, Shift+Enter does not, and an IME confirmation does not', () => {
+    const onsubmit = vi.fn();
+    const { target } = setup({ onsubmit });
+    const box = target.querySelector('textarea') as HTMLTextAreaElement;
+    type(box, 'one');
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true }));
+    expect(onsubmit).not.toHaveBeenCalled();
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true }));
+    expect(onsubmit).not.toHaveBeenCalled();
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(onsubmit).toHaveBeenCalledTimes(1);
+  });
+  it('the placeholder is short enough not to be cut in a narrow pane', () => {
+    for (const m of ['off', 'listening', 'denied'] as const) expect(setup({ micState: m }).target.querySelector('textarea')!.placeholder.length).toBeLessThanOrEqual(22);
+  });
+});
+
+describe('B1: the NEW MAIL line says what arrived', () => {
+  it('shows the text it is given and calls onmailseen on click', () => {
+    const onmailseen = vi.fn();
+    const { target } = setup({ mailWaiting: true, mailText: 'NEW FAX — click to open it', onmailseen });
+    const b = target.querySelector('.notice.mail') as HTMLButtonElement;
+    expect(b.textContent).toContain('NEW FAX');
+    b.click();
+    expect(onmailseen).toHaveBeenCalled();
   });
 });

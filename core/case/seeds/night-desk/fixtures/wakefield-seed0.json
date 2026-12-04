@@ -6,21 +6,21 @@
       "medium": "fax",
       "value": "Ledger, Operations Log. Group 314. Recovery list: 1. FAX / 2. LINE / 3. SITE. Note: \"read them back to front - she always did.\"",
       "verified": true,
-      "cue": "a fax came through. tell them to open it and say what group it shows."
+      "cue": "a fax came through. open it, then tell torch042 the group."
     },
     {
       "id": "F2",
       "medium": "chat",
       "value": "\"second group\" voicemail: 9... 7... 1... she's still on the line. Group 971.",
       "verified": false,
-      "cue": "she left a voicemail. tell them to listen and say what group she gives."
+      "cue": "she left a voicemail. play it, then tell torch042 the group she gives."
     },
     {
       "id": "F3",
       "medium": "archive",
       "value": "case-files page, view-source comment: group 086.",
       "verified": true,
-      "cue": "the case files are on the site. tell them to open the page and look at its source."
+      "cue": "the case files are on the site. open the page, view its source, then tell torch042 the group."
     }
   ],
   "gates": [

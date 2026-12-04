@@ -30,9 +30,9 @@
   import { isDialCommand } from '../core/guided/dial-command.js';
   import { allDigits, COLD_OPEN_EMAIL, confirmLineOf, cueOf, emailFor, faxFor, mediumOf, readback, revealLinesFor } from './app/script.js';
   import { headerHop, readSignals, type Signals } from './app/signals.js';
-  import { playVoicemail, voicemailEmailFor, voicemailFor } from './app/voicemail.js';
+  import { playVoicemail, voicemailEmailFor, voicemailFor, voicemailWhoFor } from './app/voicemail.js';
   import { canStartMic, DESK_ON_SHIFT, DESK_STATUS, MIC_BLOCKED_TEXT, MIC_FAILED_TEXT, TALKING_NOTICE, type Contact as PaneContact, type Message, type MicState } from './panels/comms/types.js';
-  import { hintFor, NO_LEAD_HINT, YOUR_TURN_MS } from './app/hint.js';
+  import { closeLabel, hintFor, NO_LEAD_HINT, YOUR_TURN_MS } from './app/hint.js';
   import type { EmailItem, FaxItem } from './panels/inbox/types.js';
 
   // Props are for tests and for a deploy that has accounts. The defaults are the real game.
@@ -112,6 +112,8 @@
   let activeSpeaker = $state('');
   // One cue: "go and open this". It clears when the item is opened from any pane (a chip, a tab, a link), or when its lead is found.
   let cue = $state<Cue | null>(null);
+  // What the NEW MAIL line points at: it says what arrived, and a click opens that item (the FAX tab for a fax).
+  let mailTarget = $state<{ kind: 'mail' | 'fax'; id: string; text: string } | null>(null);
   let mailNew = $state(false); // CommsPane's NEW MAIL line: stays until the player looks at the INBOX (apart from the strip cue)
   let hintLine = $state(''); // the text of the last [ NEED A HINT? ]; cleared when its lead is found
   let dialerNote = $state(''); // the dialer's one-line confirmation of the last group; empty after a restore
@@ -139,6 +141,19 @@
   let dialerKey = $state(0); // bumped on a desk DIAL press: the pane starts again at the slots, not at the modem log
   const blipOnly = new Set<string>(); // handles shown only by a presence blip: they leave the list when the blip ends
   const modem = new ModemSoundscape();
+  // Wakefield's DIAL: the modem handshake, then one soft ring per ring-back. The Night Desk keeps its own (DeskRing in the bridge).
+  // Both are synthesised, start on the DIAL press (a gesture) and stop on their own, so nothing sounds between lines.
+  const dialRing = new DeskRing(() => unlockAudio());
+  function playDial(cue: 'handshake' | 'ring'): void {
+    try {
+      if (cue === 'handshake') {
+        modem.stop();
+        modem.play();
+      } else dialRing.play(1);
+    } catch {
+      // shortcut: no audio here (blocked or missing); the text log and the DIAL flow carry the beat
+    }
+  }
   let engines = $state.raw<Engines | null>(null);
 
   const voice = graph.contacts.find((c) => c.id === 'voice') ?? graph.contacts[0]!;
@@ -179,7 +194,12 @@
   function place(f: Fragment, ask = true): void {
     const m = mediumOf(graph, f);
     if (m === 'fax') {
-      faxes.push(faxFor(f, graph.seed, graph.caseId)); // the chip "Open fax" and the strip cue take the player to it
+      const fax = faxFor(f, graph.seed, graph.caseId);
+      faxes.push(fax); // the chip "Open fax" and the strip cue take the player to it
+      if (ask) {
+        mailNew = true;
+        mailTarget = { kind: 'fax', id: fax.id, text: 'NEW FAX — click to open it' };
+      }
     } else if (m === 'archive') {
       // Nothing opens on its own: delivered is not found. The chip "Open archive" (or the player) navigates.
     } else if (m === 'mail') {
@@ -216,6 +236,7 @@
 
   // Arrivals that open themselves. Their own open must not clear the cue (a cold-open mail the player has not looked at).
   const selfOpened = new Set<string>();
+  const bannerSkip = new Set<string>(); // mail ids that opened on arrival: the NEW MAIL line stays until the player looks
 
   /**
    * A message just arrived: open it in the INBOX. `steal` false leaves the open message alone.
@@ -225,8 +246,10 @@
     if (steal && !(voicemailPinned && id !== voicemailEmailFor(caseId).id)) {
       if (!lead) selfOpened.add(`mail:${id}`);
       inboxRequest = { n: (inboxRequest?.n ?? 0) + 1, id, kind: 'mail' };
+      bannerSkip.add(id); // its own arrival open must not count as the player reaching it
     }
     mailNew = true;
+    mailTarget = { kind: 'mail', id, text: id === voicemailEmailFor(caseId).id ? 'NEW VOICEMAIL — click to open it' : 'NEW MAIL — click to open it' };
     if (!lead && !cue?.lead) cue = { lead: '', kind: 'mail', itemId: id, text: 'new mail — open INBOX' };
   }
 
@@ -234,6 +257,8 @@
   function opened(kind: 'mail' | 'fax' | 'archive', id: string): void {
     const key = `${kind}:${id}`;
     if (selfOpened.delete(key)) return;
+    const arrival = kind === 'mail' && bannerSkip.delete(id);
+    if (!arrival && mailTarget && mailTarget.kind === kind && mailTarget.id === id) (mailNew = false), (mailTarget = null);
     if (cue && cue.itemId === id && (cue.kind === kind || (kind === 'mail' && cue.kind === 'voicemail'))) cue = null;
   }
 
@@ -500,14 +525,23 @@
       leadKind,
       to: activeHandle,
       groupsFilled,
+      groupsTotal: digits.length / 3,
       closeReady: showClose,
+      closeLabel: closeLabel(desk),
       yourTurn,
     }),
   );
 
+  /** The NEW MAIL line was clicked: open the item it names (the FAX tab for a fax), then it is seen. */
+  function openMailTarget(): void {
+    if (mailTarget) inboxRequest = { n: (inboxRequest?.n ?? 0) + 1, id: mailTarget.id, kind: mailTarget.kind };
+    seeInbox();
+  }
+
   /** The player looked at the INBOX: a plain "new mail" cue is done. A lead's cue waits for its own item to open. */
   function seeInbox(): void {
     mailNew = false;
+    mailTarget = null;
     if (cue && !cue.lead) cue = null;
   }
 
@@ -560,6 +594,7 @@
   async function closeTheCase(): Promise<void> {
     saveEnabled = false; // before anything else: no unload or tab-hide may write the save back
     bridge.stopRing();
+    dialRing.stop();
     showClose = false;
     cameraOpen = false; // the feed cuts before the screen dims
     core.setEnding('escape');
@@ -707,7 +742,8 @@
               {micState}
               onmic={engines ? enableMic : undefined}
               mailWaiting={mailNew}
-              onmailseen={seeInbox}
+              mailText={mailTarget?.text}
+              onmailseen={openMailTarget}
               onaction={openAction}
               {onhint}
               {hintLine}
@@ -718,7 +754,7 @@
               onsubmit={(text: string, to?: string) => (playerTick++, void bridge.onPlayerInput(text, to ?? activeHandle))}
             />
           {:else if s.id === 'inbox'}
-            <InboxPane {emails} {faxes} openRequest={inboxRequest} onopened={opened} onseen={seeInbox} onviewattachment={(url) => (archiveReq = { id: (archiveReq?.id ?? 0) + 1, url })} />
+            <InboxPane {emails} {faxes} whoToTell={voicemailWhoFor(caseId)} openRequest={inboxRequest} onopened={opened} onseen={seeInbox} onviewattachment={(url) => (archiveReq = { id: (archiveReq?.id ?? 0) + 1, url })} />
           {:else if s.id === 'dialer'}
             {#key dialerKey}
               <DialerPane
@@ -731,6 +767,7 @@
                 incoming={ringIncoming}
                 onpickup={() => bridge.answer()}
                 ondial={desk ? onDeskDial : undefined}
+                play={desk ? undefined : playDial}
               />
             {/key}
           {:else}
@@ -752,7 +789,7 @@
         />
       </div>
       {#if showClose}
-        <button type="button" class="close-case" onclick={closeTheCase}>{desk ? '[ CLOSE THE DESK ]' : '[ close the case ]'}</button>
+        <button type="button" class="close-case" onclick={closeTheCase}>[ {closeLabel(desk)} ]</button>
       {/if}
     </div>
     {#if installed && entered && !readingGone}
@@ -764,7 +801,7 @@
       <InstallerPane {caseId} onevent={onInstaller} />
     {/if}
   </div>
-  {#if helpOpen}<HelpPanel onclose={closeHelp} />{/if}
+  {#if helpOpen}<HelpPanel {caseId} onclose={closeHelp} />{/if}
   <StatusBar {progress} {model} {ready} {sessionStart} {hint} />
   {#if ending !== 'none'}
     <div class="ending" data-ending={ending} aria-live="polite">

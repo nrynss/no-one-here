@@ -31,8 +31,8 @@ const WAKEFIELD_LANDING = {
 
 /** Per-case words for the pieces that name a count or a first contact. Wakefield is the default everywhere. */
 export const CASE_WORDS = {
-  wakefield: { contact: 'torch042', digits: 'nine', groups: 'three' },
-  'night-desk': { contact: 'wren19', digits: 'twelve', groups: 'four' },
+  wakefield: { contact: 'torch042', names: 'torch042, spectre and m0xie', digits: 'nine', groups: 'three' },
+  'night-desk': { contact: 'wren19', names: 'wren19, tally and lowtide', digits: 'twelve', groups: 'four' },
 } as const;
 export type LandingCaseId = keyof typeof CASE_WORDS;
 export const caseWords = (caseId?: string) => (caseId === 'night-desk' ? CASE_WORDS['night-desk'] : CASE_WORDS.wakefield);
