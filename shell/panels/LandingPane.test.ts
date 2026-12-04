@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { generate } from '../../core/case/generator.js';
 import { LANDING, NEXT_CASE_LABEL, caseWords, landingFor } from './landing-text.js';
@@ -137,12 +137,37 @@ describe('landing skip', () => {
     await tick();
     return app;
   };
-  it('a save skips the landing', async () => {
+  it('a save still shows the landing, with the resume line, and starts nothing until START', async () => {
     const st = newSave(generate(0));
     st.currentBeat = 2;
     localStorage.setItem(SAVE_KEY, serialise(st));
+    const made = vi.fn(() => null);
+    const { default: App } = await import('../App.svelte');
+    document.body.innerHTML = '';
+    const app = mount(App, { target: document.body, props: { sleep: async () => {}, engineFactory: made } });
+    await tick();
+    expect(document.body.textContent).toContain('HOW TO PLAY');
+    expect(document.querySelector('[data-testid="resume-line"]')?.textContent).toContain('START resumes it');
+    expect(made).not.toHaveBeenCalled();
+    (document.querySelector('.landing button') as HTMLButtonElement).click();
+    await tick();
+    expect(made).toHaveBeenCalledTimes(1);
+    unmount(app);
+  });
+  it('closing the tab on the landing page writes no save', async () => {
     const app = await boot();
-    expect(document.body.textContent).not.toContain('HOW TO PLAY');
+    const before = localStorage.getItem(SAVE_KEY);
+    window.dispatchEvent(new Event('beforeunload'));
+    expect(localStorage.getItem(SAVE_KEY)).toBe(before);
+    expect(before).toBeNull();
+    unmount(app);
+  });
+  it('after START a close does save', async () => {
+    const app = await boot();
+    (document.querySelector('.landing button') as HTMLButtonElement).click();
+    await tick();
+    window.dispatchEvent(new Event('beforeunload'));
+    expect(localStorage.getItem(SAVE_KEY)).not.toBeNull();
     unmount(app);
   });
   it('a closed case (Long Night) skips the landing', async () => {

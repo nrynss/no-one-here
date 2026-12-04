@@ -65,6 +65,8 @@ async function boot(mic: FakeMic, props: Record<string, unknown> = {}, beat = 3)
     props: { fadeMs: 0, sleep: async () => {}, engineFactory: setup(mic), onbridge: (b: Bridge) => (bridge = b), ...props },
   });
   await settle();
+  document.querySelector<HTMLButtonElement>('.landing button')?.click(); // a saved case waits on the landing page until START
+  await settle();
 }
 
 describe('F1 F3: the mic button and its label', () => {

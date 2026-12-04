@@ -4,16 +4,17 @@ import { generate } from '../core/case/generator.js';
 import { serialise } from '../core/save/index.js';
 import { newSave } from '../shell/app/session.js';
 
-async function seeded(page: import('@playwright/test').Page): Promise<void> {
+async function seeded(page: import('@playwright/test').Page, start = true): Promise<void> {
   const st = newSave(generate(0));
   st.currentBeat = 2;
   await page.addInitScript((save) => localStorage.setItem('thehum:save', save), serialise(st));
   await page.goto('/e2e/harness.html');
+  if (start) await page.getByRole('button', { name: '[ START ]' }).click(); // a saved case waits on the landing page until START
 }
 
 test('under the minimum width one plain message replaces the panels; wide enough it is gone', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 700 });
-  await seeded(page);
+  await seeded(page, false); // the narrow message covers the landing page, so START cannot be pressed here
   await expect(page.locator('.narrow')).toBeVisible();
   await expect(page.locator('.narrow')).toContainText(/wider window/i);
   await page.setViewportSize({ width: 1100, height: 700 });

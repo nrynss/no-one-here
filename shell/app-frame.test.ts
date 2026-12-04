@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { mount, unmount } from 'svelte';
+import { mount, tick, unmount } from 'svelte';
 
 const seen: Record<string, unknown>[] = [];
 vi.mock('./StatusBar.svelte', () => ({
@@ -17,6 +17,10 @@ describe('App frame', () => {
     document.body.innerHTML = '';
     const before = Date.now();
     const c = mount(App, { target: document.body });
+    await tick();
+    expect(seen).toHaveLength(0); // no status strip on the landing page
+    (document.querySelector('.landing button') as HTMLButtonElement).click();
+    await tick();
     const props = seen.at(-1)!;
     expect(typeof props.sessionStart).toBe('number');
     expect(props.sessionStart as number).toBeGreaterThanOrEqual(before);

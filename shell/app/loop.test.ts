@@ -47,6 +47,8 @@ describe('App: the loop on the real screen', () => {
       },
     });
     await settle();
+    document.querySelector<HTMLButtonElement>('.landing button')?.click(); // a saved case waits on the landing page until START
+    await settle();
     const box = document.querySelector('textarea') as HTMLTextAreaElement;
     expect(box).toBeTruthy();
     box.value = 'hi torch042, i am here';
@@ -91,6 +93,8 @@ async function boot(st: ReturnType<typeof newSave>, props: Record<string, unknow
   localStorage.setItem(SAVE_KEY, serialise(st));
   const { default: App } = await import('../App.svelte');
   app = mount(App, { target: document.body, props: { fadeMs: 0, sleep: async () => {}, engineFactory: () => engines([['ok.']]), ...props } });
+  await settle();
+  document.querySelector<HTMLButtonElement>('.landing button')?.click(); // a saved case waits on the landing page until START
   await settle();
 }
 

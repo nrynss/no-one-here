@@ -51,6 +51,8 @@ async function boot(setup: (st: ReturnType<typeof newSave>) => void = () => {}) 
   const { default: App } = await import('../App.svelte');
   app = mount(App, { target: document.body, props: { fadeMs: 0, sleep: async () => {}, yourTurnMs: 100000, engineFactory: factory() } });
   await settle();
+  document.querySelector<HTMLButtonElement>('.landing button')?.click(); // a saved case waits on the landing page until START
+  await settle();
   await waitForStrip();
 }
 async function send(line: string) {
@@ -162,6 +164,8 @@ describe('S5: the recipient moves only when the selected contact is gone', () =>
     const { default: App } = await import('../App.svelte');
     app = mount(App, { target: document.body, props: { fadeMs: 0, sleep: async () => {}, yourTurnMs: 100000, engineFactory: factory(), onbridge: (b: Bridge) => (bridge = b) } });
     await settle();
+    document.querySelector<HTMLButtonElement>('.landing button')?.click(); // a saved case waits on the landing page until START
+    await settle();
     await waitForStrip();
     [...document.querySelectorAll<HTMLElement>('.contacts button')].find((b) => b.textContent?.includes('spectre'))!.click();
     await settle(2);
@@ -219,6 +223,8 @@ describe('S5: dial and ending', () => {
     localStorage.setItem(SAVE_KEY, serialise(st));
     const { default: App } = await import('../App.svelte');
     app = mount(App, { target: document.body, props: { fadeMs: 0, sleep: async () => {}, yourTurnMs: 100000, engineFactory: factory() } });
+    await settle();
+    document.querySelector<HTMLButtonElement>('.landing button')?.click(); // a saved case waits on the landing page until START
     await settle();
     await waitForStrip();
     // The player is reading page source when the call comes in.

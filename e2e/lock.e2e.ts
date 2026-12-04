@@ -1,7 +1,7 @@
 // The turn lock, the interruption ladder, HELP and the seed default, through the real App.
 // The harness TTS has a controllable end (window.__tts), so "the contact is speaking" can be held open.
 import { expect, test, type Page } from '@playwright/test';
-import { begin, box, say, theirs } from './helpers.js';
+import { begin, box, say, startGame, theirs } from './helpers.js';
 import { readFileSync } from 'node:fs';
 import { generate } from '../core/case/generator.js';
 import { serialise } from '../core/save/index.js';
@@ -155,6 +155,7 @@ test('the reveal keeps the box shut in the gaps between the voice lines', async 
   st.unlockedFragments = ['F1', 'F2', 'F3'];
   await page.addInitScript((save) => localStorage.setItem('thehum:save', save), serialise(st));
   await page.goto('/e2e/harness.html');
+  await startGame(page);
   await page.getByRole('button', { name: 'DIAL' }).click({ timeout: 30_000 });
   await expect(page.getByText('CONNECTION ESTABLISHED')).toBeVisible({ timeout: 60_000 });
   await page.evaluate(() => {

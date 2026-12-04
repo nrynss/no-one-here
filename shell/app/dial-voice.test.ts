@@ -43,6 +43,8 @@ async function boot(ids: string[]) {
   const engineFactory = (_d: string[], cb: (t: string) => void) => ((say = cb), factory());
   app = mount(App, { target: document.body, props: { fadeMs: 0, sleep: async () => {}, yourTurnMs: 100000, engineFactory } });
   await settle();
+  document.querySelector<HTMLButtonElement>('.landing button')?.click(); // a saved case waits on the landing page until START
+  await settle();
   for (let i = 0; i < 80 && !document.querySelector('[data-testid="hint"]'); i++) await new Promise((r) => setTimeout(r, 25));
   await settle(2);
 }

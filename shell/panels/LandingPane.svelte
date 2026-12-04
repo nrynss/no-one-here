@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { landingFor, NEXT_CASE_LABEL, OPEN_CASE_NOTICE } from './landing-text.js';
+  import { landingFor, NEXT_CASE_LABEL, OPEN_CASE_NOTICE, RESUME_LINE } from './landing-text.js';
 
   interface Props {
     onstart?: () => void;
@@ -12,8 +12,10 @@
     onnextcase?: () => boolean | void;
     /** Shows the one-line "a wakefield case is already open" notice. */
     openCaseNotice?: boolean;
+    /** A saved case is open: shows the resume line. */
+    resuming?: boolean;
   }
-  let { onstart, caseId, nextCase = false, onnextcase, openCaseNotice = false }: Props = $props();
+  let { onstart, caseId, nextCase = false, onnextcase, openCaseNotice = false, resuming = false }: Props = $props();
   const LANDING = $derived(landingFor(caseId));
   let go = $state<HTMLButtonElement>();
   let done = false;
@@ -51,6 +53,7 @@
 
     <h2>{LANDING.caseName}</h2>
     <p>{LANDING.opening}</p>
+    {#if resuming}<p data-testid="resume-line">{RESUME_LINE}</p>{/if}
 
     <div class="actions">
       <button type="button" bind:this={go} onclick={start}>[ START ]</button>
