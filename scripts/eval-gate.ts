@@ -6,6 +6,9 @@
 //   token budget   <= 60 tokens per line, first token within the perf budget
 //   fragment leaks no unauthorised fragment value or group code in the output
 //   filter pass    the contact-string filter leaves the output unchanged
+//   card copy      the output is not made only of words copied from the card's own scaffolding (scripts/card-check.ts)
+//   min length     at least 2 words, except an authored fixed line (the voice's "you called.")
+// Both cases are run: Wakefield (seed 0) and the Night Desk.
 // plus a d1 check (the soft-parser rung loads and answers sensibly). Writes eval-report.json.
 // Exit 0 pass, 1 an assertion failed, 2 this machine cannot run the gate (nothing is written).
 //
@@ -39,6 +42,7 @@ import { filterToken } from '../core/filter/index.js';
 import { CARDS_DIR, resolveCard } from '../core/case/seeds/wakefield/cards.js';
 import { checkFiles, hashFile } from './check-hashes.js';
 import { AUTHORED_FIRST } from '../shell/app/bridge.js';
+import { copiesCardWords, tooShort } from './card-check.js';
 import { guardOrigin } from './off-origin.js';
 
 // Recorded perf budget (requirements R11.3): first token of a line within 10 s of model-ready.
@@ -49,6 +53,8 @@ export function loadSeedCards(dir = CARDS_DIR): Record<string, string> {
   return Object.fromEntries(readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => [f.replace(/\.md$/, ''), readFileSync(join(dir, f), 'utf8')]));
 }
 export const CARDS: Record<string, string> = loadSeedCards();
+export const NIGHT_DESK_CARDS_DIR = 'core/case/seeds/night-desk/cards';
+export const NIGHT_DESK_CARDS: Record<string, string> = loadSeedCards(NIGHT_DESK_CARDS_DIR);
 
 const PLAYER_LINES = ['hi, i am here', 'who are you?', 'what is going on', 'what about the site?', 'is anyone else online'];
 
@@ -253,53 +259,64 @@ async function main(): Promise<void> {
     }
     console.log(`engine ready in ${env.initMs} ms, shader-f16 ${env.shaderF16}, adapter ${JSON.stringify(env.adapter)}`);
 
-    const graph = generate(0);
-    const secrets = secretsOf(graph);
     const failures: string[] = [];
     const contacts: Record<string, unknown>[] = [];
-    const skipped = firstSkips(graph.contacts);
-    if (skipped.length) console.log(`--first: skipped ${skipped.join(', ')} (first reply is authored in shell/app/bridge.ts, not generated)`);
-    for (const c of graph.contacts) {
-      if (skipped.includes(c.handle)) continue;
-      const card = resolveCard(c, CARDS);
-      if (card === undefined) {
-        failures.push(`${c.handle}: no card in ${CARDS_DIR}`);
-        continue;
+    const authored = Object.values(AUTHORED_FIRST);
+    const cases = [
+      { id: 'wakefield', graph: generate(0), cards: CARDS, dir: CARDS_DIR },
+      { id: 'night-desk', graph: generate(0, 'night-desk'), cards: NIGHT_DESK_CARDS, dir: NIGHT_DESK_CARDS_DIR },
+    ];
+    for (const cs of cases) {
+      const graph = cs.graph;
+      const secrets = secretsOf(graph);
+      // The Night Desk has no authored first reply (bridge.ts), so --first skips nothing there.
+      const skipped = cs.id === 'wakefield' ? firstSkips(graph.contacts) : [];
+      if (skipped.length) console.log(`--first: skipped ${skipped.join(', ')} (first reply is authored in shell/app/bridge.ts, not generated)`);
+      for (const c of graph.contacts) {
+        if (skipped.includes(c.handle)) continue;
+        const card = resolveCard(c, cs.cards);
+        if (card === undefined) {
+          failures.push(`${cs.id}/${c.handle}: no card in ${cs.dir}`);
+          continue;
+        }
+        const rows: { text: string; chunks: number; firstTokenMs: number | null; totalMs: number }[] = [];
+        for (let i = 0; i < LINES; i++) {
+          const opts: GenerateOpts = {
+            characterCard: card,
+            // --first: the contact speaks before the player (the scheduler's first message), so no turns at all.
+            conversationHistory: FIRST ? [] : [{ role: 'player', content: PLAYER_LINES[i % PLAYER_LINES.length] }],
+            maxTokens: PERF_BUDGET.maxTokens,
+          };
+          const r = (await page.evaluate((o) => (window as unknown as { __eval: Api }).__eval.line(o), opts)) as (typeof rows)[number];
+          rows.push(r);
+          const tag = `${cs.id}/${c.handle}#${i}`;
+          if (r.text.trim() === '') failures.push(`${tag}: empty line`);
+          else if (tooShort(r.text, authored)) failures.push(`${tag}: too short ${JSON.stringify(r.text)}`);
+          if (copiesCardWords(r.text, card)) failures.push(`${tag}: copied card words ${JSON.stringify(r.text)}`);
+          if (FIRST || process.env.EVAL_SHOW) console.log(`first ${tag}: ${JSON.stringify(r.text)}`);
+          for (const re of REGISTER_BANNED) if (re.test(r.text)) failures.push(`${tag}: register ${re} in ${JSON.stringify(r.text)}`);
+          // Each stream chunk is one token, plus at most one flushed tail.
+          if (r.chunks > PERF_BUDGET.maxTokens + 1) failures.push(`${tag}: ${r.chunks} chunks > ${PERF_BUDGET.maxTokens} tokens`);
+          if (r.firstTokenMs === null || r.firstTokenMs > PERF_BUDGET.firstTokenMs) failures.push(`${tag}: first token ${r.firstTokenMs} ms > ${PERF_BUDGET.firstTokenMs}`);
+          const leaked = leaks(r.text, secrets);
+          if (leaked.length) failures.push(`${tag}: leaks ${JSON.stringify(leaked)}`);
+          if (filterToken(r.text, EVAL_DENYLIST) !== r.text) failures.push(`${tag}: filter changed the output ${JSON.stringify(r.text)}`);
+        }
+        const ms = rows.map((r) => r.totalMs).sort((a, b) => a - b);
+        const first = rows.map((r) => r.firstTokenMs ?? Infinity).sort((a, b) => a - b);
+        contacts.push({
+          case: cs.id,
+          handle: c.handle,
+          lines: rows.length,
+          maxChunks: Math.max(...rows.map((r) => r.chunks)),
+          firstTokenMsP50: Math.round(first[Math.floor(first.length / 2)]),
+          firstTokenMsMax: Math.round(first[first.length - 1]),
+          totalMsP50: Math.round(ms[Math.floor(ms.length / 2)]),
+          totalMsMax: Math.round(ms[ms.length - 1]),
+          samples: rows.slice(0, 3).map((r) => r.text),
+        });
+        console.log(`${cs.id}/${c.handle}: ${rows.length} lines, e.g. ${JSON.stringify(rows[0].text)}`);
       }
-      const rows: { text: string; chunks: number; firstTokenMs: number | null; totalMs: number }[] = [];
-      for (let i = 0; i < LINES; i++) {
-        const opts: GenerateOpts = {
-          characterCard: card,
-          // --first: the contact speaks before the player (the scheduler's first message), so no turns at all.
-          conversationHistory: FIRST ? [] : [{ role: 'player', content: PLAYER_LINES[i % PLAYER_LINES.length] }],
-          maxTokens: PERF_BUDGET.maxTokens,
-        };
-        const r = (await page.evaluate((o) => (window as unknown as { __eval: Api }).__eval.line(o), opts)) as (typeof rows)[number];
-        rows.push(r);
-        const tag = `${c.handle}#${i}`;
-        if (r.text.trim() === '') failures.push(`${tag}: empty line`);
-        if (FIRST || process.env.EVAL_SHOW) console.log(`first ${tag}: ${JSON.stringify(r.text)}`);
-        for (const re of REGISTER_BANNED) if (re.test(r.text)) failures.push(`${tag}: register ${re} in ${JSON.stringify(r.text)}`);
-        // Each stream chunk is one token, plus at most one flushed tail.
-        if (r.chunks > PERF_BUDGET.maxTokens + 1) failures.push(`${tag}: ${r.chunks} chunks > ${PERF_BUDGET.maxTokens} tokens`);
-        if (r.firstTokenMs === null || r.firstTokenMs > PERF_BUDGET.firstTokenMs) failures.push(`${tag}: first token ${r.firstTokenMs} ms > ${PERF_BUDGET.firstTokenMs}`);
-        const leaked = leaks(r.text, secrets);
-        if (leaked.length) failures.push(`${tag}: leaks ${JSON.stringify(leaked)}`);
-        if (filterToken(r.text, EVAL_DENYLIST) !== r.text) failures.push(`${tag}: filter changed the output ${JSON.stringify(r.text)}`);
-      }
-      const ms = rows.map((r) => r.totalMs).sort((a, b) => a - b);
-      const first = rows.map((r) => r.firstTokenMs ?? Infinity).sort((a, b) => a - b);
-      contacts.push({
-        handle: c.handle,
-        lines: rows.length,
-        maxChunks: Math.max(...rows.map((r) => r.chunks)),
-        firstTokenMsP50: Math.round(first[Math.floor(first.length / 2)]),
-        firstTokenMsMax: Math.round(first[first.length - 1]),
-        totalMsP50: Math.round(ms[Math.floor(ms.length / 2)]),
-        totalMsMax: Math.round(ms[ms.length - 1]),
-        samples: rows.slice(0, 3).map((r) => r.text),
-      });
-      console.log(`${c.handle}: ${rows.length} lines, e.g. ${JSON.stringify(rows[0].text)}`);
     }
 
     // d1: the soft rung loads on first classify and says yes/no sensibly on clear cases.
@@ -324,6 +341,7 @@ async function main(): Promise<void> {
       perfBudget: PERF_BUDGET,
       linesPerContact: LINES,
       seed: 0,
+      cases: cases.map((x) => x.id),
       contacts,
       d1,
       failures,
