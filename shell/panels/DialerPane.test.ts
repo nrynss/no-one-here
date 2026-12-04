@@ -19,6 +19,16 @@ const render = (props: Record<string, unknown>) => {
 };
 const dialBtn = () => document.body.querySelector<HTMLButtonElement>('.dial')!;
 
+describe('a closed case', () => {
+  it('says CASE CLOSED, with no loading wording, and DIAL stays off even with every digit', () => {
+    render({ digits: FULL, offline: true, closed: true });
+    const t = document.body.textContent!;
+    expect(t).toContain('CASE CLOSED');
+    expect(t).not.toMatch(/OFFLINE|restoring/);
+    expect(dialBtn().disabled).toBe(true);
+  });
+});
+
 describe('dialer script helpers', () => {
   it('formats and validates digits', () => {
     expect(formatNumber(FULL)).toBe('086-971-314');

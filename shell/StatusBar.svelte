@@ -10,8 +10,10 @@
     sessionStart?: number;
     /** One static line of what to do now (from shell/app/hint.ts). Empty hides it. */
     hint?: string;
+    /** The case is closed and the archive is open: nothing loads, so the strip says so. */
+    closed?: boolean;
   }
-  let { progress = 0, model = '', ready = false, sessionStart, hint = '' }: Props = $props();
+  let { progress = 0, model = '', ready = false, sessionStart, hint = '', closed = false }: Props = $props();
 
   const CELLS = 20;
   let holding = $state(false);
@@ -47,7 +49,9 @@
 </script>
 
 <footer class="status" data-slot="status">
-  {#if !done}
+  {#if closed}
+    <span class="progress">[ archive open. case closed. ]</span>
+  {:else if !done}
     <span class="progress">
       {#if holding}[ case files restored  {bar}  100%  |  SYSTEM READY ]{:else}[ restoring case files…  {bar}  {pct}%{model ? `  |  ${model}` : ''} ]{/if}
     </span>

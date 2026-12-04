@@ -126,6 +126,29 @@ describe('S5: [ NEED A HINT? ]', () => {
   });
 });
 
+describe('S5: [ NEED A HINT? ] when all groups are in', () => {
+  it('says press DIAL, not "say hi"', async () => {
+    await boot(found('F1', 'F2', 'F3'));
+    button('NEED A HINT')!.click();
+    await settle(2);
+    expect(document.querySelector('[data-testid="hint-line"]')?.textContent).toContain(DIAL_HINT);
+  });
+});
+
+describe('S5: the recipient never moves on its own', () => {
+  it('a line from another contact marks the thread and leaves the To: line on the contact the player picked', async () => {
+    await boot();
+    const other = [...document.querySelectorAll<HTMLElement>('.contacts button')].find((b) => b.textContent?.includes('spectre'))!;
+    other.click();
+    await settle(2);
+    expect(document.querySelector('.contacts button.active .handle')?.textContent).toBe('spectre');
+    await send('hello there'); // spectre answers; nobody else's line or typing cue moves the To: line
+    expect(document.querySelector('.contacts button.active .handle')?.textContent).toBe('spectre');
+    await send('and again');
+    expect(document.querySelector('.contacts button.active .handle')?.textContent).toBe('spectre');
+  });
+});
+
 describe('S5: dial and ending', () => {
   it('three groups found: the strip says DIAL and the button is ready', async () => {
     await boot(found('F1', 'F2', 'F3'));
@@ -187,5 +210,13 @@ describe('S5: dial and ending', () => {
     expect(document.querySelector('[data-testid="source"]'), 'rendered, not source').toBeNull();
     expect(document.querySelector('iframe.page')?.getAttribute('srcdoc')).toContain('learning from us');
     expect(strip()).toBe(CLOSE_HINT);
+    // Bug 2: a line typed to the voice gets a plain system line, never silence. The recipient stays the voice.
+    await send('hello? is anyone there');
+    expect(document.querySelector('.notice')?.textContent).toBe('the line is quiet. close the case, or stay.');
+    expect(document.querySelector('.contacts button.active .handle')?.textContent).toBe(voice);
+    // Bug 3: the hint button says what the strip says, not "say hi".
+    button('NEED A HINT')!.click();
+    await settle(2);
+    expect(document.querySelector('[data-testid="hint-line"]')?.textContent).toContain(CLOSE_HINT);
   }, 30_000);
 });

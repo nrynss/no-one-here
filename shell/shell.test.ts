@@ -70,6 +70,14 @@ describe('StatusBar', () => {
     vi.useRealTimers();
   });
 
+  it('a closed case shows a settled line: no percent, no loading wording', () => {
+    const c = mount(StatusBar, { target: document.body, props: { closed: true, progress: 0 } });
+    flushSync();
+    expect(document.body.textContent).toContain('archive open. case closed.');
+    expect(document.body.textContent).not.toMatch(/restoring|%|loading/);
+    unmount(c);
+  });
+
   it('ticks the session clock by itself', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(100_000);

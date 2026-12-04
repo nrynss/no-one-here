@@ -51,7 +51,9 @@ export const DIAL_HINT = 'press DIAL, or say dial, call, ring or connect.';
 export const CLOSE_HINT = 'close the case, or stay. nothing else is left.';
 /** The close button's own words (it shows them in brackets). One place, so the strip and the button agree. */
 export const closeLabel = (desk: boolean): string => (desk ? 'CLOSE THE DESK' : 'close the case');
-const closeHint = (label: string): string => `${label}, or stay. nothing else is left.`;
+export const closeHint = (label: string): string => `${label}, or stay. nothing else is left.`;
+/** A line typed to the voice gets no answer. The client says so in plain words; the model never speaks here. */
+export const quietLine = (label: string): string => `the line is quiet. ${label}, or stay.`;
 
 export function hintFor(s: HintState): string {
   if (!s.ready) return '';

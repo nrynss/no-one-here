@@ -32,7 +32,7 @@
   import { headerHop, readSignals, type Signals } from './app/signals.js';
   import { playVoicemail, voicemailEmailFor, voicemailFor, voicemailWhoFor } from './app/voicemail.js';
   import { canStartMic, DESK_ON_SHIFT, DESK_STATUS, MIC_BLOCKED_TEXT, MIC_FAILED_TEXT, TALKING_NOTICE, type Contact as PaneContact, type Message, type MicState } from './panels/comms/types.js';
-  import { closeLabel, hintFor, NO_LEAD_HINT, YOUR_TURN_MS } from './app/hint.js';
+  import { closeHint, closeLabel, DIAL_HINT, hintFor, NO_LEAD_HINT, YOUR_TURN_MS } from './app/hint.js';
   import type { EmailItem, FaxItem } from './panels/inbox/types.js';
 
   // Props are for tests and for a deploy that has accounts. The defaults are the real game.
@@ -183,6 +183,14 @@
   function select(handle: string): void {
     activeHandle = handle;
   }
+  /**
+   * An incoming line or typing cue never moves the recipient. The To: line changes only when the player picks a contact,
+   * when nothing is selected yet, or when the selected contact is gone (offline or not in the list).
+   */
+  function selectIfNeeded(handle: string): void {
+    const cur = contacts.find((c) => c.handle === activeHandle);
+    if (!activeHandle || !cur || !cur.online) select(handle);
+  }
   function ensureContact(handle: string): void {
     blipOnly.delete(handle); // a contact that speaks stays in the list
     if (!contacts.some((c) => c.handle === handle)) contacts.push({ handle, online: true });
@@ -307,19 +315,20 @@
 
   /** [ NEED A HINT? ]: the next rung for the open lead, shown as a system line. The core never puts a digit in it. */
   function onhint(): void {
-    hintLine = core.hint()?.text ?? NO_LEAD_HINT;
+    // Nothing left to find: the hint says what the strip says (the dial, or the close), never "go and chat".
+    hintLine = core.hint()?.text ?? (showClose ? closeHint(closeLabel(desk)) : groupsFilled >= digits.length / 3 ? DIAL_HINT : NO_LEAD_HINT);
     save();
   }
 
   const ui: UiPort = {
-    showTyping: (h) => (select(h), pane().showTyping(h)),
+    showTyping: (h) => (selectIfNeeded(h), pane().showTyping(h)),
     hideTyping: (h) => pane().hideTyping(h),
     appendToken: (h, t) => pane().appendToken(h, t),
     endMessage: (h) => pane().endMessage(h),
     addMessage: (m) => {
       if (!m.fromPlayer) {
         ensureContact(m.handle);
-        select(m.handle);
+        selectIfNeeded(m.handle);
         if (dialing) pane().hideTyping(m.handle); // the dial's typing cue ends with its first line
       }
       pane().addMessage(m);
@@ -352,6 +361,7 @@
     },
     offerOpen,
     deliverColdOpen: () => emails.push(COLD_OPEN_EMAIL),
+    notify: (text) => pane().notify(text),
     // ---- Night Desk final act. The bridge never calls these in Wakefield. ----
     desk: (e) => {
       // FA8: the last ring rings out unanswered. INCOMING shows, with no [ ANSWER ].
@@ -806,6 +816,7 @@
                 {digits}
                 slots={digits.length}
                 offline={!ready}
+                closed={longNight}
                 {groupsFilled}
                 confirmation={dialerNote}
                 {onanswer}
@@ -848,7 +859,7 @@
     {/if}
   </div>
   {#if helpOpen}<HelpPanel {caseId} onclose={closeHelp} />{/if}
-  <StatusBar {progress} {model} {ready} {sessionStart} {hint} />
+  <StatusBar {progress} {model} {ready} {sessionStart} {hint} closed={longNight} />
   {#if ending !== 'none'}
     <div class="ending" data-ending={ending} aria-live="polite">
       {#if ending === 'dimming'}<pre class="body">{endings.escape.body}</pre>{/if}
