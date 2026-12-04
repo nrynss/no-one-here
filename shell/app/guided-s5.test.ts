@@ -6,6 +6,7 @@ import { generate } from '../../core/case/generator.js';
 import { serialise } from '../../core/save/index.js';
 import type { Engines } from './engines.js';
 import { CLOSE_HINT, DIAL_HINT } from './hint.js';
+import type { Bridge } from './bridge.js';
 
 // S5: the whole screen wired together. A mock model, a silent voice, no network.
 const factory = () => (): Engines => ({
@@ -146,6 +147,49 @@ describe('S5: the recipient never moves on its own', () => {
     expect(document.querySelector('.contacts button.active .handle')?.textContent).toBe('spectre');
     await send('and again');
     expect(document.querySelector('.contacts button.active .handle')?.textContent).toBe('spectre');
+  });
+});
+
+describe('S5: the recipient moves only when the selected contact is gone', () => {
+  type Ui = { showTyping(h: string): void; hideTyping(h: string): void; setPresence(h: string, on: boolean, seen?: string): void };
+  let bridge: Bridge | undefined;
+  const active = () => document.querySelector('.contacts button.active .handle')?.textContent;
+  async function pickSpectre() {
+    globalThis.fetch = (async () => new Response('x')) as typeof fetch;
+    const st = newSave(generate(0));
+    st.currentBeat = 3;
+    localStorage.setItem(SAVE_KEY, serialise(st));
+    const { default: App } = await import('../App.svelte');
+    app = mount(App, { target: document.body, props: { fadeMs: 0, sleep: async () => {}, yourTurnMs: 100000, engineFactory: factory(), onbridge: (b: Bridge) => (bridge = b) } });
+    await settle();
+    await waitForStrip();
+    [...document.querySelectorAll<HTMLElement>('.contacts button')].find((b) => b.textContent?.includes('spectre'))!.click();
+    await settle(2);
+    expect(active()).toBe('spectre');
+    const ui = (bridge as unknown as { d: { ui: Ui; graph: ReturnType<typeof generate> } }).d;
+    return { ui: ui.ui, ally: ui.graph.contacts[0]! };
+  }
+
+  it('another online contact shows typing, then speaks: To: stays spectre, the other thread is marked', async () => {
+    const { ui, ally } = await pickSpectre();
+    ui.showTyping(ally.handle);
+    await settle(2);
+    expect(active(), 'typing cue of another contact').toBe('spectre');
+    ui.hideTyping(ally.handle);
+    bridge!.say(ally, 'still here.');
+    await settle(4);
+    expect(active(), 'a line from another contact').toBe('spectre');
+    expect(document.querySelector('.contacts .unread')).toBeTruthy();
+  });
+
+  it('when the selected contact goes offline, the next contact who speaks takes the To: line', async () => {
+    const { ui, ally } = await pickSpectre();
+    ui.setPresence('spectre', false, '11:58 PM');
+    await settle(2);
+    expect(active(), 'going offline alone moves nothing').toBe('spectre');
+    bridge!.say(ally, 'still here.');
+    await settle(4);
+    expect(active()).toBe(ally.handle);
   });
 });
 
