@@ -319,8 +319,16 @@ describe('hints and cues', () => {
 
   it('every cue and hint: no digit, no hidden text, no ordering rule, no chase, passes the register check', () => {
     const texts = [...allGuidedTexts(), ...guidedLineTexts()];
-    for (let s = 0; s < 100; s++) for (const f of generate(s).fragments) texts.push(f.cue!);
+    // Every cue names the ally (a handle such as torch042 has digits in it), never says "tell them" and never the old MAIL tab.
+    for (let s = 0; s < 100; s++) {
+      const g = generate(s);
+      for (const f of g.fragments) {
+        expect(f.cue, f.cue).toContain(`tell ${g.contacts[0]!.handle}`);
+        texts.push(f.cue!.replaceAll(g.contacts[0]!.handle, 'the ally'));
+      }
+    }
     for (const t of texts) {
+      expect(t, t).not.toMatch(/tell them|MAIL tab/i);
       expect(t, t).not.toMatch(/\d/);
       expect(t, t).not.toMatch(/comment|hidden|back to front|alphabetic|printed order|reverse/i);
       expect(t, t).not.toMatch(/i'?ll take it from here|coming for you|behind you|i'?m coming|find you/i);
@@ -332,7 +340,7 @@ describe('hints and cues', () => {
     const g = generate(0);
     const f3 = g.fragments[2]!;
     expect(hintText(g, f3, 2)).toMatch(/view the page source/);
-    expect(hintText(g, f3, 2)).not.toMatch(/comment|\d/);
+    expect(hintText(g, f3, 2).replaceAll(g.contacts[0]!.handle, 'the ally')).not.toMatch(/comment|\d/);
   });
 });
 

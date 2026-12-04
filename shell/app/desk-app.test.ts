@@ -76,6 +76,17 @@ const dialButton = () => document.querySelector('button.dial') as HTMLButtonElem
 const status = () => document.querySelector('[data-testid="desk-status"]')?.textContent ?? '';
 
 describe('Night Desk through the App', () => {
+  it('HELP and the strip use the desk wording: wren19, four groups, CLOSE THE DESK', async () => {
+    await bootDesk();
+    button('HELP')!.click();
+    await settle();
+    const help = document.querySelector('[aria-label="Help"]')!.textContent ?? '';
+    expect(help).toContain('say hi to wren19');
+    expect(help).toContain('all four groups');
+    expect(help).toContain('CLOSE THE DESK');
+    expect(help).not.toMatch(/torch042|three groups/);
+  });
+
   it('reaches the close offer: report, silence, dial, ring-back, answer, reveal thread, last ring, [ CLOSE THE DESK ]', async () => {
     const t = heldSleep();
     await bootDesk({ sleep: t.sleep });

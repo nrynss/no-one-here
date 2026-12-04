@@ -16,7 +16,9 @@ const base: HintState = {
   leadKind: null,
   to: 'torch042',
   groupsFilled: 0,
+  groupsTotal: 3,
   closeReady: false,
+  closeLabel: 'close the case',
   yourTurn: false,
 };
 const h = (o: Partial<HintState>) => hintFor({ ...base, ...o });
@@ -41,6 +43,9 @@ describe('hintFor: state to one plain line', () => {
     ['two groups in, nothing open', { groupsFilled: 2 }, ''],
     ['all groups found', { groupsFilled: 3, yourTurn: true }, DIAL_HINT],
     ['the close button shows', { groupsFilled: 3, closeReady: true, locked: true, speaker: 'the-voice' }, CLOSE_HINT],
+    ['three of four groups in', { groupsFilled: 3, groupsTotal: 4 }, ''],
+    ['all four groups in', { groupsFilled: 4, groupsTotal: 4 }, DIAL_HINT],
+    ['the desk close button shows', { groupsFilled: 4, groupsTotal: 4, closeReady: true, closeLabel: 'CLOSE THE DESK' }, 'CLOSE THE DESK, or stay. nothing else is left.'],
     ['mic blocked, nothing else', { mic: 'denied' }, 'mic blocked. type instead.'],
     ['nothing to say', {}, ''],
   ])('%s', (_name, over, want) => {
@@ -81,7 +86,8 @@ describe('the hint ladder and cues for every lead', () => {
         expect([r1.rung, r2.rung]).toEqual([1, 2]);
         expect(r1.text).toMatch(/INBOX|FAX|ARCHIVE|case files|site/i); // rung 1 names the place
         for (const t of [cueOf(g, f).text, r1.text, r2.text]) {
-          expect(t).not.toMatch(/\d/);
+          expect(t.replaceAll(g.contacts[0]!.handle, 'the ally')).not.toMatch(/\d/); // the handle holds digits
+          expect(t).not.toMatch(/MAIL tab|tell them/);
           expect(t).not.toMatch(/keep asking/i);
         }
       }

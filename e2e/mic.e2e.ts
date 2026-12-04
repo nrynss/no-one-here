@@ -22,7 +22,7 @@ async function begin(page: Page): Promise<void> {
 
 test('F1 F3: the box says how to talk; [ MIC ] turns the mic on and a spoken line reaches the chat', async ({ page }) => {
   await begin(page);
-  await expect(box(page)).toHaveAttribute('placeholder', 'type, or press [ MIC ] to talk');
+  await expect(box(page)).toHaveAttribute('placeholder', 'type, or press [ MIC ]');
   await expect(page.locator('.mic-line')).toContainText('mic off');
   await page.getByRole('button', { name: '[ MIC ]' }).click();
   await expect(page.locator('.mic-line')).toContainText('mic on — listening');
@@ -69,7 +69,7 @@ test('F6: after Beat 1 line the strip says to reply; a delivered fax shows its c
 
 test('F9: NEW MAIL stays on screen until the INBOX is opened', async ({ page }) => {
   await begin(page);
-  await expect(page.locator('.notice.mail')).toHaveText('✉ NEW MAIL — see INBOX'); // torch042's cold-open mail
+  await expect(page.locator('.notice.mail')).toHaveText('✉ NEW MAIL — click to open it'); // torch042's cold-open mail
   await page.evaluate(() => window.__bridge.hold('torch042')); // other lines come and go
   await page.waitForTimeout(1500);
   await expect(page.locator('.notice.mail')).toBeVisible();

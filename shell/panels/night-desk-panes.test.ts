@@ -110,6 +110,8 @@ describe('help panel', () => {
     cmp = mount(HelpPanel, { target: document.body, props: { caseId: 'night-desk' } });
     expect(document.body.textContent).toContain('say hi to wren19');
     expect(document.body.textContent).toContain('all four groups');
-    expect(document.body.textContent).not.toMatch(/three groups|torch042/);
+    expect(document.body.textContent).toContain('wren19, tally and lowtide');
+    expect(document.body.textContent).toContain('then CLOSE THE DESK, or stay');
+    expect(document.body.textContent).not.toMatch(/three groups|torch042|close the case/);
   });
 });

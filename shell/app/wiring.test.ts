@@ -94,7 +94,7 @@ describe('voicemail F2', () => {
   });
   it('transcript has no digits and the inbox carries it', () => {
     expect(VOICEMAIL_TRANSCRIPT).not.toMatch(/\d/);
-    expect(VOICEMAIL_EMAIL.body).toContain(VOICEMAIL_TRANSCRIPT);
+    expect(VOICEMAIL_EMAIL.transcript).toBe(VOICEMAIL_TRANSCRIPT);
   });
   const ctx = () => {
     const src = { buffer: null as unknown, connect: vi.fn(), start: vi.fn() };

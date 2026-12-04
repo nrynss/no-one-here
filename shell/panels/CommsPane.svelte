@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import type { ChatAction } from '../app/guided-types';
   import type { Contact, Message, MicState } from './comms/types';
   import { canStartMic, MIC_LABEL, presenceTooltip } from './comms/types';
@@ -12,6 +12,7 @@
     micState = 'off',
     onmic,
     mailWaiting = false,
+    mailText = 'NEW MAIL — see INBOX',
     onmailseen,
     locked = false,
     activeSpeaker = '',
@@ -32,6 +33,8 @@
     onmic?: () => void;
     /** A NEW MAIL line stays on screen until the parent clears this. */
     mailWaiting?: boolean;
+    /** What the line says it is (NEW FAX, NEW VOICEMAIL, ...). A click calls onmailseen, which opens the item. */
+    mailText?: string;
     onmailseen?: () => void;
     /** Input is refused (textarea readonly, submit does nothing). The parent owns the rule. */
     locked?: boolean;
@@ -79,8 +82,40 @@
   const thread = $derived(threads[current] ?? []);
   const micOn = $derived(micState === 'idle' || micState === 'listening' || micState === 'paused');
   const placeholder = $derived(
-    micOn ? 'type or speak…' : micState === 'denied' ? 'type a message…' : 'type, or press [ MIC ] to talk',
+    micOn ? 'type or speak…' : micState === 'denied' ? 'type a message…' : 'type, or press [ MIC ]',
   );
+  // The log follows the newest line. If the player scrolled up to read, it stays put and a small jump shows instead.
+  const NEAR_BOTTOM_PX = 24;
+  let threadEl = $state<HTMLDivElement>();
+  let follow = true;
+  let behind = $state(false);
+  function toBottom(): void {
+    if (!threadEl) return;
+    threadEl.scrollTop = threadEl.scrollHeight;
+    follow = true;
+    behind = false;
+  }
+  function onThreadScroll(): void {
+    if (!threadEl) return;
+    follow = threadEl.scrollHeight - threadEl.scrollTop - threadEl.clientHeight <= NEAR_BOTTOM_PX;
+    if (follow) behind = false;
+  }
+  // Runs when a line, a streamed token, the typing line or the hint line is added, and when the thread shown changes.
+  let shownHandle = '';
+  $effect(() => {
+    const handle = current;
+    void thread.length;
+    void thread[thread.length - 1]?.text;
+    void typing[handle];
+    void hintLine;
+    const switched = handle !== shownHandle;
+    shownHandle = handle;
+    void tick().then(() => {
+      if (switched || follow) toBottom();
+      else behind = true;
+    });
+  });
+
   // One dim line above the input ("NEW MAIL"). It stays until the player clicks it or sends a line: cut, never faded.
   let notice = $state('');
 
@@ -188,8 +223,24 @@
     endMessage(current);
     draft = '';
     notice = '';
+    void tick().then(toBottom); // a sent line always shows
     onsubmit?.(text, current);
   }
+
+  /** [ SEND ]: the same as Enter. While a contact talks it counts as an attempt, like Enter does. */
+  function send() {
+    if (locked) onattempt?.();
+    submit();
+  }
+
+  // The box grows with the text; CSS max-height stops it at about four rows.
+  let boxEl = $state<HTMLTextAreaElement>();
+  $effect(() => {
+    void draft;
+    if (!boxEl) return;
+    boxEl.style.height = 'auto';
+    boxEl.style.height = `${boxEl.scrollHeight}px`;
+  });
 
   function onkeydown(e: KeyboardEvent) {
     // An IME confirmation sends Enter too; it is not a send and not an attempt.
@@ -234,7 +285,7 @@
 
   {#if deskStatus}<div class="deskstatus" role="status" data-testid="desk-status">{deskStatus}</div>{/if}
 
-  <div class="thread" role="log" aria-live="polite" aria-relevant="additions">
+  <div class="thread" role="log" aria-live="polite" aria-relevant="additions" bind:this={threadEl} onscroll={onThreadScroll}>
     {#each thread as m, i}
       {#if i > 0 && thread[i - 1].handle !== m.handle}<hr />{/if}
       <div class="msg" class:player={m.fromPlayer}>
@@ -254,8 +305,11 @@
     {/if}
   </div>
 
+  {#if behind}
+    <button type="button" class="notice jump" onclick={toBottom}>▼ new line</button>
+  {/if}
   {#if mailWaiting}
-    <button type="button" class="notice mail" onclick={() => onmailseen?.()}>✉ NEW MAIL — see INBOX</button>
+    <button type="button" class="notice mail" onclick={() => onmailseen?.()}>✉ {mailText}</button>
   {/if}
   {#if notice}
     <button type="button" class="notice" onclick={() => (notice = '')}>{notice}</button>
@@ -265,16 +319,22 @@
     <div class="input-row">
       <textarea
         rows="1"
+        bind:this={boxEl}
         placeholder={placeholder}
         aria-label={current ? `Reply to ${current}` : 'Message'}
         aria-busy={locked || anyTyping}
         bind:value={draft}
         {onkeydown}
       ></textarea>
+    </div>
+    <div class="btn-row">
+      <span class="pair">
+        <button type="button" class="micbtn sendbtn" disabled={!draft.trim()} onclick={send}>[ SEND ]</button>
+        <button type="button" class="micbtn" disabled={!onmic || !canStartMic(micState)} onclick={() => onmic?.()}>[ MIC ]</button>
+      </span>
       {#if onhint}
         <button type="button" class="micbtn hintbtn" onclick={() => onhint?.()}>[ NEED A HINT? ]</button>
       {/if}
-      <button type="button" class="micbtn" disabled={!onmic || !canStartMic(micState)} onclick={() => onmic?.()}>[ MIC ]</button>
     </div>
     <div class="mic-line" data-mic={micState}>
       <span class="mic" class:listening={micState === 'listening'}>{micState === 'listening' ? '●' : '○'}</span>
@@ -405,16 +465,28 @@
   }
   .input-row {
     display: flex;
+    padding: var(--s1) var(--s1) 0;
+  }
+  /* [ SEND ] and [ MIC ] stay together; only [ NEED A HINT? ] may drop to the next line. */
+  .btn-row {
+    display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--s1);
     padding: var(--s1);
   }
+  .pair {
+    display: flex;
+    flex: none;
+    gap: var(--s1);
+  }
   textarea {
-    flex: 1 1 12rem;
+    flex: 1 1 auto;
+    min-width: 0;
     box-sizing: border-box;
     min-height: calc(var(--row-h) * 1.25);
-    max-height: 5rem;
+    max-height: calc(4 * 1.4rem + 2 * var(--s1) + 2 * var(--bevel-w));
+    overflow-y: auto;
     resize: none;
     padding: var(--s1) var(--s2);
     background: var(--bg);

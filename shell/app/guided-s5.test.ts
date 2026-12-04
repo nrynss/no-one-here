@@ -38,6 +38,7 @@ afterEach(() => {
   document.body.innerHTML = '';
   localStorage.clear();
   globalThis.fetch = realFetch;
+  delete (globalThis as { AudioContext?: unknown }).AudioContext;
 });
 
 async function boot(setup: (st: ReturnType<typeof newSave>) => void = () => {}) {
@@ -112,7 +113,7 @@ describe('S5: [ NEED A HINT? ]', () => {
     button('NEED A HINT')!.click();
     await settle(2);
     expect(line()).toMatch(/one group is printed on it/);
-    for (const t of [line(), strip()]) expect(t).not.toMatch(/\d|keep asking/);
+    for (const t of [line(), strip()]) expect(t.replaceAll('torch042', '')).not.toMatch(/\d|keep asking/); // the handle holds digits
     await send('the fax says three one four');
     expect(line()).toBe('');
   });
@@ -161,7 +162,22 @@ describe('S5: dial and ending', () => {
     let sawTyping = false;
     const watch = new MutationObserver(() => (sawTyping ||= !!document.querySelector('.thread .typing')?.textContent?.includes(voice)));
     watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+    const tones: number[] = [];
+    class FakeAudio {
+      currentTime = 0;
+      destination = {};
+      state = 'running';
+      sampleRate = 8000;
+      resume = async () => {};
+      createGain = () => ({ gain: { value: 0, setValueAtTime() {}, linearRampToValueAtTime() {} }, connect: (n: unknown) => n, disconnect() {} });
+      createOscillator = () => (tones.push(1), { frequency: { value: 0, setValueAtTime() {}, linearRampToValueAtTime() {} }, connect: (n: unknown) => n, start() {}, stop() {}, disconnect() {}, type: 'sine' });
+      createBuffer = () => ({ getChannelData: () => new Float32Array(1) });
+      createBufferSource = () => ({ connect: (n: unknown) => n, start() {}, stop() {}, loop: false, buffer: null });
+      createBiquadFilter = () => ({ connect: (n: unknown) => n, frequency: { value: 0 }, type: '' });
+    }
+    (globalThis as { AudioContext?: unknown }).AudioContext = FakeAudio;
     button('DIAL')!.click();
+    expect(tones.length, 'the handshake sounds on DIAL').toBeGreaterThan(0);
     for (let i = 0; i < 400 && !document.querySelector('.close-case'); i++) await new Promise((r) => setTimeout(r, 50));
     watch.disconnect();
     expect(document.querySelector('.close-case'), 'close button after the last line').toBeTruthy();

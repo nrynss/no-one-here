@@ -6,7 +6,7 @@ import { generate } from '../../core/case/generator.js';
 import { serialise } from '../../core/save/index.js';
 import type { Engines } from './engines.js';
 import { cueOf, mediumOf, openActionOf } from './script.js';
-import { VOICEMAIL_EMAIL, VOICEMAIL_WHO } from './voicemail.js';
+import { VOICEMAIL_EMAIL, VOICEMAIL_WHO, voicemailWhoFor } from './voicemail.js';
 
 // The whole screen with a mock model and a silent voice: the guided path as the player sees it (slice S2).
 const factory = (script: string[][] = [['ok.'], ['ok.'], ['ok.'], ['ok.'], ['ok.'], ['ok.']]) => (): Engines => ({
@@ -70,6 +70,7 @@ describe('S2: the guided path on the real screen', () => {
     expect(slots()).toBe(3);
     expect(saved().unlockedFragments).toEqual(['F1', 'F2']);
     expect(body()).toContain('Voicemail (1 new message)'); // the transcript is in the inbox
+    expect(document.querySelector('[data-testid="who-to-tell"]')?.textContent).toBe(VOICEMAIL_WHO); // and who to tell
     expect(body()).not.toContain('the site went up'); // F2 is delivered, not found
     await send('she says nine seven one');
     expect(slots()).toBe(6);
@@ -117,7 +118,9 @@ describe('S2: cues and wording for every seed', () => {
   });
 
   it('the voicemail transcript says who must hear it, with no digit', () => {
-    expect(VOICEMAIL_EMAIL.body).toContain(VOICEMAIL_WHO);
+    expect(voicemailWhoFor()).toBe(VOICEMAIL_WHO);
+    expect(voicemailWhoFor('night-desk')).toMatch(/wren19/);
+    expect(VOICEMAIL_EMAIL.body).not.toContain(VOICEMAIL_WHO); // it shows once, under the transcript
     expect(VOICEMAIL_WHO).toMatch(/torch042/);
     expect(VOICEMAIL_WHO.replaceAll('torch042', '')).not.toMatch(/\d/); // the handle is the only digit
   });

@@ -20,9 +20,9 @@ describe('Wakefield and the random seeds are untouched', () => {
     expect('caseId' in generate(0)).toBe(false);
   });
 
-  it('seeds 1 to 99 hash to the value taken before episode 2 existed', () => {
+  it('seeds 1 to 99 hash to the pinned value', () => {
     const all = Array.from({ length: 99 }, (_, i) => generate(i + 1));
-    expect(createHash('sha256').update(JSON.stringify(all)).digest('hex')).toBe('48ef730c6691aa67f573e014a4a4606f6e8a22fd1c3bef8982c7623bb14ddca2');
+    expect(createHash('sha256').update(JSON.stringify(all)).digest('hex')).toBe('c67d3745c94d4ba546870c19696125a5a68a101c1d78295983dc5da1922a8941'); // re-pinned when every cue began to name the item and the ally (only fragment cue text changed)
   });
 
   it('generate(seed) and generate(seed, "wakefield") are the same graph', () => {
