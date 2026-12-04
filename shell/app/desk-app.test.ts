@@ -96,13 +96,10 @@ describe('Night Desk through the App', () => {
     await settle();
     expect(status()).toBe('DESK: 1 ON SHIFT');
     expect(document.querySelectorAll('[data-testid="slot"] .digit')).toHaveLength(12);
-    dialButton()!.click(); // DIAL in the silence goes to FA5; the camera is not available here, so it is refused
+    dialButton()!.click(); // ONE press in the silence: FA5 (the camera is not available here, so it is refused), then the ring-back
     await settle();
-    expect(dialButton()!.textContent).toBe('DIAL'); // the modem log never ran
-    expect(document.querySelector('[data-testid="log"]')).toBeNull();
+    expect(document.querySelector('[data-testid="log"]')).toBeNull(); // the modem log never ran
     expect(document.querySelector('.cam:not([hidden])')).toBeNull(); // no camera feed
-    dialButton()!.click(); // the real DIAL: INCOMING first, then [ ANSWER ]
-    await settle();
     expect(document.querySelector('[data-testid="incoming"]')?.textContent).toBe('INCOMING');
     expect(status()).toBe('INCOMING');
     button('[ ANSWER ]')!.click();
@@ -125,9 +122,7 @@ describe('Night Desk through the App', () => {
     await send('one five eight');
     t.release();
     await settle();
-    dialButton()!.click();
-    await settle();
-    dialButton()!.click();
+    dialButton()!.click(); // one press is enough
     await settle();
     button('[ ANSWER ]')!.click();
     await settle();
@@ -243,9 +238,7 @@ describe('there is another desk.', () => {
     await send('one five eight');
     t.release();
     await settle();
-    dialButton()!.click();
-    await settle();
-    dialButton()!.click();
+    dialButton()!.click(); // one press is enough
     await settle();
     button('[ ANSWER ]')!.click();
     await settle();

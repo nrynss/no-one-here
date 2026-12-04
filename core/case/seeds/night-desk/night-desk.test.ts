@@ -10,6 +10,7 @@ import { contractsFor, MAIL_ASK } from '../../../contracts/index.js';
 import { extractFacts } from '../../../parser/index.js';
 import { NUMBER_WORDS } from '../../../parser/digits.js';
 import { wakefieldEcho } from '../wakefield/echo-rules.js';
+import { nightDeskAsk } from './case.js';
 import { NIGHT_DESK_ECHO_CLASSES, nightDeskEcho } from './echo-rules.js';
 
 const fixture = <T>(name: string): T => JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures', name), 'utf8')) as T;
@@ -136,5 +137,44 @@ describe('night-desk case graph', () => {
     const core = newGame(g);
     core.submit('hello');
     expect(core.hint()!.text).toMatch(/fax/);
+  });
+
+  it('after two groups, ordinary location questions about the rota or log count as asked, and the hint names the rota', () => {
+    for (const q of ['where is the rota?', 'where is the log kept?', 'where is the schedule', 'where are the desk logs', 'what about the roster']) {
+      const core = newGame(g);
+      core.submit('hello'); // F1 delivered
+      core.submit('four zero three'); // F1 found
+      core.submit('anything'); // F2 delivered by the ladder or the gate
+      while (core.currentLead()?.id !== 'F2' && core.state.unlockedFragments.length < 2) core.submit('and so');
+      core.submit('six two zero'); // F2 found
+      expect(core.currentLead()).toBeNull();
+      const hint = core.hint()!;
+      expect(hint.text).toMatch(/rota/);
+      expect(hint.text).not.toMatch(/say hi|\bhello\b/);
+      expect(extractFacts(q, contractsFor(g))).toContain('where-kept');
+      const r = core.submit(q);
+      expect(r.unlockedFragment?.id, q).toBe('F3');
+    }
+  });
+
+  it('before anything is delivered the hint says hello; a second ask goes to rung 2 and stays there', () => {
+    const core = newGame(g);
+    const first = core.hint()!;
+    expect(first.text).toMatch(/say hi/);
+    expect(first.rung).toBe(1);
+    expect(core.hint()!.rung).toBe(2);
+    expect(core.hint()!.rung).toBe(2);
+  });
+
+  it('every ask hint is plain text with no digit and no number word', () => {
+    for (const id of ['F1', 'F2', 'F3', 'F4']) {
+      for (const rung of [1, 2] as const) {
+        const t = nightDeskAsk(g, id, rung)!.replaceAll(g.contacts[0]!.handle, 'ally'); // the handle itself has digits
+        expect(t, `${id}:${rung}`).toBeTruthy();
+        expect(t).not.toMatch(/\d/);
+        expect(t.split(/\W+/).filter((w) => NUMBER_WORDS.has(w.toLowerCase()))).toEqual([]);
+        expect(t).not.toMatch(/\{|\}/); // the ally mark is filled
+      }
+    }
   });
 });

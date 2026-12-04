@@ -16,6 +16,20 @@ const HINTS = hints as unknown as Record<string, { cue: string; hints: [string, 
 /** Authored hint text for a night-desk fragment: rung 1 names the place, rung 2 narrows inside it. */
 export const nightDeskHint = (graph: CaseGraph, fragmentId: string, rung: 1 | 2): string => fillAlly(HINTS[fragmentId]!.hints[rung - 1]!, graph);
 
+/** What to do when nothing is open to find yet: ask the next thing. Keyed by the fragment the pending gate hands over. No digits. */
+const ASK: Record<string, [string, string]> = {
+  F1: ['say hi to {ally}. tell them you are here.', 'type hello. {ally} is waiting on you.'],
+  F2: ['report the first group to {ally}. then wait. the phone will ring.', 'it rings on its own. stay at the desk.'],
+  F3: ['ask {ally} where the rota is kept. the log, the schedule, the desk page.', 'ask {ally} where the log is kept. the rota is on the site.'],
+  F4: ['ask about the mail. is there any mail?', 'ask tally if there is any mail. then look in the INBOX.'],
+};
+
+/** The hint while no fragment is open: names what to ask for next. Null when there is nothing left to ask. */
+export const nightDeskAsk = (graph: CaseGraph, fragmentId: string, rung: 1 | 2): string | null => {
+  const t = ASK[fragmentId]?.[rung - 1];
+  return t ? fillAlly(t, graph) : null;
+};
+
 function contact(role: string, handle: string): Contact {
   return { id: role, handle, voiceId: VOICES[handle]!.voiceId, cardPath: `${NIGHT_DESK_CARDS_DIR}/${handle}.md` };
 }

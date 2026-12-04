@@ -3,7 +3,7 @@ import { extractFacts, extractFactsSoft, type Contract, type D1Classifier } from
 import { filterToken } from '../filter/index.js';
 import { wakefieldEcho } from '../case/seeds/wakefield/echo-rules.js';
 import { nightDeskEcho } from '../case/seeds/night-desk/echo-rules.js';
-import { NIGHT_DESK, nightDeskHint } from '../case/seeds/night-desk/case.js';
+import { NIGHT_DESK, nightDeskAsk, nightDeskHint } from '../case/seeds/night-desk/case.js';
 import finalAct from '../case/seeds/night-desk/final-act.json' with { type: 'json' };
 import { reportsGroup, digitsOf, stripDigits } from '../parser/digits.js';
 import { dialDigits, groupOf } from '../guided/dial.js';
@@ -75,7 +75,8 @@ export const MAIL_ASK = 'mail-ask';
 const MAIL_CONTRACT: Contract = { factKey: MAIL_ASK, keywords: ['mail', 'email', 'e-mail', 'message', 'inbox', 'header', 'headers'], phrases: [], phoneticCodes: [] };
 const NIGHT_DESK_PARTIAL = ['fax', 'extension', 'voicemail', 'machine', 'source', 'comment', 'header', 'headers', 'rota'];
 /** The contracts a case listens for. Wakefield and the random seeds keep the default list exactly. */
-export const contractsFor = (graph: CaseGraph): Contract[] => (graph.caseId === NIGHT_DESK ? [...DEFAULT_CONTRACTS, MAIL_CONTRACT] : DEFAULT_CONTRACTS);
+const DESK_WHERE: Contract = { factKey: WHERE_KEPT, keywords: ['rota', 'rotas', 'roster', 'schedule', 'log', 'logs', 'logbook', 'rosta'], phrases: [], phoneticCodes: [] };
+export const contractsFor = (graph: CaseGraph): Contract[] => (graph.caseId === NIGHT_DESK ? [...DEFAULT_CONTRACTS, DESK_WHERE, MAIL_CONTRACT] : DEFAULT_CONTRACTS);
 
 /** Words that make a wrong answer a plausible, incomplete guess at the open lead. */
 const PARTIAL_BY_MEDIUM: Record<Fragment['medium'], string[]> = {
@@ -156,11 +157,25 @@ export class GameCore {
    */
   hint(leadId?: string): { lead: string; rung: 1 | 2; text: string } | null {
     const lead = this.currentLead();
+    if (!lead && leadId === undefined && this.graph.caseId === NIGHT_DESK) return this.askHint();
     if (!lead || (leadId !== undefined && leadId !== lead.id)) return null;
     const rung = Math.min(2, this.hintRung(lead.id) + 1) as 1 | 2;
     const key = `hint:${lead.id}:${rung}`;
     if (!this.state.shownFacts.includes(key)) this.state.shownFacts.push(key);
     return { lead: lead.id, rung, text: this.graph.caseId === NIGHT_DESK ? nightDeskHint(this.graph, lead.id, rung) : hintText(this.graph, lead, rung) };
+  }
+
+  /** No lead is open: the pending gate says what to ask for next (Night Desk). A hint is not a turn. */
+  private askHint(): { lead: string; rung: 1 | 2; text: string } | null {
+    const pending = this.graph.gates.find((g) => !this.state.unlockedFragments.includes(g.unlocksFragment));
+    if (!pending) return null;
+    const id = pending.unlocksFragment;
+    const rung = this.state.shownFacts.includes(`ask:${id}:1`) ? 2 : 1; // its own keys: the lead's own hint ladder starts fresh when it arrives
+    const text = nightDeskAsk(this.graph, id, rung);
+    if (!text) return null;
+    const key = `ask:${id}:${rung}`;
+    if (!this.state.shownFacts.includes(key)) this.state.shownFacts.push(key);
+    return { lead: id, rung, text };
   }
 
   /** The flat line for an accepted-by-floor finding, once per role. Null the second time. */

@@ -248,18 +248,17 @@ describe('Bridge', () => {
     expect(r.core.state.unlockedFragments).toEqual([]);
   });
 
-  it('R3: input during Beat 1 never reaches the core or the model, even before the handle prompt', async () => {
+  it('R3: a greeting typed while the opener is still playing is kept as the first turn; later early lines are dropped', async () => {
     const r = rig([['x']]);
     const run = r.bridge.runBeat1();
     await r.bridge.onPlayerInput('hi torch042'); // typed in the first seconds, before the waiter exists
     await r.bridge.onPlayerInput('hello');
-    expect(r.core.state.shownFacts).toEqual([]);
-    expect(r.core.state.unlockedFragments).toEqual([]);
-    expect(r.cast.calls).toHaveLength(0);
-    await settle();
-    await r.bridge.onPlayerInput('handle');
+    expect(r.cast.calls).toHaveLength(0); // nothing reaches the core until Beat 1 takes the line
     await run;
-    expect(r.core.state.unlockedFragments).toEqual(['F1']); // the line typed at the prompt was the first turn
+    expect(r.core.state.shownFacts).toContain('greeting');
+    expect(r.core.state.unlockedFragments).toEqual(['F1']); // the early greeting counted: the fax comes with the first reply
+    expect(r.cast.calls[0]!.conversationHistory[0]).toEqual({ role: 'player', content: 'hi torch042' });
+    expect(r.cast.calls[0]!.conversationHistory.some((m) => m.content === 'hello')).toBe(false);
   });
 
   it('R6: a stream that stops after one token is cut, and the next input is still answered', async () => {
@@ -965,6 +964,19 @@ describe('Bridge guided path', () => {
     expect(r.cast.calls.length).toBe(0);
     expect(r.core.state.unlockedFragments).toEqual([]);
     expect(said[0]).not.toMatch(/\d/);
+  });
+
+  it('a line typed to the voice after the case is closed gets no close prompt', async () => {
+    const r = rig([['must not be used.']]);
+    const said: string[] = [];
+    (r.bridge as unknown as { d: { ui: UiPort } }).d.ui.notify = (t) => said.push(t);
+    const voice = r.graph.contacts.find((c) => c.id === 'voice')!;
+    for (const e of ['escape', 'long-night'] as const) {
+      r.core.setEnding(e);
+      await r.bridge.onPlayerInput('hello? anyone', voice.handle);
+    }
+    expect(said).toEqual(['the line is quiet. the case is closed.', 'the line is quiet. the case is closed.']);
+    expect(said.join(' ')).not.toMatch(/close the|stay|\d/i);
   });
 
   it('Enter during a voice (box open, mic shut) fires one interruption per window; a new window fires the next', async () => {
