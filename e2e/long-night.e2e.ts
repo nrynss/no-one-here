@@ -24,6 +24,7 @@ test('close the case, reload: Long Night, no save, no installer', async ({ page 
   await expect(page.getByRole('button', { name: '[ close the case ]' })).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: '[ close the case ]' }).click();
   await expect(page.locator('.ending[data-ending="silence"]')).toBeAttached({ timeout: 15_000 });
+  await expect(page.getByRole('button', { name: '[ BACK TO THE ARCHIVE ]' })).toBeVisible(); // a way back from the black
   expect(await page.evaluate(() => localStorage.getItem('thehum:save'))).toBeNull();
 
   await page.reload();

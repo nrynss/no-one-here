@@ -276,7 +276,7 @@
         >
           <span class="dot" aria-hidden="true">{c.online || c.handle === blipHandle ? '●' : '○'}</span>
           <span class="handle">{c.handle}</span>
-          {#if unread[c.handle]}<span class="unread" aria-label="new line">●</span>{/if}
+          {#if unread[c.handle]}<span class="unread" aria-label="new line">[NEW]</span>{/if}
           {#if !c.online && c.handle !== blipHandle && c.lastSeen}<span class="seen">— last seen {c.lastSeen}</span>{/if}
         </button>
       </li>
@@ -517,7 +517,8 @@
     color: var(--accent);
   }
   .unread {
-    color: var(--accent);
+    color: var(--text);
+    font-size: 0.8125rem;
   }
   .action {
     display: inline-block;

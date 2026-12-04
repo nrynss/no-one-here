@@ -404,6 +404,9 @@ describe('recipient', () => {
     expect(chosen(target)).toBe('To: torch042');
     const rows = [...target.querySelectorAll('.presence li')];
     expect(rows.map((r) => !!r.querySelector('.unread'))).toEqual([false, true, true]);
+    // B2: the unread marker is not the online dot's glyph
+    expect(rows[1].querySelector('.unread')?.textContent).not.toBe(rows[1].querySelector('.dot')?.textContent);
+    expect(rows[1].querySelector('.unread')?.textContent).toBe('[NEW]');
     expect(target.querySelectorAll('.msg')).toHaveLength(0);
     (rows[1].querySelector('button') as HTMLElement).click();
     flushSync();

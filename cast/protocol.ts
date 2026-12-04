@@ -14,6 +14,7 @@ export type CastRequest =
 // worker -> main
 export type CastResponse =
   | { type: 'ready' }
+  | { type: 'progress'; fraction: number }
   | { type: 'token'; id: string; token: string }
   | { type: 'done'; id: string }
   | { type: 'classified'; id: string; result: ClassifyResult }
