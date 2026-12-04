@@ -61,7 +61,7 @@
     typing = null;
     lines.push({ text: why, cls: 'dim' });
     await step('Verifying local exchange', async () => {
-      const city = await verifyExchange(nav.geolocation);
+      const city = await verifyExchange(nav.geolocation, undefined, nav.permissions as never);
       return city ? { result: `Exchange verified — ${city}  ✓` } : { result: 'Exchange lookup failed — routing blind  ✓', cls: 'dim' };
     });
     if (dead) return;

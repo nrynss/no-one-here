@@ -21,6 +21,7 @@ export class CastClient implements CastEngine {
   private rejectReady!: (e: Error) => void;
   private disposed = false;
   private nextId = 0;
+  onProgress?: (fraction: number) => void;
 
   constructor(
     private readonly worker: WorkerLike,
@@ -37,6 +38,7 @@ export class CastClient implements CastEngine {
     worker.onmessage = (e) => {
       const m = e.data;
       if (m.type === 'ready') resolve();
+      else if (m.type === 'progress') this.onProgress?.(m.fraction);
       else if (m.type === 'token') this.streams.get(m.id)?.push({ token: m.token });
       else if (m.type === 'done') this.streams.get(m.id)?.push({ done: true });
       else if (m.type === 'classified') this.classifies.get(m.id)?.resolve(m.result);

@@ -259,7 +259,7 @@ describe('createHandler', () => {
     await Promise.all([a, b]);
     expect(produced).toBeLessThan(100);
     expect(out.some((r) => r.type === 'done')).toBe(false);
-    expect(out.every((r) => r.type !== 'ready' && r.id === 'a')).toBe(true);
+    expect(out.every((r) => r.type !== 'ready' && r.type !== 'progress' && r.id === 'a')).toBe(true);
   });
 });
 

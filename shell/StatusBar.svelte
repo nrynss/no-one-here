@@ -63,7 +63,7 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    height: var(--row-h);
+    min-height: var(--row-h);
     flex: none;
     padding: 0 var(--s2);
     box-sizing: border-box;
@@ -78,8 +78,8 @@
     flex: 1;
     min-width: 0;
     padding: 0 var(--s4);
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    overflow-wrap: anywhere;
     text-align: center;
     color: var(--text);
     font-size: 1rem;

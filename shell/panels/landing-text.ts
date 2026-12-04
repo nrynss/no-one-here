@@ -18,7 +18,7 @@ const WAKEFIELD_LANDING = {
   ],
   needs: [
     'Chrome or Edge on a desktop or laptop, with WebGPU. Without it the game runs in archive mode, with written replies only.',
-    'A first download of about 0.9 GB. Your browser keeps it after that.',
+    'A first download of about 0.9 GB. It begins when you press START, and your browser keeps it after that.',
     'About 30 to 60 minutes. Sound on. Headphones are best.',
     'The microphone, your location and your camera are optional. Your browser asks first, and you can say no. Play stays the same. The camera shows your own picture in a small panel late in the story. Nothing is recorded or sent.',
   ],

@@ -151,6 +151,17 @@ describe('App: review fixes', () => {
     Object.defineProperty(input, 'files', { value: [file] });
     input.dispatchEvent(new Event('change', { bubbles: true }));
     await settle();
+    // B2: nothing is replaced until the player says yes.
+    expect(reloaded).toBe(0);
+    expect(document.body.textContent).toContain('Replace the game you are playing');
+    (Array.from(document.querySelectorAll('.menu button')).find((b) => /NO, KEEP/.test(b.textContent ?? '')) as HTMLButtonElement).click();
+    await settle();
+    expect(document.body.textContent).not.toContain('Replace the game you are playing');
+    expect(reloaded).toBe(0);
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    (Array.from(document.querySelectorAll('.menu button')).find((b) => /YES, REPLACE/.test(b.textContent ?? '')) as HTMLButtonElement).click();
+    await settle();
     expect(reloaded).toBe(1);
     hidden();
     expect(JSON.parse(localStorage.getItem(SAVE_KEY)!).currentBeat).toBe(7);

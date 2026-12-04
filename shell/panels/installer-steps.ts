@@ -34,17 +34,35 @@ export async function hasWebGpu(nav: { gpu?: { requestAdapter(): Promise<unknown
 }
 
 export const LOCATION_TIMEOUT_MS = 4000;
+/** How long the browser's own permission box may stay unanswered before the check moves on. */
+export const LOCATION_PROMPT_WAIT_MS = 60000;
 
-/** Asks for the position and returns a city line, or undefined on deny, error or timeout. The position is never kept. */
+/**
+ * Asks for the position and returns a city line, or undefined on deny, error or timeout. The position is never kept.
+ * The 4 s clock starts when the permission box is answered (or at once when no box is needed), not before.
+ */
 export async function verifyExchange(
   geo: Pick<Geolocation, 'getCurrentPosition'> | undefined,
   lookup: typeof lookupCity = lookupCity,
+  perms?: { query(d: { name: 'geolocation' }): Promise<{ state: string; onchange: unknown }> },
 ): Promise<string | undefined> {
   if (!geo) return undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const pos = await new Promise<GeolocationPosition | undefined>((resolve) => {
-    timer = setTimeout(() => resolve(undefined), LOCATION_TIMEOUT_MS);
+    const arm = (ms: number) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => resolve(undefined), ms);
+    };
     geo.getCurrentPosition(resolve, () => resolve(undefined), { timeout: LOCATION_TIMEOUT_MS });
+    if (!perms) return arm(LOCATION_TIMEOUT_MS);
+    perms.query({ name: 'geolocation' }).then(
+      (st) => {
+        if (st.state !== 'prompt') return arm(LOCATION_TIMEOUT_MS);
+        arm(LOCATION_PROMPT_WAIT_MS);
+        st.onchange = () => arm(LOCATION_TIMEOUT_MS);
+      },
+      () => arm(LOCATION_TIMEOUT_MS),
+    );
   });
   clearTimeout(timer);
   if (!pos) return undefined;

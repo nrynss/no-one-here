@@ -35,6 +35,8 @@
     /** Ring burst and gap lengths. */
     ringMs?: number;
     ringGapMs?: number;
+    /** The camera dock under this column is in use. Only then does the column keep room for it. */
+    dock?: boolean;
   }
 
   let {
@@ -46,6 +48,7 @@
     groupLabels,
     slots = SLOT_COUNT,
     incoming = false,
+    dock = false,
     onpickup,
     play,
     onanswer,
@@ -137,7 +140,7 @@
   }
 </script>
 
-<section class="dialer" aria-label="DIALER">
+<section class="dialer" class:dock aria-label="DIALER">
   <div class="stack">
   {#if incoming && phase === 'idle'}
     <p class="confirm" role="status" data-testid="incoming">INCOMING</p>
@@ -187,12 +190,13 @@ DURATION: {formatDuration(seconds)}</pre>
     flex-direction: column;
     height: 100%;
     box-sizing: border-box;
-    padding: var(--s4) var(--s2) calc(var(--cam-h) + var(--s6) + 3rem);
+    padding: var(--s4) var(--s2);
     overflow-y: auto;
     background: var(--panel-bg);
     color: var(--text);
     font: 1rem/1.4 'Courier New', 'Courier', monospace;
   }
+  .dialer.dock { padding-bottom: calc(var(--cam-h) + var(--s6) + 3rem); }
   /* margin: auto centres the stack in the free space and still scrolls from the top when it is taller. */
   .stack {
     display: flex;

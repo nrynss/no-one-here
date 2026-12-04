@@ -36,10 +36,24 @@ function post(res: CastResponse): void {
   self.postMessage(res);
 }
 
-async function fetchVerified(url: string, sha256: string, name: string): Promise<ArrayBuffer> {
+// Reads a response body in chunks so the shell can show the download moving.
+async function readCounted(r: Response, onBytes: (n: number) => void): Promise<ArrayBuffer> {
+  if (!r.body) return r.arrayBuffer();
+  const parts: Uint8Array[] = [];
+  const reader = r.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    onBytes(value.length);
+  }
+  return new Blob(parts as BlobPart[]).arrayBuffer();
+}
+
+async function fetchVerified(url: string, sha256: string, name: string, onBytes?: (n: number) => void): Promise<ArrayBuffer> {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`fetch failed (${r.status}): ${name}`);
-  const buf = await r.arrayBuffer();
+  const buf = onBytes ? await readCounted(r, onBytes) : await r.arrayBuffer();
   await verifySha256(buf, sha256, name);
   return buf;
 }
@@ -127,8 +141,14 @@ async function start(): Promise<void> {
   const shard = chooseShard(manifest, await hasShaderF16());
   // Both files are hashed before the session is created. The graph names its weights file,
   // so the weights go in as externalData under that name.
-  const graph = await fetchVerified(`${base}${shard.graph.path}`, shard.graph.sha256, shard.graph.id);
-  const weights = await fetchVerified(`${base}${shard.data.path}`, shard.data.sha256, shard.data.id);
+  const total = shard.graph.sizeBytes + shard.data.sizeBytes;
+  let got = 0;
+  const count = (n: number) => {
+    got += n;
+    if (total > 0) post({ type: 'progress', fraction: Math.min(0.99, got / total) });
+  };
+  const graph = await fetchVerified(`${base}${shard.graph.path}`, shard.graph.sha256, shard.graph.id, count);
+  const weights = await fetchVerified(`${base}${shard.data.path}`, shard.data.sha256, shard.data.id, count);
   const session = await ort.InferenceSession.create(new Uint8Array(graph), {
     executionProviders: ['webgpu'],
     externalData: [{ path: shard.data.externalName ?? shard.data.path, data: new Uint8Array(weights) }],

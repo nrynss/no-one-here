@@ -617,25 +617,79 @@
   }
 
   let importError = $state('');
+  let pendingImport = $state.raw<Awaited<ReturnType<typeof importJson>> | null>(null);
   let fileInput = $state<HTMLInputElement>();
   async function onImport(): Promise<void> {
     const f = fileInput?.files?.[0];
     if (!f) return;
     try {
-      const st = await importJson(f);
-      saveEnabled = false; // the outgoing session must not overwrite the import on unload
-      if (!persist(st)) {
-        saveEnabled = true;
-        importError = 'could not store the save';
-        return;
-      }
-      reload(); // simplest safe way to restart on the imported case
+      pendingImport = null; // a file that fails to load must not leave an earlier one waiting
+      pendingImport = await importJson(f); // nothing is replaced until the player says yes
+      importError = '';
     } catch {
       importError = 'not a save file';
     }
+    if (fileInput) fileInput.value = ''; // the same file can be picked again
+  }
+  function confirmImport(): void {
+    const st = pendingImport;
+    pendingImport = null;
+    if (!st) return;
+    saveEnabled = false; // the outgoing session must not overwrite the import on unload
+    if (!persist(st)) {
+      saveEnabled = true;
+      importError = 'could not store the save';
+      return;
+    }
+    reload(); // simplest safe way to restart on the imported case
   }
 
+  let enginesStarted = false;
+  // The voice downloads start here, at START (or at once for a game that is already under way).
+  function startEngines(): void {
+    if (enginesStarted || longNight) return;
+    enginesStarted = true;
+    void (async () => {
+      const make = engineFactory ?? (typeof Worker === 'undefined' ? undefined : (await import('./app/engines.js')).createEngines);
+      engines = make?.(DENYLIST, onTranscript) ?? null;
+      if (engines) {
+        engines.tts.setContacts(graph.contacts);
+        cast = engines.cast;
+        tts = engines.tts;
+        let done = 0;
+        const parts = [engines.cast.ready(), engines.tts.ready(), engines.stt.ready()];
+        model = `voice 0/${parts.length}`;
+        // The cast worker (the big download) posts byte counts, so the bar moves inside its third.
+        // shortcut: the other two workers post none, so they add their third when they finish.
+        let castFraction = 0;
+        const show = (): void => {
+          progress = (done + castFraction) / parts.length;
+          model = `voice ${done}/${parts.length}${castFraction > 0 && castFraction < 1 ? ` ${Math.round(castFraction * 100)}%` : ''}`;
+        };
+        engines.cast.onProgress = (f) => {
+          castFraction = f;
+          show();
+        };
+        for (const [i, p] of parts.entries())
+          void p.catch(() => {}).then(() => {
+            done++;
+            if (i === 0) castFraction = 0;
+            show();
+          });
+        await Promise.allSettled(parts);
+      }
+      model = '';
+      ready = true; // a failed worker still opens the case: the fallback line covers a silent cast
+    })();
+  }
+
+  // Under the width the panels need, the message covers them: keyboard must not reach what is hidden.
+  let narrow = $state(false);
   onMount(() => {
+    const mq = window.matchMedia?.('(max-width: 62rem)');
+    const onmq = () => (narrow = !!mq?.matches);
+    onmq();
+    mq?.addEventListener?.('change', onmq);
     void readSignals({ navigator: navigator as never, screen, document, matchMedia: window.matchMedia?.bind(window) }).then(
       (s) => (signals = s),
     );
@@ -649,6 +703,7 @@
     window.addEventListener('beforeunload', closing);
 
     const off = () => {
+      mq?.removeEventListener?.('change', onmq);
       document.removeEventListener('visibilitychange', hide);
       window.removeEventListener('beforeunload', closing);
       engines?.stt.resume?.(); // never leave the microphone paused behind us
@@ -671,27 +726,7 @@
       bridge.say(voice, endings.longNight);
       return off;
     }
-    void (async () => {
-      const make = engineFactory ?? (typeof Worker === 'undefined' ? undefined : (await import('./app/engines.js')).createEngines);
-      engines = make?.(DENYLIST, onTranscript) ?? null;
-      if (engines) {
-        engines.tts.setContacts(graph.contacts);
-        cast = engines.cast;
-        tts = engines.tts;
-        let done = 0;
-        const parts = [engines.cast.ready(), engines.tts.ready(), engines.stt.ready()];
-        model = `voice 0/${parts.length}`;
-        // shortcut: the workers post no byte counts yet, so the bar and its text step once per worker.
-        for (const p of parts)
-          void p.catch(() => {}).then(() => {
-            progress = ++done / parts.length;
-            model = `voice ${done}/${parts.length}`;
-          });
-        await Promise.allSettled(parts);
-      }
-      model = '';
-      ready = true; // a failed worker still opens the case: the fallback line covers a silent cast
-    })();
+    if (entered) startEngines();
     return off;
   });
 
@@ -715,12 +750,22 @@
 </script>
 
 <main class="client">
+  <div class="narrow" role="alert">
+    <p>THIS CLIENT NEEDS A WIDER WINDOW.</p>
+    <p>Use a desktop browser, and make the window wider.</p>
+  </div>
   <header class="title">THE HUM — CLIENT v2.4.1</header>
-  <nav class="menu" inert={!entered}>
+  <nav class="menu" inert={!entered || narrow}>
     <span class="file">FILE
       <button type="button" onclick={() => exportJson(core.state)}>[EXPORT SAVE]</button>
       <button type="button" onclick={() => fileInput?.click()}>[IMPORT SAVE]</button>
       {#if importError}<span role="alert">{importError}</span>{/if}
+      {#if pendingImport}
+        <span role="alert" class="confirm">Replace the game you are playing with this save?
+          <button type="button" onclick={confirmImport}>[ YES, REPLACE ]</button>
+          <button type="button" onclick={() => (pendingImport = null)}>[ NO, KEEP IT ]</button>
+        </span>
+      {/if}
     </span>
     <button type="button" class="link" disabled={!engines || !canStartMic(micState)} onclick={enableMic}>CONNECT{micState === 'off' ? ' (VOICE MODEM)' : ''}</button>
     {#if longNight && nextCase}<button type="button" class="link" onclick={onnextcase}>NEXT CASE</button>{/if}
@@ -728,7 +773,7 @@
     <button type="button" class="link" bind:this={helpButton} onclick={() => ((helpOpen = !helpOpen), onhelp?.())}>HELP</button>
   </nav>
   <input class="hidden" type="file" accept="application/json,.json" bind:this={fileInput} onchange={onImport} aria-label="Import save file" />
-  <div class="panels">
+  <div class="panels" inert={narrow}>
     {#each slots as s}
       <section class="slot slot-{s.id}" data-slot={s.id} tabindex={s.id === 'archive' ? -1 : undefined} inert={!entered}>
         <h2>{s.title}</h2>
@@ -765,6 +810,7 @@
                 confirmation={dialerNote}
                 {onanswer}
                 incoming={ringIncoming}
+                dock={cameraOpen || showClose}
                 onpickup={() => bridge.answer()}
                 ondial={desk ? onDeskDial : undefined}
                 play={desk ? undefined : playDial}
@@ -796,7 +842,7 @@
       <div class="reading-layer"><ReadingBackground {ready} {fadeMs} {onfaded} dossier={desk ? NIGHT_DESK_DOSSIER : undefined} /></div>
     {/if}
     {#if !entered}
-      <LandingPane {caseId} {nextCase} {onnextcase} openCaseNotice={start.kind === 'resume' && start.notice === 'wakefield-open'} onstart={() => (entered = true)} />
+      <LandingPane {caseId} {nextCase} {onnextcase} openCaseNotice={start.kind === 'resume' && start.notice === 'wakefield-open'} onstart={() => ((entered = true), startEngines())} />
     {:else if !installed}
       <InstallerPane {caseId} onevent={onInstaller} />
     {/if}
@@ -807,6 +853,7 @@
     <div class="ending" data-ending={ending} aria-live="polite">
       {#if ending === 'dimming'}<pre class="body">{endings.escape.body}</pre>{/if}
       {#if ending === 'held'}<p>{endings.escape.held}</p>{#if anotherDesk}<p>{ANOTHER_DESK}</p>{/if}{/if}
+      {#if ending === 'silence'}<button type="button" class="again" onclick={() => reload()}>[ BACK TO THE ARCHIVE ]</button>{/if}
     </div>
   {/if}
 </main>
@@ -839,7 +886,7 @@
   .menu {
     display: flex;
     gap: var(--s4);
-    height: 1.25rem;
+    min-height: 1.25rem;
     line-height: 1.25rem;
     padding: 0 var(--s2);
     font-size: 1rem;
@@ -888,6 +935,24 @@
     overflow-y: auto;
   }
   .hidden { display: none; }
+  /* Under the width the four panels need, one plain message replaces them. Cut in, no motion. */
+  .narrow { display: none; }
+  @media (max-width: 62rem) {
+    .narrow {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: var(--s4);
+      text-align: center;
+      background: var(--bg);
+      color: var(--text);
+      font: 1.25rem/1.5 'VT323', 'Courier New', monospace;
+    }
+  }
   .menu button {
     font: inherit;
     color: inherit;
@@ -896,7 +961,7 @@
     padding: 0;
     cursor: pointer;
   }
-  .menu button:hover:not(:disabled) { color: var(--text); }
+  .menu button:hover:not(:disabled), .menu button:focus-visible { background: var(--panel-edge); color: var(--text); }
   .menu button:disabled { cursor: default; }
   .reading-layer {
     position: absolute;
@@ -947,4 +1012,14 @@
   }
   .ending pre { margin: 0; font: inherit; text-align: center; white-space: pre-wrap; }
   .ending[data-ending='silence'] { color: transparent; }
+  .again {
+    padding: var(--s1) var(--s3);
+    font: 1.25rem 'VT323', 'Courier New', monospace;
+    color: var(--text);
+    background: var(--bg);
+    border: var(--bevel-w) solid var(--panel-edge);
+    border-radius: 0;
+    cursor: pointer;
+  }
+  .again:hover, .again:focus-visible { color: var(--text); background: var(--panel-edge); }
 </style>
