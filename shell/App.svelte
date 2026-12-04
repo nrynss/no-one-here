@@ -953,7 +953,7 @@
     padding: 0;
     cursor: pointer;
   }
-  .menu button:hover:not(:disabled), .menu button:focus-visible { background: var(--panel-edge); color: var(--accent); }
+  .menu button:hover:not(:disabled), .menu button:focus-visible { background: var(--panel-edge); color: var(--text); }
   .menu button:disabled { cursor: default; }
   .reading-layer {
     position: absolute;
@@ -1007,7 +1007,7 @@
   .again {
     padding: var(--s1) var(--s3);
     font: 1.25rem 'VT323', 'Courier New', monospace;
-    color: var(--text-dim);
+    color: var(--text);
     background: var(--bg);
     border: var(--bevel-w) solid var(--panel-edge);
     border-radius: 0;

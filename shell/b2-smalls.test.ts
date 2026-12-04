@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mount, unmount } from 'svelte';
 import { MockCastEngine } from '../cast/mock.js';
@@ -93,5 +94,35 @@ describe('B2: the dialer column keeps room for the camera only when the dock is 
     expect(document.querySelector('.dialer')?.classList.contains('dock')).toBe(true);
     unmount(b);
     document.body.innerHTML = '';
+  });
+});
+
+describe('B2: the new colours keep 4.5:1', () => {
+  const css = readFileSync('shell/theme.css', 'utf8');
+  const app = readFileSync('shell/App.svelte', 'utf8');
+  const tok = (n: string) => new RegExp(`${n}:\\s*(#[0-9a-fA-F]{6})`).exec(css)![1]!;
+  const lum = (h: string) => {
+    const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+  };
+  const ratio = (a: string, b: string) => {
+    const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+    return (hi! + 0.05) / (lo! + 0.05);
+  };
+  // Reads the colour and background a rule gives, so a change of token fails here.
+  const rule = (sel: string) => {
+    const m = new RegExp(`${sel.replace(/[.:()\-]/g, '\\$&')}[^{]*\\{([^}]*)\\}`).exec(app)!;
+    const get = (p: string) => new RegExp(`(?:^|[\\s;])${p}:\\s*var\\((--[a-z-]+)\\)`).exec(m[1]!)![1]!;
+    return { fg: get('color'), bg: get('background') };
+  };
+  it('menu hover and focus', () => {
+    const r = rule('.menu button:hover:not(:disabled)');
+    expect(r).toEqual({ fg: '--text', bg: '--panel-edge' }); // the reviewer's pair: the light text token
+    expect(ratio(tok(r.fg), tok(r.bg))).toBeGreaterThanOrEqual(4.5);
+  });
+  it('the back-to-archive button, resting', () => {
+    const r = rule('.again');
+    expect(r).toEqual({ fg: '--text', bg: '--bg' });
+    expect(ratio(tok(r.fg), tok(r.bg))).toBeGreaterThanOrEqual(4.5);
   });
 });
