@@ -42,8 +42,8 @@ describe('B2: the location check starts its clock after the permission box', () 
 });
 
 describe('B2: the download waits for START and says so', () => {
-  it('the landing text says when it begins', () => {
-    expect(LANDING.needs.join(' ')).toMatch(/0\.9 GB\. It begins when you press START/);
+  it('the landing text names the download and ties it to the first start', () => {
+    expect(LANDING.download).toMatch(/The first start can download about 0\.9 GB/);
   });
 
   let app: ReturnType<typeof mount> | undefined;
