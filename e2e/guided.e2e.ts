@@ -74,6 +74,14 @@ test('B: the ending shows the voice thread at once and its lines while the audio
   await expect(page.getByTestId('url-bar')).toHaveText(/wakefield\/reveal-thread\.html/, { timeout: 15_000 });
   await expect(rendered(page).locator('body')).toBeVisible();
   await expect(page.getByRole('button', { name: '[ close the case ]' })).toBeVisible({ timeout: 15_000 });
+  // Playtest: a line typed to the voice gets a plain system line, the To: line stays on the voice, and the hint says close or stay.
+  await say(page, 'hello? is anyone there');
+  await expect(page.locator('.notice')).toHaveText('the line is quiet. close the case, or stay.');
+  await expect(page.locator('.presence button.active')).toContainText('the-voice');
+  await page.getByRole('button', { name: /NEED A HINT/ }).click();
+  await expect(page.getByTestId('hint-line')).toContainText('close the case, or stay');
+  await expect(page.getByTestId('hint')).toHaveText('close the case, or stay. nothing else is left.');
+  await expect(page.locator('.presence button.active')).toContainText('the-voice');
 });
 
 // ---- C -------------------------------------------------------------------------------------------------------------

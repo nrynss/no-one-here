@@ -7,6 +7,8 @@
     digits: ReadonlyArray<string | null>;
     /** Shows the "relay console offline" text block (case files still restoring). Same as `ready={false}`. */
     offline?: boolean;
+    /** The case is closed and the archive is open: a settled state, no loading wording. */
+    closed?: boolean;
     /** Case files are restored. Wins over `offline` when given. */
     ready?: boolean;
     /** Slot count: three per group. Nine (Wakefield) unless the case says otherwise. */
@@ -42,6 +44,7 @@
   let {
     digits,
     offline = false,
+    closed = false,
     ready,
     groupsFilled = 0,
     confirmation = '',
@@ -73,7 +76,7 @@
   const labels = $derived(groupLabels ?? groupLabelsFor(slots));
   const groups = $derived(Math.min(groupCount, Math.max(0, Math.floor(groupsFilled))));
 
-  const full = $derived(isFull(digits, slots));
+  const full = $derived(!closed && isFull(digits, slots));
   const number = $derived(formatNumber(digits, slots));
   const session = $derived(sessionId ?? sessionIdFor(number));
 
@@ -164,7 +167,7 @@
     <p class="confirm" role="status" data-testid="confirm">{confirmation}</p>
     <button type="button" class="dial" class:ready={full} disabled={!full} onclick={dial}>{full ? 'DIAL' : 'AWAITING SIGNAL'}</button>
     <p class="console" class:online={isReady}>
-      {#if isReady && full}all {countWord(groupCount)} groups in. press DIAL.{:else if isReady}RELAY CONSOLE ONLINE — {groups} of {groupCount} groups{:else}RELAY CONSOLE OFFLINE — case files restoring…{/if}
+      {#if closed}CASE CLOSED{:else if isReady && full}all {countWord(groupCount)} groups in. press DIAL.{:else if isReady}RELAY CONSOLE ONLINE — {groups} of {groupCount} groups{:else}RELAY CONSOLE OFFLINE — case files restoring…{/if}
     </p>
   {:else if phase !== 'connected'}
     <pre class="log" data-testid="log">{lines.join('\n')}{lines.length ? '\n' : ''}{typing}{#if phase === 'ringing'}

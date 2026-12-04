@@ -3,7 +3,7 @@ import { GameCore, GUIDED_MARK } from '../../core/contracts/index.js';
 import { generate } from '../../core/case/generator.js';
 import { cueOf } from './script.js';
 import { newSave } from './session.js';
-import { CLOSE_HINT, DIAL_HINT, hintFor, NO_LEAD_HINT, type HintState } from './hint.js';
+import { CLOSE_HINT, closeHint, closeLabel, DIAL_HINT, hintFor, NO_LEAD_HINT, quietLine, type HintState } from './hint.js';
 
 const base: HintState = {
   ready: true,
@@ -60,6 +60,13 @@ describe('hintFor: state to one plain line', () => {
       expect(l).not.toMatch(/keep asking/i);
       expect(l).not.toMatch(/\d/);
     }
+  });
+
+  it('the quiet line and the close hint name the right button for each case, with no digit', () => {
+    expect(quietLine(closeLabel(false))).toBe('the line is quiet. close the case, or stay.');
+    expect(quietLine(closeLabel(true))).toBe('the line is quiet. CLOSE THE DESK, or stay.');
+    expect(closeHint(closeLabel(true))).toBe(h({ closeReady: true, closeLabel: closeLabel(true) }));
+    for (const l of [quietLine('close the case'), quietLine('CLOSE THE DESK')]) expect(l).not.toMatch(/\d/);
   });
 
   it('every line is lowercase client text, short, with no contact voice', () => {

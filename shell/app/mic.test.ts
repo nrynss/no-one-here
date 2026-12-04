@@ -131,7 +131,7 @@ describe('F5: a refused or failed mic says so in plain text', () => {
     expect(text('.notice')).toContain('mic blocked — allow it in the browser address bar, or type');
     expect(micLine()).toContain('mic blocked — type instead');
     expect(micButton().disabled).toBe(true);
-    expect(document.querySelector('.msg:not(.player)')).toBeTruthy(); // the in-fiction follow-up line
+    expect(document.querySelector('.contacts .unread')).toBeTruthy(); // the in-fiction follow-up line waits in its own thread; the To: line stays put
   });
 
   it('error: plain text, and the button works again', async () => {

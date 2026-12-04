@@ -30,6 +30,11 @@ test('close the case, reload: Long Night, no save, no installer', async ({ page 
   await page.reload();
   await expect(page.getByText("you came back. it's the same night. i kept your place.")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText('Press any key to continue')).toHaveCount(0);
+  // Playtest: a calm settled screen, not a stuck download.
+  await expect(page.locator('footer.status')).toContainText('archive open. case closed.');
+  await expect(page.locator('footer.status')).not.toContainText(/restoring|%/);
+  await expect(page.locator('[data-slot="dialer"]')).toContainText('CASE CLOSED');
+  await expect(page.locator('[data-slot="dialer"]')).not.toContainText(/OFFLINE|restoring/);
   await expect(page.getByRole('button', { name: '[ close the case ]' })).toHaveCount(0);
   const store = await page.evaluate(() => ({ save: localStorage.getItem('thehum:save'), closed: localStorage.getItem('thehum:closed') }));
   expect(store.save).toBeNull(); // a Long Night session never writes the save back

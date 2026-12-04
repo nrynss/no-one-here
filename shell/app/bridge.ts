@@ -13,6 +13,7 @@ import type { CastEngine, Turn } from '../../cast/harness.js';
 import type { Message } from '../panels/comms/types.js';
 import { VOICE_MAX_MS, type Release, type TurnLock } from './turn-lock.js';
 import { askLine, closeLine, dialerHint, identityLine, isIdentityQuestion, mediumLine, nudge, partialIn, type Gate, type Role as NudgeRole } from './nudges.js';
+import { closeLabel, quietLine } from './hint.js';
 import { pick, type Role as InterruptRole } from './interrupts.js';
 import { cueOf, mediumOf, openActionOf, readback, revealLinesFor } from './script.js';
 import type { DeliverOptions, DeskEvent, GuidedUiPort, RingBackUi } from './guided-types.js';
@@ -33,6 +34,8 @@ export interface UiPort extends GuidedUiPort {
   deliver(f: Fragment, opts?: DeliverOptions): void;
   /** The cold-open email of Beat 1. */
   deliverColdOpen(): void;
+  /** A plain client line above the input (no contact speaks). Optional: tests may omit it. */
+  notify?(text: string): void;
   // ---- Night Desk final act (spec section 7). All optional: Wakefield never calls them. ----
   /** A protocol event: silence started, or the ring-back was answered. */
   desk?(e: DeskEvent): void;
@@ -213,6 +216,11 @@ export class Bridge {
     }
     if (this.desk && DIAL_WORDS.test(t) && !NOT_A_COMMAND.test(t) && this.dialRequested()) return Promise.resolve(); // "dial" in the silence or before the ring is the DIAL press
     if (this.d.lock?.busy) return Promise.resolve(); // the pane is locked too; this covers a spoken line or a race
+    // The voice never answers a typed line. Say so in plain client words, so the player is not left in silence. No model, no progress.
+    if (to && this.d.graph.contacts.some((x) => x.handle === to && x.id === 'voice')) {
+      this.d.ui.notify?.(quietLine(closeLabel(this.desk)));
+      return Promise.resolve();
+    }
     return this.takeTurn(t, to);
   }
 
@@ -223,7 +231,7 @@ export class Bridge {
     let release: Release | undefined;
     let typing: string | undefined;
     if (lock) {
-      typing = this.ally.handle;
+      typing = (this.speakerFor(to) ?? this.ally).handle; // the cue sits on the thread of the contact who really answers
       release = lock.enter(typing);
       this.d.ui.showTyping(typing);
     }

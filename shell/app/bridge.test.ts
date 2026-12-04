@@ -948,6 +948,25 @@ describe('Bridge guided path', () => {
     expect(r2.text.torch042).toContain('from the ally.');
   });
 
+  it('the typing cue sits on the thread of the contact who really answers', async () => {
+    const r = rig([['from the watcher.']], { lock: new TurnLock() });
+    await r.bridge.onPlayerInput('hello', 'spectre');
+    expect(r.log[0]).toBe('typing:spectre'); // the first cue, raised with the lock
+    expect(r.log).not.toContain('typing:torch042');
+  });
+
+  it('a line typed to the voice gets one plain system line, no model call and no progress', async () => {
+    const r = rig([['must not be used.']]);
+    const said: string[] = [];
+    (r.bridge as unknown as { d: { ui: UiPort } }).d.ui.notify = (t) => said.push(t);
+    const voice = r.graph.contacts.find((c) => c.id === 'voice')!;
+    await r.bridge.onPlayerInput('hello? anyone', voice.handle);
+    expect(said).toEqual(['the line is quiet. close the case, or stay.']);
+    expect(r.cast.calls.length).toBe(0);
+    expect(r.core.state.unlockedFragments).toEqual([]);
+    expect(said[0]).not.toMatch(/\d/);
+  });
+
   it('Enter during a voice (box open, mic shut) fires one interruption per window; a new window fires the next', async () => {
     const lock = new TurnLock();
     const r = rig([], { lock });
