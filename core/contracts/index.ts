@@ -160,7 +160,7 @@ export class GameCore {
     const rung = Math.min(2, this.hintRung(lead.id) + 1) as 1 | 2;
     const key = `hint:${lead.id}:${rung}`;
     if (!this.state.shownFacts.includes(key)) this.state.shownFacts.push(key);
-    return { lead: lead.id, rung, text: this.graph.caseId === NIGHT_DESK ? nightDeskHint(lead.id, rung) : hintText(this.graph, lead, rung) };
+    return { lead: lead.id, rung, text: this.graph.caseId === NIGHT_DESK ? nightDeskHint(this.graph, lead.id, rung) : hintText(this.graph, lead, rung) };
   }
 
   /** The flat line for an accepted-by-floor finding, once per role. Null the second time. */

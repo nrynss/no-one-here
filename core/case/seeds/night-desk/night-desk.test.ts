@@ -72,7 +72,7 @@ describe('night-desk case graph', () => {
       expect(f.value.match(/\b\d{3}\b/g), f.id).toHaveLength(1);
       expect(f.value.match(/\b\d\d:\d\d\b/g), f.id).toHaveLength(1);
       expect(f.value).not.toMatch(/\b(217|311|305)\b/);
-      expect(f.cue ?? '').not.toMatch(/\d/);
+      expect((f.cue ?? '').replaceAll(g.contacts[0]!.handle, 'the ally')).not.toMatch(/\d/); // the ally handle (wren19) holds digits
     }
   });
 
