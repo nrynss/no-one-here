@@ -1,5 +1,7 @@
 # No One Here
 
+**Play [No One Here](https://noonehere.nryn.dev/) in your browser.**
+
 A horror game that runs in your browser. You find an old chat archive from a community that vanished in 2001. Then someone starts writing back.
 
 It is fiction. The game acts as if it knows where you are, what you do and who you are. Often it does not. This page says what the code really does. If the game and this page disagree, believe this page.
@@ -17,7 +19,7 @@ It is fiction. The game acts as if it knows where you are, what you do and who y
 | Case | How to start it | Groups |
 |---|---|---|
 | Wakefield (episode 1) | The default. | Three, nine digits. |
-| Night Desk (episode 2, December 2001) | `?case=2` or `?case=night-desk` on the address, or the NEXT CASE button on the landing page once Wakefield is done. | Four, twelve digits. |
+| Night Desk (episode 2, December 2001) | [Open Night Desk](https://noonehere.nryn.dev/?case=2), or use the NEXT CASE button on the landing page once Wakefield is done. | Four, twelve digits. |
 
 Episode 2 is one fixed case: `?seed=` does nothing there. A Wakefield save that is still open is never overwritten. Close it first, or the landing page tells you it is open.
 

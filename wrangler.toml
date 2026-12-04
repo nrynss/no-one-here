@@ -3,6 +3,12 @@ main = "worker/index.ts"
 compatibility_date = "2024-11-01"
 compatibility_flags = ["nodejs_compat"]
 
+workers_dev = true
+
+[[routes]]
+pattern = "noonehere.nryn.dev"
+custom_domain = true
+
 # Workers Paid plan features
 # usage_model = "standard" is the paid plan default
 
